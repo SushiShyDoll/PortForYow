@@ -104,6 +104,56 @@
       accent: "#FB7185",
       firstName: "#8F707E",
     },
+    terminal: {
+      name: "Phosphor CLI",
+      isDark: true,
+      bg: "#070C0A",
+      surface: "#0E1713",
+      text: "#D8F5E5",
+      muted: "#6E9C85",
+      accent: "#22C55E",
+      firstName: "#86EFAC",
+    },
+    brutal: {
+      name: "Acid Brutalist",
+      isDark: false,
+      bg: "#F6F2E9",
+      surface: "#FFFDF8",
+      text: "#111111",
+      muted: "#4A473E",
+      accent: "#FFE500",
+      firstName: "#E11D48",
+    },
+    wabi: {
+      name: "Wabi-Sabi Washi",
+      isDark: false,
+      bg: "#F6F3EC",
+      surface: "#FBF9F4",
+      text: "#1F1D1A",
+      muted: "#6E685F",
+      accent: "#B83B2A",
+      firstName: "#7D756A",
+    },
+    polaroid: {
+      name: "Warm Linen Desk",
+      isDark: false,
+      bg: "#F2ECE4",
+      surface: "#FFFFFF",
+      text: "#231F1C",
+      muted: "#6F655D",
+      accent: "#C8643B",
+      firstName: "#8B7E74",
+    },
+    cyber: {
+      name: "Cyber-Grid HUD",
+      isDark: true,
+      bg: "#06080F",
+      surface: "#0D1220",
+      text: "#E6F4FF",
+      muted: "#7B93B2",
+      accent: "#00F0B5",
+      firstName: "#38BDF8",
+    },
   };
 
   const ROLE_DATA = {
@@ -377,6 +427,69 @@
     const r = ROLE_DATA.engineer;
     const defaults = {
       navbar: { monogram: "A", ctaText: "CONTACT", showThemeToggle: true },
+      "blank-navbar": {
+        brand: "Your Brand",
+        navItems: [
+          { label: "Work", href: "#top" },
+          { label: "About", href: "#top" },
+          { label: "Contact", href: "#pf-contact" },
+        ],
+        showCta: true,
+        ctaText: "Get in Touch",
+      },
+      "blank-hero": {
+        label: "BLANK HERO",
+        title: "Your Headline Here",
+        subtitle: "Write your opening statement, add blocks below, or drop freeform elements anywhere on this canvas.",
+        align: "center",
+        minHeight: "tall",
+        showBorder: false,
+        blocks: [],
+      },
+      "blank-full": {
+        label: "BLANK SECTION",
+        title: "Custom Section",
+        subtitle: "Click to edit directly or add text, photos, buttons, and cards below.",
+        align: "left",
+        minHeight: "medium",
+        showBorder: true,
+        blocks: [],
+      },
+      "blank-half": {
+        colSpan: 6,
+        label: "HALF SECTION",
+        title: "Split Column",
+        subtitle: "Drop another section beside this or add blocks inside.",
+        align: "left",
+        minHeight: "medium",
+        showBorder: true,
+        blocks: [],
+      },
+      "blank-third": {
+        colSpan: 4,
+        label: "THIRD BLOCK",
+        title: "Column Block",
+        subtitle: "Pair 3 across or mix with an 8/12 section.",
+        align: "left",
+        minHeight: "compact",
+        showBorder: true,
+        blocks: [],
+      },
+      "blank-divider": {
+        style: "line",
+        height: 48,
+        label: "",
+      },
+      "blank-footer": {
+        brand: "Your Name",
+        copy: "© 2026 All rights reserved.",
+        email: "hello@yourdomain.com",
+        links: [
+          { label: "GitHub", href: "#top" },
+          { label: "LinkedIn", href: "#top" },
+          { label: "Back to Top ↑", href: "#top" },
+        ],
+      },
       "pill-nav": {
         initial: "K",
         brand: "kaizen.studio",
@@ -391,6 +504,7 @@
         intro: "Hello, I'm Ren — an independent creative & visual storyteller crafting brand worlds, films, and interactive digital experiences.",
         ctaText: "Send me a message",
         initial: "R",
+        portrait: "",
         cards: [
           { tag: "Film & Direction", title: "solaris / autumn campaign", image: "" },
           { tag: "Brand System", title: "monolith studio / rebrand", image: "" },
@@ -398,6 +512,102 @@
         ],
         trustLabel: "Collaborated with teams at",
         logos: ["SONIC", "VELOCE", "NORDIC", "AURA", "KINETIX", "STUDIO 04"],
+      },
+      "terminal-hero": {
+        host: "devon@seattle-box",
+        uptime: "up 412 days, 06:18",
+        name: "Devon Brooks",
+        role: "Systems & Security Engineer",
+        location: "Seattle, WA",
+        availability: "[OK] Accepting advisory & OSS work",
+        portrait: "",
+        activeCmd: 0,
+        commands: [
+          {
+            cmd: "whoami",
+            label: "$ whoami",
+            output: [
+              "devon.brooks :: Principal Systems & Security Engineer",
+              "location     :: Seattle, WA (UTC-8)",
+              "focus        :: Rust · eBPF · Linux Kernel · Zero-Trust CLIs",
+              "status       :: [OK] Open for advisory & OSS collaborations",
+            ],
+          },
+          {
+            cmd: "ls projects/",
+            label: "$ ls projects/",
+            output: [
+              "drwxr-xr-x  tracegrid/     eBPF live syscall visualizer (Rust)",
+              "drwxr-xr-x  vault-sh/      Zero-trust SSH ephemeral certs (Go)",
+              "drwxr-xr-x  wasm-cage/     Micro-VM sandbox for edge plugins",
+            ],
+          },
+          {
+            cmd: "cat stack.json",
+            label: "$ cat stack.json",
+            output: [
+              '{ "languages": ["Rust", "Go", "C", "TypeScript", "Bash"],',
+              '  "kernel":    ["eBPF", "io_uring", "WireGuard"],',
+              '  "editor":    "Neovim + tmux" }',
+            ],
+          },
+        ],
+      },
+      "brutal-hero": {
+        name: "MINA MORALES",
+        role: "CREATIVE TECHNOLOGIST",
+        location: "MEXICO CITY",
+        headline: "LOUD INTERFACES FOR BRAVE BRANDS.",
+        intro: "Mashing raw Swiss grids, WebGL shaders, and kinetic typography into unforgettable web playgrounds.",
+        portrait: "",
+        stickers: ["CDMX ★ REMOTE", "WEBGL + THREE.JS", "OPEN FOR COMMISSIONS", "NO BORING GRIDS"],
+        cards: [
+          { num: "01", tag: "WEBGL TOY", title: "SYNTH-POSTER 99", desc: "Browser drum machine that prints brutalist gig posters." },
+          { num: "02", tag: "CAMPAIGN", title: "SONORA RADIO LIVE", desc: "Audio-reactive festival stage with kinetic sticker chat." },
+          { num: "03", tag: "TYPE TOOL", title: "KINETIC STAMP", desc: "Variable font distortion playground exported to SVG." },
+        ],
+      },
+      "zen-hero": {
+        vertical: "間 · KANSO ARCHITECTURAL MONOGRAPH · 京都",
+        stamp: "高橋",
+        kicker: "SPATIAL ARCHITECTURE & OBJECTS · KYOTO",
+        name: "Haruka Takahashi",
+        headline: "Architecture shaped by silence, timber, and shadow.",
+        intro: "Designing calm residential pavilions, cedar acoustics, and tactile lighting objects that age with grace.",
+        portrait: "",
+        studies: [
+          { num: "I", title: "Kamo River Tea Pavilion", meta: "Cedar & Lime Plaster · 2026", image: "" },
+          { num: "II", title: "Shizuka Reading House", meta: "Exposed Concrete & Ash · 2025", image: "" },
+          { num: "III", title: "Akari Paper Sconce Series", meta: "Mino Washi & Brass · 2025", image: "" },
+        ],
+      },
+      "polaroid-board": {
+        kicker: "ATELIER ARGENTIQUE · LYON, FRANCE",
+        name: "Camille Laurent",
+        headline: "Sun-bleached film frames & tactile set stories.",
+        note: "Notes from the darkroom — pinning 120mm test strips, fabric swatches, and quiet portraits shot on Kodak Portra.",
+        portrait: "",
+        polaroids: [
+          { caption: "Morning light, Arles '26", tag: "PORTRA 400", image: "", tilt: "-3.5deg" },
+          { caption: "Self-portrait on studio set", tag: "POLAROID SX-70", image: "", tilt: "2.2deg" },
+          { caption: "Maison Lin autumn lookbook", tag: "120MM FILM", image: "", tilt: "-1.8deg" },
+          { caption: "Glass & shadows, Marseille", tag: "ILFORD HP5", image: "", tilt: "3.4deg" },
+        ],
+      },
+      "cyber-hero": {
+        coords: "52.5200° N, 13.4050° E",
+        build: "BUILD // V4.8.2-GPU",
+        status: "SYS.ONLINE // Q2 RESEARCH",
+        name: "TAREK HADDAD",
+        role: "AI SYSTEMS & GRAPHICS ENGINEER",
+        headline: "REAL-TIME NEURAL RENDERING & GPU PIPELINES.",
+        intro: "Building Gaussian splat engines, WebGPU inference kernels, and high-throughput spatial robotics visualizers in Berlin.",
+        portrait: "",
+        metrics: [
+          { code: "GPU.01", label: "GAUSSIAN SPLAT ENGINE", val: "120 FPS @ 4K" },
+          { code: "ML.02", label: "ONNX WEBGPU RUNTIME", val: "4.1ms INFER" },
+          { code: "SIM.03", label: "LIDAR POINT CLOUD UI", val: "18M PTS/SEC" },
+        ],
       },
       services: {
         headingDim: "Services that",
@@ -439,6 +649,7 @@
       "os-desktop": {
         osName: "PORTFORYOW OS v2.6",
         clock: "100%  •  ONLINE",
+        portrait: "",
         readmeTitle: "Hello, I'm Sam.",
         readmeBody: "Creative developer & interface tinkerer building playful web tools, expressive micro-apps, and crisp frontend systems.",
         readmeTag: "STATUS: AVAILABLE FOR NEW QUESTS",
@@ -455,6 +666,7 @@
         vol: "VOL. IV — NO. 26",
         edition: "PORTFOLIO CHRONICLE • 2026",
         location: "MANILA / LONDON",
+        portrait: "",
         masthead: "The Clara Vance Review",
         tagline: "Essays, brand narratives, and digital design crafted for enduring clarity.",
         leadHead: "Designing Quiet Software in an Age of Noise",
@@ -517,6 +729,7 @@
       experience: {
         headingFirst: "WORK",
         headingSecond: "EXPERIENCE",
+        variant: "timeline",
         items: JSON.parse(JSON.stringify(r.experience)),
       },
       masonry: {
@@ -545,6 +758,8 @@
       projects: {
         headingFirst: "MY",
         headingSecond: "PROJECTS",
+        variant: "cards",
+        openIdx: 0,
         columns: 3,
         items: JSON.parse(JSON.stringify(r.projects)),
       },
@@ -557,6 +772,7 @@
       contact: {
         headingFirst: "CONTACT",
         headingSecond: "ME",
+        variant: "split-form",
         intro: "Have a project in mind, a collaboration, or just want to say hello? Reach out anytime.",
         email: "alex.rivera@email.com",
         phone: "+63 912 345 6789",
@@ -570,47 +786,319 @@
   }
 
   /* ==========================================================================
-     3. ARCHITECTURE BUILDER — 6 TRULY DIFFERENT WEB PORTFOLIO LAYOUTS
+     3. ARCHITECTURE BUILDER — 15 DISTINCT PORTFOLIO LAYOUTS + PERSONA HYDRATION
      ========================================================================== */
 
-  function buildPortfolioByArchitecture(arch, firstName, lastName, roleKey) {
-    const r = ROLE_DATA[roleKey] || ROLE_DATA.engineer;
+  function buildPortfolioByArchitecture(arch, firstName, lastName, roleKey, persona = null) {
+    const baseRole = ROLE_DATA[roleKey] || ROLE_DATA.engineer;
+    const r = persona
+      ? {
+          ...baseRole,
+          subtitle: (persona.roleTitle || baseRole.subtitle).toUpperCase(),
+          shortBio: persona.shortBio || baseRole.shortBio,
+          bio1: persona.bio1 || baseRole.bio1,
+          bio2: persona.bio2 || baseRole.bio2,
+          quote: persona.quote || baseRole.quote,
+          aboutQuote: persona.aboutQuote || baseRole.aboutQuote,
+          identities: persona.identities || baseRole.identities,
+          stats: persona.stats || baseRole.stats,
+          projects: persona.projects || baseRole.projects,
+          experience: persona.experience || baseRole.experience,
+          skills: persona.skills || baseRole.skills,
+          technologies: persona.technologies || baseRole.technologies,
+          dualLeft: persona.dualLeft || baseRole.dualLeft,
+          dualRight: persona.dualRight || baseRole.dualRight,
+          indexRows:
+            persona.projects && persona.projects.length
+              ? persona.projects.map((p, idx) => ({
+                  year: String(2026 - Math.floor(idx / 2)),
+                  name: p.title,
+                  category: p.tags?.[0] || "Featured",
+                  stack: (p.tags || []).join(" • "),
+                  link: p.status === "live" ? "Live ↗" : "Preview ↗",
+                }))
+              : baseRole.indexRows,
+          masonry:
+            persona.projects && persona.projects.length
+              ? [
+                  ...persona.projects.map((p, idx) => ({
+                    title: p.title,
+                    category: `${(p.tags || ["Work"])[0]} • 2026`,
+                    ratio: idx === 0 ? "tall" : idx === 1 ? "wide" : "square",
+                    image: p.image || "",
+                  })),
+                  ...baseRole.masonry.slice(0, 3),
+                ]
+              : baseRole.masonry,
+        }
+      : baseRole;
+
     const fullName = `${firstName} ${lastName}`.trim();
     const mono = (firstName || "A").charAt(0).toUpperCase();
     const emailSlug = `${firstName}.${lastName}`.toLowerCase().replace(/[^a-z0-9.]+/g, "");
+    const portrait = persona?.portrait || "";
+    const email = persona?.email || `${emailSlug}@email.com`;
+    const phone = persona?.phone || "+1 (415) 555-0192";
+    const location = persona?.location || "Manila & Remote";
+    const availability = persona?.availability || "Open to opportunities";
+    const contactOverrides = { email, phone, location, availability };
 
     // Sync sidebar identity data (used whenever shell === 'sidebar')
     state.sidebarData = {
       monogram: mono,
+      portrait,
       name: fullName,
       role: r.subtitle,
       bio: r.shortBio,
-      availability: "Open to opportunities",
+      availability,
       socials: ["GH", "IN", "DR", "✉"],
     };
+
+    if (arch === "terminal-cli") {
+      state.theme.shell = "standard";
+      return [
+        createSection("terminal-hero", {
+          host: persona?.terminalHost || `${firstName.toLowerCase()}@workstation`,
+          uptime: persona?.terminalUptime || "up 214 days, 09:42",
+          name: fullName,
+          role: persona?.roleTitle || r.subtitle,
+          location,
+          availability,
+          portrait,
+          activeCmd: 0,
+          commands: persona?.terminalCommands
+            ? JSON.parse(JSON.stringify(persona.terminalCommands))
+            : [
+                {
+                  cmd: "whoami",
+                  label: "$ whoami",
+                  output: [
+                    `${fullName.toLowerCase().replace(/\s+/g, ".")} :: ${persona?.roleTitle || r.subtitle}`,
+                    `location :: ${location}`,
+                    `bio      :: ${r.shortBio}`,
+                    `status   :: [OK] ${availability}`,
+                  ],
+                },
+                {
+                  cmd: "ls projects/",
+                  label: "$ ls projects/",
+                  output: (r.projects || []).map(
+                    (p) => `drwxr-xr-x  ${p.title.toLowerCase().replace(/\s+/g, "-")}/   ${p.desc.slice(0, 56)}`
+                  ),
+                },
+                {
+                  cmd: "cat stack.json",
+                  label: "$ cat stack.json",
+                  output: [
+                    `{ "skills": ${JSON.stringify((r.skills || []).slice(0, 4))},`,
+                    `  "tools":  ${JSON.stringify((r.technologies || []).slice(0, 5).map((t) => t.name))} }`,
+                  ],
+                },
+              ],
+        }),
+        createSection("index-table", {
+          headingFirst: "SHIPPED",
+          headingSecond: "REPOSITORIES",
+          items: JSON.parse(JSON.stringify(r.indexRows)),
+        }),
+        createSection("experience", {
+          headingFirst: "SYSTEM",
+          headingSecond: "CHANGELOG",
+          variant: "git-log",
+          items: JSON.parse(JSON.stringify(r.experience)),
+        }),
+        createSection("contact", {
+          headingFirst: "SSH",
+          headingSecond: "CONNECT",
+          variant: "terminal-prompt",
+          ...contactOverrides,
+        }),
+      ];
+    }
+
+    if (arch === "brutal-zine") {
+      state.theme.shell = "standard";
+      return [
+        createSection("navbar", { monogram: mono, ctaText: "SAY HI ★" }),
+        createSection("brutal-hero", {
+          name: fullName.toUpperCase(),
+          role: (persona?.roleTitle || r.subtitle).toUpperCase(),
+          location: location.toUpperCase(),
+          headline: persona?.headline || "LOUD INTERFACES FOR BRAVE BRANDS.",
+          intro: r.shortBio,
+          portrait,
+          stickers: persona?.brutalStickers
+            ? [...persona.brutalStickers]
+            : [location.toUpperCase(), "OPEN FOR COMMISSIONS", "100% HANDCRAFTED", "NO BORING GRIDS"],
+          cards: persona?.brutalCards
+            ? JSON.parse(JSON.stringify(persona.brutalCards))
+            : (r.projects || []).slice(0, 3).map((p, idx) => ({
+                num: `0${idx + 1}`,
+                tag: (p.tags?.[0] || "PROJECT").toUpperCase(),
+                title: p.title,
+                desc: p.desc,
+              })),
+        }),
+        createSection("projects", {
+          headingFirst: "SELECTED",
+          headingSecond: "EXPERIMENTS",
+          variant: "brutal-posters",
+          columns: 3,
+          items: JSON.parse(JSON.stringify(r.projects)),
+        }),
+        createSection("experience", {
+          headingFirst: "ZINE",
+          headingSecond: "TIMELINE",
+          variant: "stickers",
+          items: JSON.parse(JSON.stringify(r.experience)),
+        }),
+        createSection("skills", { headingFirst: "CORE", headingSecond: "ARSENAL", columns: 3, items: [...r.skills] }),
+        createSection("contact", { headingFirst: "DROP A", headingSecond: "LINE ★", variant: "postcard", ...contactOverrides }),
+      ];
+    }
+
+    if (arch === "zen-minimal") {
+      state.theme.shell = "standard";
+      return [
+        createSection("navbar", { monogram: mono, ctaText: "INQUIRE" }),
+        createSection("zen-hero", {
+          vertical: persona?.zenVertical || `間 · ${fullName.toUpperCase()} MONOGRAPH · 2026`,
+          stamp: persona?.zenStamp || mono,
+          kicker: `${(persona?.roleTitle || r.subtitle).toUpperCase()} · ${location.toUpperCase()}`,
+          name: fullName,
+          headline: persona?.headline || "Quiet craft shaped by space, rhythm, and light.",
+          intro: `${r.bio1}`,
+          portrait,
+          studies: persona?.zenStudies
+            ? JSON.parse(JSON.stringify(persona.zenStudies))
+            : (r.projects || []).slice(0, 3).map((p, idx) => ({
+                num: ["I", "II", "III"][idx] || String(idx + 1),
+                title: p.title,
+                meta: `${(p.tags || []).join(" · ")} · 2026`,
+                image: p.image || "",
+              })),
+        }),
+        createSection("projects", {
+          headingFirst: "BUILT",
+          headingSecond: "MONOGRAPHS",
+          variant: "spotlight",
+          items: JSON.parse(JSON.stringify(r.projects)),
+        }),
+        createSection("experience", {
+          headingFirst: "SELECTED",
+          headingSecond: "CHRONOLOGY",
+          variant: "ledger",
+          items: JSON.parse(JSON.stringify(r.experience)),
+        }),
+        createSection("contact", { headingFirst: "STUDIO", headingSecond: "CORRESPONDENCE", variant: "big-email", ...contactOverrides }),
+      ];
+    }
+
+    if (arch === "polaroid-board") {
+      state.theme.shell = "standard";
+      return [
+        createSection("pill-nav", { initial: mono, avatar: portrait, brand: `${firstName.toLowerCase()}.atelier` }),
+        createSection("polaroid-board", {
+          kicker: `${(persona?.roleTitle || r.subtitle).toUpperCase()} · ${location.toUpperCase()}`,
+          name: fullName,
+          headline: persona?.headline || "Tactile frames, stories & favorite snapshots.",
+          note: r.shortBio,
+          portrait,
+          polaroids: persona?.polaroids
+            ? JSON.parse(JSON.stringify(persona.polaroids))
+            : (r.projects || []).slice(0, 4).map((p, idx) => ({
+                caption: p.title,
+                tag: (p.tags?.[0] || "SNAPSHOT").toUpperCase(),
+                image: p.image || portrait || "",
+                tilt: ["-3.2deg", "2.4deg", "-1.8deg", "3.1deg"][idx % 4],
+              })),
+        }),
+        createSection("projects", {
+          headingFirst: "Archive",
+          headingSecond: "stories.",
+          variant: "accordion",
+          openIdx: 0,
+          items: JSON.parse(JSON.stringify(r.projects)),
+        }),
+        createSection("experience", {
+          headingFirst: "Selected",
+          headingSecond: "Exhibitions & Roles",
+          variant: "stickers",
+          items: JSON.parse(JSON.stringify(r.experience)),
+        }),
+        createSection("contact", { headingFirst: "Write a", headingSecond: "Postcard", variant: "postcard", ...contactOverrides }),
+      ];
+    }
+
+    if (arch === "cyber-hud") {
+      state.theme.shell = "standard";
+      return [
+        createSection("cyber-hero", {
+          coords: persona?.hudCoords || "52.5200° N, 13.4050° E",
+          build: persona?.hudBuild || "SYS // V4.8.2",
+          status: availability,
+          name: fullName.toUpperCase(),
+          role: (persona?.roleTitle || r.subtitle).toUpperCase(),
+          headline: persona?.headline || "REAL-TIME NEURAL RENDERING & GPU PIPELINES.",
+          intro: r.shortBio,
+          portrait,
+          metrics: persona?.hudMetrics
+            ? JSON.parse(JSON.stringify(persona.hudMetrics))
+            : (r.stats || []).slice(0, 3).map((st, idx) => ({
+                code: `SYS.0${idx + 1}`,
+                label: st.label.toUpperCase(),
+                val: st.val,
+              })),
+        }),
+        createSection("projects", {
+          headingFirst: "ACTIVE",
+          headingSecond: "MODULES",
+          variant: "hud-modules",
+          columns: 3,
+          items: JSON.parse(JSON.stringify(r.projects)),
+        }),
+        createSection("technologies", {
+          headingFirst: "COMPUTE",
+          headingSecond: "STACK",
+          columns: 6,
+          items: JSON.parse(JSON.stringify(r.technologies)),
+        }),
+        createSection("experience", {
+          headingFirst: "MISSION",
+          headingSecond: "HISTORY",
+          variant: "git-log",
+          items: JSON.parse(JSON.stringify(r.experience)),
+        }),
+        createSection("contact", { headingFirst: "OPEN", headingSecond: "UPLINK", variant: "terminal-prompt", ...contactOverrides }),
+      ];
+    }
 
     if (arch === "gallery-deck") {
       state.theme.shell = "standard";
       return [
-        createSection("pill-nav", { initial: mono, brand: `${firstName.toLowerCase()}.studio` }),
+        createSection("pill-nav", { initial: mono, avatar: portrait, brand: `${firstName.toLowerCase()}.studio` }),
         createSection("deck-hero", {
           initial: mono,
+          portrait,
+          status: availability,
           dimLine: roleKey === "engineer" ? "Thoughtful" : "Modern",
           boldLine: roleKey === "engineer" ? "software craft" : "visual renaissance",
           intro: `Hello, I'm ${firstName} — ${r.shortBio}`,
           cards: [
-            { tag: r.projects[0]?.tags?.[0] || "Featured", title: (r.projects[0]?.title || "project one").toLowerCase(), image: "" },
-            { tag: r.projects[1]?.tags?.[0] || "Campaign", title: (r.projects[1]?.title || "project two").toLowerCase(), image: "" },
-            { tag: r.projects[2]?.tags?.[0] || "Studio", title: (r.projects[2]?.title || "project three").toLowerCase(), image: "" },
+            { tag: r.projects[0]?.tags?.[0] || "Featured", title: (r.projects[0]?.title || "project one").toLowerCase(), image: r.projects[0]?.image || "" },
+            { tag: r.projects[1]?.tags?.[0] || "Campaign", title: (r.projects[1]?.title || "project two").toLowerCase(), image: r.projects[1]?.image || "" },
+            { tag: r.projects[2]?.tags?.[0] || "Studio", title: (r.projects[2]?.title || "project three").toLowerCase(), image: r.projects[2]?.image || "" },
           ],
         }),
-        createSection("projects", { headingFirst: "Latest", headingSecond: "projects.", columns: 2, items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("projects", { headingFirst: "Latest", headingSecond: "projects.", variant: "cards", columns: 2, items: JSON.parse(JSON.stringify(r.projects)) }),
         createSection("services", {
           tools: (r.technologies || []).slice(0, 6).map((t) => t.glyph),
         }),
+        createSection("experience", { headingFirst: "Career", headingSecond: "roadmap.", variant: "roadmap", items: JSON.parse(JSON.stringify(r.experience)) }),
         createSection("faq-split", { ctaInitial: mono }),
         createSection("statement-footer", {
-          email: `${emailSlug}@studio.com`,
+          email,
+          location: `Based in ${location}`,
           wordmark: firstName.toUpperCase(),
         }),
       ];
@@ -621,17 +1109,20 @@
       return [
         createSection("os-desktop", {
           osName: `${firstName.toUpperCase()}_OS v2.6`,
+          portrait,
           readmeTitle: `Hello, I'm ${fullName}.`,
           readmeBody: r.shortBio,
+          readmeTag: `STATUS: ${availability.toUpperCase()}`,
           folders: (r.projects || []).map((p, idx) => ({
             name: `0${idx + 1}_${p.title.toLowerCase().replace(/\s+/g, "_")}/`,
             meta: (p.tags || []).join(" • "),
           })),
           toolkit: (r.technologies || []).slice(0, 6).map((t) => t.name),
-          contactEmail: `${emailSlug}@os.dev`,
+          contactEmail: email,
         }),
-        createSection("experience", { headingFirst: "Changelog &", headingSecond: "Experience", items: JSON.parse(JSON.stringify(r.experience)) }),
-        createSection("contact", { headingFirst: "Open", headingSecond: "Terminal", email: `${emailSlug}@os.dev` }),
+        createSection("projects", { headingFirst: "App", headingSecond: "Inspector", variant: "accordion", openIdx: 0, items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("experience", { headingFirst: "Changelog &", headingSecond: "Git History", variant: "git-log", items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("contact", { headingFirst: "Send", headingSecond: "Postcard", variant: "postcard", ...contactOverrides }),
       ];
     }
 
@@ -639,32 +1130,41 @@
       state.theme.shell = "standard";
       return [
         createSection("broadsheet-hero", {
-          masthead: `The ${fullName} Chronicle`,
+          location: location.toUpperCase(),
+          portrait,
+          masthead: `The ${fullName} Review`,
           tagline: r.quote.replace(/[“”]/g, ""),
+          leadHead: persona?.headline || "Designing Quiet Software in an Age of Noise",
           leadBody: `${r.bio1} ${r.bio2}`,
         }),
         createSection("index-table", { headingFirst: "Published", headingSecond: "Works & Archive", items: JSON.parse(JSON.stringify(r.indexRows)) }),
-        createSection("experience", { headingFirst: "Curriculum", headingSecond: "Vitae", items: JSON.parse(JSON.stringify(r.experience)) }),
-        createSection("contact", { headingFirst: "Letters &", headingSecond: "Inquiries", email: `${emailSlug}@chronicle.co` }),
+        createSection("projects", { headingFirst: "Featured", headingSecond: "Dossiers", variant: "accordion", openIdx: 0, items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("experience", { headingFirst: "Curriculum", headingSecond: "Vitae", variant: "ledger", items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("contact", { headingFirst: "Classifieds &", headingSecond: "Inquiries", variant: "classifieds", ...contactOverrides }),
       ];
     }
 
     if (arch === "liquid-glass") {
       state.theme.shell = "standard";
       return [
-        createSection("pill-nav", { initial: mono, brand: fullName.toLowerCase().replace(/\s+/g, ".") }),
+        createSection("pill-nav", { initial: mono, avatar: portrait, brand: fullName.toLowerCase().replace(/\s+/g, ".") }),
         createSection("bento", {
           initial: mono,
+          portrait,
           name: fullName,
           role: r.subtitle,
           bio: r.shortBio,
+          location,
+          availability,
           stats: JSON.parse(JSON.stringify(r.stats)),
           featuredTitle: r.projects[0].title,
           featuredDesc: r.projects[0].desc,
+          featuredImage: r.projects[0].image || "",
         }),
-        createSection("projects", { headingFirst: "Selected", headingSecond: "Builds", columns: 3, items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("projects", { headingFirst: "Selected", headingSecond: "Spatial Builds", variant: "bento-projects", items: JSON.parse(JSON.stringify(r.projects)) }),
         createSection("services", { tools: (r.technologies || []).slice(0, 6).map((t) => t.glyph) }),
-        createSection("contact", { headingFirst: "Get in", headingSecond: "Touch", email: `${emailSlug}@aurora.io` }),
+        createSection("experience", { headingFirst: "Experience", headingSecond: "Roadmap", variant: "roadmap", items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("contact", { headingFirst: "Get in", headingSecond: "Touch", variant: "bento-cta", ...contactOverrides }),
       ];
     }
 
@@ -674,16 +1174,20 @@
         createSection("navbar", { monogram: mono }),
         createSection("bento", {
           initial: mono,
+          portrait,
           name: fullName,
           role: r.subtitle,
           bio: r.shortBio,
+          location,
+          availability,
           stats: JSON.parse(JSON.stringify(r.stats)),
           featuredTitle: r.projects[0].title,
           featuredDesc: r.projects[0].desc,
+          featuredImage: r.projects[0].image || "",
         }),
-        createSection("projects", { columns: 3, items: JSON.parse(JSON.stringify(r.projects)) }),
-        createSection("experience", { items: JSON.parse(JSON.stringify(r.experience)) }),
-        createSection("contact", { email: `${emailSlug}@email.com` }),
+        createSection("projects", { headingFirst: "Selected", headingSecond: "Case Studies", variant: "spotlight", items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("experience", { variant: "timeline", items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("contact", { variant: "bento-cta", ...contactOverrides }),
       ];
     }
 
@@ -691,16 +1195,17 @@
       state.theme.shell = "sidebar";
       return [
         createSection("about", {
+          photo: portrait,
           pullQuote: r.aboutQuote,
           bio1: r.bio1,
           bio2: r.bio2,
           showLearnMore: false,
           stories: JSON.parse(JSON.stringify(r.stories)),
         }),
-        createSection("experience", { items: JSON.parse(JSON.stringify(r.experience)) }),
-        createSection("projects", { columns: 2, items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("experience", { variant: "timeline", items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("projects", { variant: "cards", columns: 2, items: JSON.parse(JSON.stringify(r.projects)) }),
         createSection("technologies", { columns: 4, items: JSON.parse(JSON.stringify(r.technologies)) }),
-        createSection("contact", { email: `${emailSlug}@email.com` }),
+        createSection("contact", { variant: "split-form", ...contactOverrides }),
       ];
     }
 
@@ -710,6 +1215,7 @@
         createSection("navbar", { monogram: mono }),
         createSection("dual-hero", {
           initial: mono,
+          portrait,
           leftTag: r.dualLeft.tag,
           leftTitle: r.dualLeft.title,
           leftDesc: r.dualLeft.desc,
@@ -717,10 +1223,10 @@
           rightTitle: r.dualRight.title,
           rightDesc: r.dualRight.desc,
         }),
-        createSection("projects", { columns: 3, items: JSON.parse(JSON.stringify(r.projects)) }),
-        createSection("experience", { items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("projects", { headingFirst: "CRAFTED", headingSecond: "WORK", variant: "bento-projects", items: JSON.parse(JSON.stringify(r.projects)) }),
+        createSection("experience", { headingFirst: "CAREER", headingSecond: "TRACK", variant: "roadmap", items: JSON.parse(JSON.stringify(r.experience)) }),
         createSection("skills", { columns: 3, items: [...r.skills] }),
-        createSection("contact", { email: `${emailSlug}@email.com` }),
+        createSection("contact", { variant: "bento-cta", ...contactOverrides }),
       ];
     }
 
@@ -730,6 +1236,7 @@
         createSection("navbar", { monogram: mono }),
         createSection("hero", {
           layout: "split",
+          portrait,
           firstName: firstName.toUpperCase(),
           lastName: lastName.toUpperCase(),
           subtitle: r.subtitle,
@@ -738,9 +1245,9 @@
           showSocials: false,
         }),
         createSection("index-table", { items: JSON.parse(JSON.stringify(r.indexRows)) }),
-        createSection("experience", { items: JSON.parse(JSON.stringify(r.experience)) }),
+        createSection("experience", { variant: "ledger", items: JSON.parse(JSON.stringify(r.experience)) }),
         createSection("skills", { columns: 3, items: [...r.skills] }),
-        createSection("contact", { email: `${emailSlug}@email.com` }),
+        createSection("contact", { variant: "big-email", ...contactOverrides }),
       ];
     }
 
@@ -750,6 +1257,7 @@
         createSection("navbar", { monogram: mono }),
         createSection("hero", {
           layout: "split",
+          portrait,
           firstName: firstName.toUpperCase(),
           lastName: lastName.toUpperCase(),
           subtitle: r.subtitle,
@@ -758,12 +1266,13 @@
         }),
         createSection("masonry", { items: JSON.parse(JSON.stringify(r.masonry)) }),
         createSection("about", {
+          photo: portrait,
           pullQuote: r.aboutQuote,
           bio1: r.bio1,
           bio2: r.bio2,
           stories: JSON.parse(JSON.stringify(r.stories)),
         }),
-        createSection("contact", { email: `${emailSlug}@email.com` }),
+        createSection("contact", { variant: "big-email", ...contactOverrides }),
       ];
     }
 
@@ -773,6 +1282,7 @@
       createSection("navbar", { monogram: mono }),
       createSection("hero", {
         layout: "centered",
+        portrait,
         firstName: firstName.toUpperCase(),
         lastName: lastName.toUpperCase(),
         subtitle: r.subtitle,
@@ -780,6 +1290,7 @@
         quote: r.quote,
       }),
       createSection("about", {
+        photo: portrait,
         pullQuote: r.aboutQuote,
         bio1: r.bio1,
         bio2: r.bio2,
@@ -789,176 +1300,31 @@
       createSection("technologies", { columns: 6, items: JSON.parse(JSON.stringify(r.technologies)) }),
       createSection("projects", { columns: 3, items: JSON.parse(JSON.stringify(r.projects)) }),
       createSection("certifications", { items: JSON.parse(JSON.stringify(r.certs)) }),
-      createSection("contact", { email: `${emailSlug}@email.com` }),
+      createSection("contact", { ...contactOverrides }),
     ];
   }
 
   /* ==========================================================================
-     4. 6 GENUINELY DISTINCT READY-MADE TEMPLATES
+     4. 15 GENUINELY DISTINCT READY-MADE TEMPLATES (HYDRATED FROM CATALOG)
      ========================================================================== */
 
-  const TEMPLATES = [
-    {
-      id: "kinetic-gallery",
-      name: "Kinetic Gallery",
-      category: "creative",
-      arch: "gallery-deck",
-      badge: "Floating Pill + Card Deck",
-      subtitle: "Gallery-white 1px architectural rails, tilted photo deck, services, FAQ & bold dark footer",
-      paletteKey: "gallery",
-      font: "expressive",
-      headingFont: "'DM Sans', sans-serif",
-      bodyFont: "'Inter', sans-serif",
-      surface: "elevated",
-      headingStyle: "gallery",
-      radius: "22px",
-      person: ["Ren", "Sato", "creative"],
-    },
-    {
-      id: "retro-os",
-      name: "Retro Desktop OS",
-      category: "dev",
-      arch: "retro-os",
-      badge: "Playable Desktop Windows",
-      subtitle: "Classic OS menu bar, draggable windowed folders & crisp neo-retro contrast",
-      paletteKey: "retro",
-      font: "tech",
-      headingFont: "'Space Grotesk', sans-serif",
-      bodyFont: "'IBM Plex Mono', monospace",
-      surface: "brutal",
-      headingStyle: "ruled",
-      radius: "10px",
-      person: ["Sam", "Okafor", "engineer"],
-    },
-    {
-      id: "editorial-broadsheet",
-      name: "Editorial Broadsheet",
-      category: "editorial",
-      arch: "broadsheet",
-      badge: "Newspaper Masthead",
-      subtitle: "Warm newsprint parchment, classic serif masthead, vertical column rules & archive",
-      paletteKey: "newsprint",
-      font: "warm",
-      headingFont: "'Playfair Display', Georgia, serif",
-      bodyFont: "'Lora', Georgia, serif",
-      surface: "hairline",
-      headingStyle: "ruled",
-      radius: "4px",
-      person: ["Clara", "Vance", "founder"],
-    },
-    {
-      id: "liquid-glass",
-      name: "Liquid Glass Aurora",
-      category: "creative",
-      arch: "liquid-glass",
-      badge: "Frosted Glass + Glow",
-      subtitle: "Translucent liquid-glass Bento panels floating over a vibrant ambient mesh aurora",
-      paletteKey: "aurora",
-      font: "expressive",
-      headingFont: "'Outfit', sans-serif",
-      bodyFont: "'Plus Jakarta Sans', sans-serif",
-      surface: "glass",
-      headingStyle: "clean",
-      radius: "24px",
-      person: ["Zara", "Chen", "designer"],
-    },
-    {
-      id: "bento-hub",
-      name: "Bento Grid Hub",
-      category: "creative",
-      arch: "bento",
-      badge: "Modular Bento Dashboard",
-      subtitle: "Warm studio paper asymmetric tiles for profile, stats, featured work & timeline",
-      paletteKey: "atelier",
-      font: "atelier",
-      headingFont: "'Instrument Serif', Georgia, serif",
-      bodyFont: "'Plus Jakarta Sans', sans-serif",
-      surface: "elevated",
-      headingStyle: "clean",
-      radius: "24px",
-      person: ["Maya", "Lin", "designer"],
-    },
-    {
-      id: "sidebar-command",
-      name: "Sticky Sidebar Dev",
-      category: "dev",
-      arch: "sidebar",
-      badge: "Fixed Left Sidebar",
-      subtitle: "Anchored left bio & nav sidebar with independent scrolling timeline & work",
-      paletteKey: "midnight",
-      font: "tech",
-      headingFont: "'Bricolage Grotesque', sans-serif",
-      bodyFont: "'Inter', sans-serif",
-      surface: "hairline",
-      headingStyle: "clean",
-      radius: "14px",
-      person: ["Leo", "Navarro", "engineer"],
-    },
-    {
-      id: "swiss-index",
-      name: "Swiss Archive Index",
-      category: "editorial",
-      arch: "swiss-index",
-      badge: "Filterable Directory Table",
-      subtitle: "International Swiss grid with crisp ruled headings & filterable archive table",
-      paletteKey: "ivory",
-      font: "tech",
-      headingFont: "'Space Grotesk', sans-serif",
-      bodyFont: "'Inter', sans-serif",
-      surface: "hairline",
-      headingStyle: "ruled",
-      radius: "6px",
-      person: ["Nino", "Weber", "engineer"],
-    },
-    {
-      id: "masonry-wall",
-      name: "Masonry Visual Wall",
-      category: "creative",
-      arch: "masonry",
-      badge: "Staggered Gallery Wall",
-      subtitle: "Botanical sage visual-first staggered showcase for photographers, 3D & UI",
-      paletteKey: "botanical",
-      font: "atelier",
-      headingFont: "'Fraunces', Georgia, serif",
-      bodyFont: "'DM Sans', sans-serif",
-      surface: "hairline",
-      headingStyle: "gallery",
-      radius: "22px",
-      person: ["Aria", "Solis", "creative"],
-    },
-    {
-      id: "dual-craft",
-      name: "50/50 Dual Identity",
-      category: "dev",
-      arch: "dual-split",
-      badge: "Split Two-Craft Hero",
-      subtitle: "High-contrast 50/50 Designer × Engineer split hero with bold offset cards",
-      paletteKey: "crimson",
-      font: "expressive",
-      headingFont: "'Syne', sans-serif",
-      bodyFont: "'Plus Jakarta Sans', sans-serif",
-      surface: "brutal",
-      headingStyle: "clean",
-      radius: "8px",
-      person: ["Kai", "Mendoza", "designer"],
-    },
-    {
-      id: "noir-editorial",
-      name: "Noir Monochrome",
-      category: "editorial",
-      arch: "editorial",
-      badge: "Centered Portrait Stack",
-      subtitle: "Dark charcoal monochrome portrait hero, animated typewriter pill & hairline sections",
-      paletteKey: "noir",
-      font: "editorial",
-      headingFont: "'Montserrat', sans-serif",
-      bodyFont: "'Montserrat', sans-serif",
-      surface: "hairline",
-      headingStyle: "split-tone",
-      radius: "20px",
-      person: ["Alex", "Rivera", "engineer"],
-    },
-  ];
+  const TEMPLATES = (window.PORTFORYOW_CATALOG || []).map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    category: entry.studioCategory,
+    arch: entry.arch,
+    badge: entry.styleBadge,
+    subtitle: `${entry.persona.firstName} ${entry.persona.lastName} · ${entry.persona.roleTitle} (${entry.persona.location}) — ${entry.inspiredBy}`,
+    paletteKey: entry.paletteKey,
+    font: entry.font,
+    headingFont: entry.headingFont,
+    bodyFont: entry.bodyFont,
+    surface: entry.surface,
+    headingStyle: entry.headingStyle,
+    radius: entry.radius,
+    person: [entry.persona.firstName, entry.persona.lastName, entry.persona.roleKey],
+    persona: entry.persona,
+  }));
 
   /* ==========================================================================
      5. STATE & DOM REFERENCES
@@ -1265,6 +1631,11 @@
       "deck-hero": "Home",
       "os-desktop": "Desktop",
       "broadsheet-hero": "Edition",
+      "terminal-hero": "Shell",
+      "brutal-hero": "Zine",
+      "zen-hero": "Monograph",
+      "polaroid-board": "Desk",
+      "cyber-hero": "HUD",
       about: "About",
       projects: "Projects",
       services: "Services",
@@ -1359,7 +1730,7 @@
                   <span class="deck-kicker" ${ce} data-bind="kicker">${escapeHtml(d.kicker)}</span>
                   <p class="deck-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
                   <a href="#pf-contact" class="deck-cta-btn">
-                    <span class="deck-cta-av">${escapeHtml(d.initial || "R")}</span>
+                    <span class="deck-cta-av">${d.portrait ? `<img src="${d.portrait}" alt="${escapeHtml(d.initial || "R")}" />` : escapeHtml(d.initial || "R")}</span>
                     <span ${ce} data-bind="ctaText">${escapeHtml(d.ctaText)}</span>
                   </a>
                 </div>
@@ -1481,6 +1852,268 @@
           </footer>
         `;
 
+      case "terminal-hero": {
+        const cmds = d.commands || [];
+        const activeIdx = Math.max(0, Math.min(Number(d.activeCmd) || 0, Math.max(0, cmds.length - 1)));
+        const activeCmd = cmds[activeIdx] || { cmd: "whoami", label: "$ whoami", output: [] };
+        return `
+          <section class="pf-terminal-section" id="${sec.id}">
+            <div class="term-grid">
+              <div class="term-shell-win">
+                <div class="term-topbar">
+                  <span class="term-dots"><i></i><i></i><i></i></span>
+                  <span class="term-host" ${ce} data-bind="host">${escapeHtml(d.host)}</span>
+                  <span class="term-uptime" ${ce} data-bind="uptime">${escapeHtml(d.uptime)}</span>
+                </div>
+                <div class="term-tabs" role="tablist">
+                  ${cmds
+                    .map(
+                      (c, i) => `
+                    <button type="button" class="term-tab ${i === activeIdx ? "active" : ""}" data-action="switch-terminal-cmd" data-idx="${i}">
+                      ${escapeHtml(c.label || `$ ${c.cmd}`)}
+                    </button>
+                  `
+                    )
+                    .join("")}
+                </div>
+                <div class="term-body">
+                  <div class="term-prompt-line">
+                    <span class="term-prompt-host">${escapeHtml(d.host)}:~$</span>
+                    <span class="term-prompt-cmd">${escapeHtml(activeCmd.cmd)}</span>
+                    <span class="term-cursor"></span>
+                  </div>
+                  <div class="term-output">
+                    ${(activeCmd.output || [])
+                      .map((line) => `<div class="term-line">${escapeHtml(line)}</div>`)
+                      .join("")}
+                  </div>
+                </div>
+              </div>
+              <aside class="term-portrait-card">
+                <div class="term-avatar-frame">
+                  ${
+                    d.portrait
+                      ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
+                      : `<span class="term-avatar-init">${escapeHtml((d.name || "D").charAt(0))}</span>`
+                  }
+                  <button type="button" class="pf-upload-overlay" data-upload="terminal-portrait">📷 Photo</button>
+                </div>
+                <span class="term-id-tag">UID // 1000</span>
+                <h1 class="term-name" ${ce} data-bind="name">${escapeHtml(d.name)}</h1>
+                <p class="term-role" ${ce} data-bind="role">${escapeHtml(d.role)}</p>
+                <div class="term-meta-rows">
+                  <div><span>LOC</span><strong ${ce} data-bind="location">${escapeHtml(d.location)}</strong></div>
+                  <div><span>STS</span><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
+                </div>
+              </aside>
+            </div>
+          </section>
+        `;
+      }
+
+      case "brutal-hero":
+        return `
+          <section class="pf-brutal-section" id="${sec.id}">
+            <div class="brutal-ticker">
+              ${(d.stickers || [])
+                .map((st, i) => `<span class="brutal-sticker" ${ce} data-list="stickers" data-idx="${i}">${escapeHtml(st)}</span>`)
+                .join("")}
+            </div>
+            <div class="brutal-top-grid">
+              <div class="brutal-poster-head">
+                <span class="brutal-badge-row">
+                  <strong ${ce} data-bind="name">${escapeHtml(d.name)}</strong>
+                  <span ${ce} data-bind="role">${escapeHtml(d.role)}</span>
+                </span>
+                <h1 class="brutal-headline" ${ce} data-bind="headline">${escapeHtml(d.headline)}</h1>
+                <p class="brutal-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
+                <a href="#pf-contact" class="brutal-cta-btn">START A PROJECT →</a>
+              </div>
+              <div class="brutal-portrait-card">
+                <div class="brutal-photo-wrap">
+                  ${
+                    d.portrait
+                      ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
+                      : `<span class="brutal-photo-init">${escapeHtml((d.name || "M").charAt(0))}</span>`
+                  }
+                  <button type="button" class="pf-upload-overlay" data-upload="brutal-portrait">📷 Photo</button>
+                </div>
+                <div class="brutal-photo-foot">
+                  <span ${ce} data-bind="location">${escapeHtml(d.location)}</span>
+                  <span>ISSUE 2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="brutal-cards-row">
+              ${(d.cards || [])
+                .map(
+                  (c, i) => `
+                <article class="brutal-zine-card bz-${i}">
+                  <div class="bz-top">
+                    <span class="bz-num" ${ce} data-nested="cards" data-idx="${i}" data-field="num">${escapeHtml(c.num)}</span>
+                    <span class="bz-tag" ${ce} data-nested="cards" data-idx="${i}" data-field="tag">${escapeHtml(c.tag)}</span>
+                  </div>
+                  <h3 ${ce} data-nested="cards" data-idx="${i}" data-field="title">${escapeHtml(c.title)}</h3>
+                  <p ${ce} data-nested="cards" data-idx="${i}" data-field="desc">${escapeHtml(c.desc)}</p>
+                </article>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+        `;
+
+      case "zen-hero":
+        return `
+          <section class="pf-zen-section" id="${sec.id}">
+            <div class="zen-layout">
+              <div class="zen-marginalia" aria-hidden="true">
+                <span class="zen-vertical-text" ${ce} data-bind="vertical">${escapeHtml(d.vertical)}</span>
+                <span class="zen-hanko" ${ce} data-bind="stamp">${escapeHtml(d.stamp)}</span>
+              </div>
+              <div class="zen-main">
+                <div class="zen-top-split">
+                  <div class="zen-hero-lead">
+                    <span class="zen-kicker" ${ce} data-bind="kicker">${escapeHtml(d.kicker)}</span>
+                    <h1 class="zen-headline" ${ce} data-bind="headline">${escapeHtml(d.headline)}</h1>
+                    <p class="zen-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
+                    <div class="zen-author-line">
+                      <strong ${ce} data-bind="name">${escapeHtml(d.name)}</strong>
+                      <a href="#pf-contact" class="zen-link">Correspondence →</a>
+                    </div>
+                  </div>
+                  <div class="zen-portrait-frame">
+                    ${
+                      d.portrait
+                        ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
+                        : `<div class="pf-photo-placeholder"><span class="big-init">${escapeHtml((d.name || "H").charAt(0))}</span><span>Portrait</span></div>`
+                    }
+                    <button type="button" class="pf-upload-overlay" data-upload="zen-portrait">📷 Photo</button>
+                  </div>
+                </div>
+                <div class="zen-studies-grid">
+                  ${(d.studies || [])
+                    .map(
+                      (st, i) => `
+                    <article class="zen-study-card">
+                      <div class="zen-study-img">
+                        ${st.image ? `<img src="${st.image}" alt="${escapeHtml(st.title)}" />` : `<span class="zen-study-num">${escapeHtml(st.num)}</span>`}
+                        <button type="button" class="pf-upload-overlay" data-upload="zen-study" data-idx="${i}">📷 Photo</button>
+                      </div>
+                      <div class="zen-study-meta">
+                        <span class="zen-roman" ${ce} data-nested="studies" data-idx="${i}" data-field="num">${escapeHtml(st.num)}</span>
+                        <div>
+                          <strong ${ce} data-nested="studies" data-idx="${i}" data-field="title">${escapeHtml(st.title)}</strong>
+                          <small ${ce} data-nested="studies" data-idx="${i}" data-field="meta">${escapeHtml(st.meta)}</small>
+                        </div>
+                      </div>
+                    </article>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+
+      case "polaroid-board":
+        return `
+          <section class="pf-polaroid-section" id="${sec.id}">
+            <div class="pol-desk-header">
+              <div class="pol-desk-note">
+                <span class="pol-kicker" ${ce} data-bind="kicker">${escapeHtml(d.kicker)}</span>
+                <h1 class="pol-headline" ${ce} data-bind="headline">${escapeHtml(d.headline)}</h1>
+                <p class="pol-note-copy" ${ce} data-bind="note">${escapeHtml(d.note)}</p>
+              </div>
+              <div class="pol-author-card">
+                <div class="pol-tape"></div>
+                <div class="pol-author-photo">
+                  ${
+                    d.portrait
+                      ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
+                      : `<span class="pol-init">${escapeHtml((d.name || "C").charAt(0))}</span>`
+                  }
+                  <button type="button" class="pf-upload-overlay" data-upload="polaroid-portrait">📷 Photo</button>
+                </div>
+                <span class="pol-handwriting" ${ce} data-bind="name">${escapeHtml(d.name)}</span>
+              </div>
+            </div>
+            <div class="pol-prints-grid">
+              ${(d.polaroids || [])
+                .map(
+                  (p, i) => `
+                <figure class="pol-print-card" style="--pol-tilt:${escapeHtml(p.tilt || "0deg")}">
+                  <span class="pol-tape"></span>
+                  <div class="pol-print-img">
+                    ${
+                      p.image
+                        ? `<img src="${p.image}" alt="${escapeHtml(p.caption)}" />`
+                        : `<span class="pol-placeholder">${escapeHtml(p.tag || "FILM")}</span>`
+                    }
+                    <button type="button" class="pf-upload-overlay" data-upload="polaroid-shot" data-idx="${i}">📷 Photo</button>
+                  </div>
+                  <figcaption class="pol-print-cap">
+                    <span class="pol-handwriting" ${ce} data-nested="polaroids" data-idx="${i}" data-field="caption">${escapeHtml(p.caption)}</span>
+                    <small ${ce} data-nested="polaroids" data-idx="${i}" data-field="tag">${escapeHtml(p.tag)}</small>
+                  </figcaption>
+                </figure>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+        `;
+
+      case "cyber-hero":
+        return `
+          <section class="pf-cyber-section" id="${sec.id}">
+            <div class="cyber-hud-bar">
+              <span ${ce} data-bind="coords">${escapeHtml(d.coords)}</span>
+              <span class="cyber-live-badge"><i class="pf-avail-dot"></i><span ${ce} data-bind="status">${escapeHtml(d.status)}</span></span>
+              <span ${ce} data-bind="build">${escapeHtml(d.build)}</span>
+            </div>
+            <div class="cyber-main-grid">
+              <div class="cyber-copy-col">
+                <span class="cyber-role-tag" ${ce} data-bind="role">${escapeHtml(d.role)}</span>
+                <h1 class="cyber-headline" ${ce} data-bind="headline">${escapeHtml(d.headline)}</h1>
+                <p class="cyber-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
+                <div class="cyber-metrics-grid">
+                  ${(d.metrics || [])
+                    .map(
+                      (m, i) => `
+                    <div class="cyber-metric-card">
+                      <span class="cm-code" ${ce} data-nested="metrics" data-idx="${i}" data-field="code">${escapeHtml(m.code)}</span>
+                      <strong class="cm-val" ${ce} data-nested="metrics" data-idx="${i}" data-field="val">${escapeHtml(m.val)}</strong>
+                      <small class="cm-label" ${ce} data-nested="metrics" data-idx="${i}" data-field="label">${escapeHtml(m.label)}</small>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
+              <aside class="cyber-dossier-card">
+                <div class="cyber-dossier-top">
+                  <span>OPERATOR // PROFILE</span>
+                  <span>ID:042</span>
+                </div>
+                <div class="cyber-portrait-box">
+                  ${
+                    d.portrait
+                      ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
+                      : `<span class="cyber-init">${escapeHtml((d.name || "T").charAt(0))}</span>`
+                  }
+                  <button type="button" class="pf-upload-overlay" data-upload="cyber-portrait">📷 Photo</button>
+                </div>
+                <div class="cyber-dossier-foot">
+                  <strong ${ce} data-bind="name">${escapeHtml(d.name)}</strong>
+                  <a href="#pf-contact" class="cyber-uplink-btn">OPEN UPLINK ↗</a>
+                </div>
+              </aside>
+            </div>
+          </section>
+        `;
+
       case "os-desktop":
         return `
           <section class="pf-os-section" id="${sec.id}">
@@ -1500,7 +2133,14 @@
                   <span>—</span>
                 </div>
                 <div class="os-win-body">
-                  <h2 ${ce} data-bind="readmeTitle">${escapeHtml(d.readmeTitle)}</h2>
+                  <div class="os-readme-head">
+                    ${
+                      d.portrait
+                        ? `<div class="os-avatar-chip"><img src="${d.portrait}" alt="${escapeHtml(d.readmeTitle)}" /><button type="button" class="pf-upload-overlay" data-upload="os-portrait">📷</button></div>`
+                        : ""
+                    }
+                    <h2 ${ce} data-bind="readmeTitle">${escapeHtml(d.readmeTitle)}</h2>
+                  </div>
                   <p ${ce} data-bind="readmeBody">${escapeHtml(d.readmeBody)}</p>
                   <span class="pf-tech-chip" ${ce} data-bind="readmeTag">${escapeHtml(d.readmeTag)}</span>
                 </div>
@@ -1570,6 +2210,11 @@
             </div>
             <div class="bs-columns">
               <article class="bs-col">
+                ${
+                  d.portrait
+                    ? `<figure class="bs-portrait-plate"><img src="${d.portrait}" alt="${escapeHtml(d.masthead)}" /><button type="button" class="pf-upload-overlay" data-upload="broadsheet-portrait">📷 Photo</button></figure>`
+                    : ""
+                }
                 <h3 ${ce} data-bind="leadHead">${escapeHtml(d.leadHead)}</h3>
                 <p ${ce} data-bind="leadBody">${escapeHtml(d.leadBody)}</p>
               </article>
@@ -1584,6 +2229,101 @@
             </div>
           </section>
         `;
+
+      case "blank-navbar": {
+        const navLinks = Array.isArray(d.navItems) ? d.navItems : [];
+        return `
+          <header class="pf-blank-nav">
+            <div class="pf-blank-nav-inner">
+              <strong class="pf-blank-brand" ${ce} data-bind="brand">${escapeHtml(d.brand || "Your Brand")}</strong>
+              <nav class="pf-nav-links">
+                ${navLinks.map((l, idx) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="navItems" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
+              </nav>
+              ${d.showCta ? `<a class="pf-blank-cta" href="#pf-contact" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "Get in Touch")}</a>` : ""}
+            </div>
+          </header>
+        `;
+      }
+
+      case "blank-hero":
+      case "blank-full":
+      case "blank-half":
+      case "blank-third": {
+        const heightClass = `bh-${escapeHtml(d.minHeight || "medium")}`;
+        const alignClass = `ba-${escapeHtml(d.align || "left")}`;
+        const blocks = Array.isArray(d.blocks) ? d.blocks : [];
+        return `
+          <section class="pf-container pf-blank-sec ${heightClass} ${alignClass} ${d.showBorder ? "has-frame" : ""}" id="${sec.id}">
+            <div class="pf-blank-box">
+              <span class="pf-blank-kicker" ${ce} data-bind="label">${escapeHtml(d.label || "BLANK SECTION")}</span>
+              <h2 class="pf-blank-title" ${ce} data-bind="title">${escapeHtml(d.title || "Section Title")}</h2>
+              <p class="pf-blank-sub" ${ce} data-bind="subtitle">${escapeHtml(d.subtitle || "")}</p>
+              ${
+                blocks.length
+                  ? `<div class="pf-blank-blocks">
+                      ${blocks
+                        .map((blk, i) => {
+                          const rmBtn = `<button type="button" class="pf-blk-rm" data-action="rm-blank-block" data-idx="${i}" title="Remove block">✕</button>`;
+                          if (blk.kind === "heading") {
+                            return `<div class="pf-blk-item">${rmBtn}<h3 class="pf-blk-h" ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</h3></div>`;
+                          }
+                          if (blk.kind === "button") {
+                            return `<div class="pf-blk-item">${rmBtn}<a href="#pf-contact" class="pf-cta-pill" ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</a></div>`;
+                          }
+                          if (blk.kind === "photo") {
+                            return `<div class="pf-blk-item pf-blk-photo-wrap">${rmBtn}<div class="pf-blk-photo">${blk.image ? `<img src="${blk.image}" alt="${escapeHtml(blk.caption || "Photo")}" />` : `<span>Upload photo</span>`}<button type="button" class="pf-upload-overlay" data-upload="blank-block-photo" data-idx="${i}">📷 Photo</button></div></div>`;
+                          }
+                          if (blk.kind === "card") {
+                            return `<div class="pf-blk-item pf-blk-card pf-card-surface">${rmBtn}<strong ${ce} data-nested="blocks" data-idx="${i}" data-field="title">${escapeHtml(blk.title)}</strong><p ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</p></div>`;
+                          }
+                          return `<div class="pf-blk-item">${rmBtn}<p class="pf-blk-p" ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</p></div>`;
+                        })
+                        .join("")}
+                    </div>`
+                  : ""
+              }
+              <div class="pf-blank-adder">
+                <span>Add block:</span>
+                <button type="button" data-action="add-blank-block" data-kind="heading">+ Heading</button>
+                <button type="button" data-action="add-blank-block" data-kind="text">+ Text</button>
+                <button type="button" data-action="add-blank-block" data-kind="photo">+ Photo</button>
+                <button type="button" data-action="add-blank-block" data-kind="button">+ Button</button>
+                <button type="button" data-action="add-blank-block" data-kind="card">+ Card</button>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      case "blank-divider": {
+        const h = Number(d.height) || 48;
+        const st = d.style || "line";
+        return `
+          <div class="pf-blank-divider style-${escapeHtml(st)}" style="min-height:${h}px" id="${sec.id}">
+            ${st !== "spacer" ? `<span class="pf-div-rule"></span>` : ""}
+            ${d.label ? `<span class="pf-div-label" ${ce} data-bind="label">${escapeHtml(d.label)}</span>` : ""}
+            ${st !== "spacer" && d.label ? `<span class="pf-div-rule"></span>` : ""}
+          </div>
+        `;
+      }
+
+      case "blank-footer": {
+        const links = Array.isArray(d.links) ? d.links : [];
+        return `
+          <footer class="pf-blank-footer" id="pf-contact">
+            <div class="pf-blank-footer-inner">
+              <div>
+                <strong class="pf-bf-brand" ${ce} data-bind="brand">${escapeHtml(d.brand || "Your Name")}</strong>
+                <span class="pf-bf-copy" ${ce} data-bind="copy">${escapeHtml(d.copy || "© 2026 All rights reserved.")}</span>
+              </div>
+              <div class="pf-bf-links">
+                ${links.map((l, idx) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="links" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
+                ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email">${escapeHtml(d.email)}</button>` : ""}
+              </div>
+            </div>
+          </footer>
+        `;
+      }
 
       case "navbar": {
         const navLinks = resolveNavOptions(sec, 4);
@@ -1771,13 +2511,134 @@
           </section>
         `;
 
-      case "experience":
+      case "experience": {
+        const variant = d.variant || "timeline";
+        const headingHtml = `
+          <h2 class="pf-sec-title">
+            <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
+            <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
+          </h2>
+        `;
+
+        if (variant === "git-log") {
+          const hashes = ["a8f9b2c", "e41d70f", "9c3a51e", "7b2e04a", "4d8f19c"];
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-git-log">
+                <div class="git-cmd-bar"><span>$ git log --graph --decorate --stat career/main</span><span>BRANCH: main</span></div>
+                ${(d.items || [])
+                  .map(
+                    (item, i) => `
+                  <article class="git-commit-row">
+                    <div class="git-rail" aria-hidden="true">
+                      <span class="git-dot"></span>
+                      <span class="git-line"></span>
+                    </div>
+                    <div class="git-commit-card">
+                      <div class="git-meta-line">
+                        <span class="git-hash">commit ${hashes[i % hashes.length]}</span>
+                        ${i === 0 ? `<span class="git-branch-pill">HEAD -&gt; main</span>` : ""}
+                        <span class="git-date" ${ce} data-nested="items" data-idx="${i}" data-field="period">${escapeHtml(item.period)}</span>
+                      </div>
+                      <h3 class="git-msg"><span class="git-feat">feat(role):</span> <span ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(item.role)}</span> <em class="git-at">@</em> <span ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</span></h3>
+                      <p class="git-body" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
+                      <div class="git-tags">
+                        ${(item.tags || []).map((t) => `<span class="git-tag">+ ${escapeHtml(t)}</span>`).join("")}
+                      </div>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "roadmap") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-roadmap-track">
+                ${(d.items || [])
+                  .map(
+                    (item, i) => `
+                  <article class="roadmap-node pf-card-surface">
+                    <div class="rm-pin-row">
+                      <span class="rm-dot">0${i + 1}</span>
+                      <span class="rm-period" ${ce} data-nested="items" data-idx="${i}" data-field="period">${escapeHtml(item.period)}</span>
+                    </div>
+                    <h3 class="rm-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(item.role)}</h3>
+                    <p class="rm-org" ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</p>
+                    <p class="rm-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
+                    <div class="pf-tech-chips">
+                      ${(item.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "ledger") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-exp-ledger">
+                ${(d.items || [])
+                  .map(
+                    (item, i) => `
+                  <article class="ledger-entry">
+                    <div class="ledger-date" ${ce} data-nested="items" data-idx="${i}" data-field="period">${escapeHtml(item.period)}</div>
+                    <div class="ledger-title-col">
+                      <h3 ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(item.role)}</h3>
+                      <span ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</span>
+                    </div>
+                    <div class="ledger-desc-col">
+                      <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
+                      <small>${(item.tags || []).map((t) => escapeHtml(t)).join(" · ")}</small>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "stickers") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-exp-stickers">
+                ${(d.items || [])
+                  .map(
+                    (item, i) => `
+                  <article class="exp-sticker-card sc-${i % 3}">
+                    <span class="exp-sticker-pin" ${ce} data-nested="items" data-idx="${i}" data-field="period">${escapeHtml(item.period)}</span>
+                    <h3 ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(item.role)}</h3>
+                    <strong class="exp-sticker-org" ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</strong>
+                    <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
+                    <div class="pf-tech-chips">
+                      ${(item.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
         return `
           <section class="pf-container" id="${sec.id}">
-            <h2 class="pf-sec-title">
-              <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
-              <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
-            </h2>
+            ${headingHtml}
             <div class="pf-timeline">
               ${(d.items || [])
                 .map(
@@ -1799,6 +2660,7 @@
             </div>
           </section>
         `;
+      }
 
       case "index-table": {
         const cats = ["All", ...new Set((d.items || []).map((r) => r.category))];
@@ -1972,13 +2834,192 @@
           </section>
         `;
 
-      case "projects":
+      case "projects": {
+        const variant = d.variant || "cards";
+        const headingHtml = `
+          <h2 class="pf-sec-title">
+            <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
+            <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
+          </h2>
+        `;
+
+        if (variant === "spotlight") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-proj-spotlights">
+                ${(d.items || [])
+                  .map(
+                    (proj, i) => `
+                  <article class="proj-spotlight-row ${i % 2 === 1 ? "is-flipped" : ""}">
+                    <div class="proj-spot-media">
+                      ${
+                        proj.image
+                          ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />`
+                          : `<div class="proj-spot-fallback"><span>0${i + 1}</span><strong>${escapeHtml(proj.title)}</strong></div>`
+                      }
+                      <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Upload Cover</button>
+                    </div>
+                    <div class="proj-spot-copy">
+                      <div class="proj-spot-kicker">
+                        <span class="proj-spot-num">0${i + 1}</span>
+                        <span ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
+                      </div>
+                      <h3 class="proj-spot-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
+                      <p class="proj-spot-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
+                      <div class="pf-tech-chips">
+                        ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      </div>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "bento-projects") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-proj-bento">
+                ${(d.items || [])
+                  .map(
+                    (proj, i) => `
+                  <article class="proj-bento-tile pf-card-surface ${i === 0 ? "is-featured" : ""}">
+                    <div class="proj-bento-media">
+                      ${
+                        proj.image
+                          ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />`
+                          : `<span class="pf-proj-placeholder-tag">${escapeHtml(proj.title)}</span>`
+                      }
+                      <span class="proj-bento-idx">0${i + 1}</span>
+                      <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Cover</button>
+                    </div>
+                    <div class="proj-bento-body">
+                      <span class="pf-proj-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
+                      <h3 class="pf-proj-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
+                      <p class="pf-proj-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
+                      <div class="pf-tech-chips">
+                        ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      </div>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "accordion") {
+          const openIdx = typeof d.openIdx === "number" ? d.openIdx : 0;
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-proj-accordion">
+                ${(d.items || [])
+                  .map((proj, i) => {
+                    const isOpen = openIdx === i;
+                    return `
+                    <article class="proj-acc-row ${isOpen ? "is-open" : ""}">
+                      <button type="button" class="proj-acc-head" data-action="toggle-proj-acc" data-idx="${i}">
+                        <span class="proj-acc-num">0${i + 1}</span>
+                        <strong class="proj-acc-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</strong>
+                        <span class="proj-acc-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
+                        <span class="proj-acc-toggle">${isOpen ? "−" : "+"}</span>
+                      </button>
+                      ${
+                        isOpen
+                          ? `<div class="proj-acc-panel">
+                              <div class="proj-acc-copy">
+                                <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
+                                <div class="pf-tech-chips">
+                                  ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                                </div>
+                              </div>
+                              <div class="proj-acc-thumb">
+                                ${proj.image ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />` : `<span>${escapeHtml(proj.title)}</span>`}
+                                <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Photo</button>
+                              </div>
+                            </div>`
+                          : ""
+                      }
+                    </article>`;
+                  })
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "brutal-posters") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-proj-brutal">
+                ${(d.items || [])
+                  .map(
+                    (proj, i) => `
+                  <article class="proj-brutal-card pb-${i % 3}">
+                    <div class="pb-head">
+                      <span class="pb-num">NO. 0${i + 1}</span>
+                      <span class="pb-badge">${proj.status === "dev" ? "IN BUILD" : "SHIPPED ★"}</span>
+                    </div>
+                    <h3 class="pb-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
+                    <span class="pb-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
+                    <p class="pb-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
+                    <div class="pb-tags">
+                      ${(proj.tags || []).map((t) => `<span>${escapeHtml(t)}</span>`).join("")}
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "hud-modules") {
+          return `
+            <section class="pf-container" id="${sec.id}">
+              ${headingHtml}
+              <div class="pf-proj-hud">
+                ${(d.items || [])
+                  .map(
+                    (proj, i) => `
+                  <article class="proj-hud-card">
+                    <div class="phud-bar">
+                      <span>MOD.0${i + 1} // ${escapeHtml((proj.tags?.[0] || "SYS").toUpperCase())}</span>
+                      <span class="phud-status">● ${proj.status === "dev" ? "BETA" : "ONLINE"}</span>
+                    </div>
+                    ${
+                      proj.image
+                        ? `<div class="phud-media"><img src="${proj.image}" alt="${escapeHtml(proj.title)}" /><button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷</button></div>`
+                        : ""
+                    }
+                    <h3 class="phud-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
+                    <span class="phud-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
+                    <p class="phud-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
+                    <div class="phud-tags">
+                      ${(proj.tags || []).map((t) => `<span>[${escapeHtml(t)}]</span>`).join("")}
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")}
+              </div>
+            </section>
+          `;
+        }
+
         return `
           <section class="pf-container" id="${sec.id}">
-            <h2 class="pf-sec-title">
-              <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
-              <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
-            </h2>
+            ${headingHtml}
             <div class="pf-projects-grid ${d.columns === 2 ? "cols-2" : ""}">
               ${(d.items || [])
                 .map(
@@ -2014,6 +3055,7 @@
             </div>
           </section>
         `;
+      }
 
       case "certifications": {
         const categories = ["All", ...new Set((d.items || []).map((c) => c.category))];
@@ -2060,7 +3102,153 @@
         `;
       }
 
-      case "contact":
+      case "contact": {
+        const variant = d.variant || "split-form";
+
+        if (variant === "terminal-prompt") {
+          return `
+            <section class="pf-container" id="pf-contact">
+              <div class="ct-terminal-box">
+                <div class="ct-term-head">
+                  <span class="term-dots"><i></i><i></i><i></i></span>
+                  <span>ssh-dispatch :: ${escapeHtml(d.email)}</span>
+                  <span>TLS 1.3</span>
+                </div>
+                <div class="ct-term-body">
+                  <div class="ct-term-prompt"><span>$</span> contact --to <strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong> --loc "<span ${ce} data-bind="location">${escapeHtml(d.location)}</span>"</div>
+                  <p class="ct-term-note" ${ce} data-bind="intro"># ${escapeHtml(d.intro)}</p>
+                  <form class="ct-term-form" data-action="demo-terminal-contact">
+                    <div class="ct-term-field">
+                      <label>&gt; from_email:</label>
+                      <input type="email" placeholder="you@domain.com" required />
+                    </div>
+                    <div class="ct-term-field">
+                      <label>&gt; payload:</label>
+                      <input type="text" placeholder="Tell me about the system or project..." required />
+                    </div>
+                    <div class="ct-term-actions">
+                      <button type="submit" class="ct-term-run">RUN DISPATCH ↵</button>
+                      <button type="button" class="pf-copy-btn" data-action="copy-email">Copy Email</button>
+                      <span class="ct-term-status" data-term-status>[READY] ${escapeHtml(d.availability)}</span>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "big-email") {
+          return `
+            <section class="pf-container" id="pf-contact">
+              <div class="ct-big-email">
+                <div class="ct-big-top">
+                  <span class="ct-big-kicker"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
+                  <span class="ct-big-loc" ${ce} data-bind="location">${escapeHtml(d.location)}</span>
+                </div>
+                <p class="ct-big-lead" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
+                <div class="ct-big-mail-row">
+                  <span class="ct-big-address" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
+                  <button type="button" class="ct-big-copy" data-action="copy-email">Copy Email ↗</button>
+                </div>
+                <div class="ct-big-foot">
+                  <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span>
+                  <span>Direct correspondence preferred · Replies within 24h</span>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "classifieds") {
+          return `
+            <section class="pf-container" id="pf-contact">
+              <div class="ct-classifieds">
+                <div class="ct-class-head">
+                  <span>CLASSIFIEDS &amp; COMMISSIONS</span>
+                  <span>NO. 26 — <span ${ce} data-bind="location">${escapeHtml(d.location)}</span></span>
+                </div>
+                <div class="ct-class-grid">
+                  <div class="ct-class-ad">
+                    <span class="ct-class-stamp">OPEN DESK</span>
+                    <h3>WANTED: Thoughtful collaborations, editorial direction &amp; enduring digital work.</h3>
+                    <p ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
+                    <div class="ct-class-leaders">
+                      <div><span>ELECTRONIC MAIL</span><i></i><strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong></div>
+                      <div><span>TELEPHONE</span><i></i><strong ${ce} data-bind="phone">${escapeHtml(d.phone)}</strong></div>
+                      <div><span>AVAILABILITY</span><i></i><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
+                    </div>
+                  </div>
+                  <div class="ct-class-slip">
+                    <span class="ct-slip-kicker">DIRECT DISPATCH SLIP</span>
+                    <button type="button" class="pf-copy-btn" data-action="copy-email" style="width:100%;padding:12px">Copy Editorial Address</button>
+                    <small>Clip or write directly to request a private monograph &amp; fee schedule.</small>
+                  </div>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "bento-cta") {
+          return `
+            <section class="pf-container" id="pf-contact">
+              <h2 class="pf-sec-title">
+                <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
+                <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
+              </h2>
+              <div class="ct-bento-grid">
+                <div class="ct-bento-card ct-bento-main pf-card-surface">
+                  <span class="bento-kicker"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
+                  <h3 ${ce} data-bind="intro">${escapeHtml(d.intro)}</h3>
+                  <div class="ct-bento-actions">
+                    <button type="button" class="pf-cta-pill" data-action="copy-email">Copy ${escapeHtml(d.email)}</button>
+                  </div>
+                </div>
+                <div class="ct-bento-card pf-card-surface">
+                  <span class="bento-kicker">Direct Line</span>
+                  <strong class="ct-bento-val" ${ce} data-bind="email">${escapeHtml(d.email)}</strong>
+                  <small ${ce} data-bind="phone">${escapeHtml(d.phone)}</small>
+                </div>
+                <div class="ct-bento-card pf-card-surface">
+                  <span class="bento-kicker">Based In</span>
+                  <strong class="ct-bento-val" ${ce} data-bind="location">${escapeHtml(d.location)}</strong>
+                  <small>Async-friendly worldwide</small>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+
+        if (variant === "postcard") {
+          return `
+            <section class="pf-container" id="pf-contact">
+              <div class="ct-postcard">
+                <form class="ct-post-left" data-action="demo-contact-form">
+                  <span class="ct-post-kicker">AIR MAIL · WRITE A NOTE</span>
+                  <h3 class="ct-post-title" ${ce} data-bind="intro">${escapeHtml(d.intro)}</h3>
+                  <input type="text" class="ct-post-input" placeholder="Your name or studio..." />
+                  <textarea class="ct-post-input" rows="3" placeholder="Write your message on this side..."></textarea>
+                  <button type="submit" class="pf-send-btn">SEND POSTCARD ✈</button>
+                </form>
+                <div class="ct-post-right">
+                  <div class="ct-stamp-box">
+                    <span>POSTAGE</span>
+                    <strong>2026</strong>
+                  </div>
+                  <div class="ct-address-lines">
+                    <span class="ct-addr-line"><small>TO:</small> <strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong></span>
+                    <span class="ct-addr-line"><small>LOC:</small> <span ${ce} data-bind="location">${escapeHtml(d.location)}</span></span>
+                    <span class="ct-addr-line"><small>TEL:</small> <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span></span>
+                    <span class="ct-addr-line"><small>STS:</small> <span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
+                  </div>
+                  <button type="button" class="pf-copy-btn" data-action="copy-email" style="align-self:flex-start;margin-top:12px">Copy Address</button>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+
         return `
           <section class="pf-container" id="pf-contact">
             <h2 class="pf-sec-title">
@@ -2128,6 +3316,7 @@
             </div>
           </section>
         `;
+      }
 
       default:
         return "";
@@ -2145,7 +3334,11 @@
       <aside class="pf-sticky-aside">
         <div class="pf-aside-top">
           <div class="pf-aside-head">
-            <div class="pf-monogram" ${ce} data-aside="monogram">${escapeHtml(s.monogram)}</div>
+            ${
+              s.portrait
+                ? `<div class="pf-aside-avatar"><img src="${s.portrait}" alt="${escapeHtml(s.name)}" /></div>`
+                : `<div class="pf-monogram" ${ce} data-aside="monogram">${escapeHtml(s.monogram)}</div>`
+            }
             <button type="button" class="pf-theme-toggle" data-action="toggle-pf-theme" title="Toggle Dark / Light Mode">${isDark ? "☀" : "☾"}</button>
           </div>
           <h1 class="pf-aside-name" ${ce} data-aside="name">${escapeHtml(s.name)}</h1>
@@ -2166,6 +3359,335 @@
         </div>
       </aside>
     `;
+  }
+
+  const NON_SPLITTABLE_TYPES = new Set(["navbar", "pill-nav", "blank-navbar", "statement-footer", "blank-footer", "os-desktop"]);
+  let draggedSectionId = null;
+  let sectionDragGhost = null;
+  let activeDropTarget = null; // { kind: "slot", afterId, remSpan, el } | { kind: "section", targetId, zone, el }
+
+  function clearSectionDragIndicators() {
+    sectionsRoot.removeAttribute("data-dragging-section");
+    sectionsRoot.querySelectorAll(".is-sec-dragging").forEach((el) => el.classList.remove("is-sec-dragging"));
+    sectionsRoot.querySelectorAll("[data-drop-zone]").forEach((el) => el.removeAttribute("data-drop-zone"));
+    sectionsRoot.querySelectorAll(".is-drop-active").forEach((el) => el.classList.remove("is-drop-active"));
+    if (sectionDragGhost) {
+      sectionDragGhost.remove();
+      sectionDragGhost = null;
+    }
+    activeDropTarget = null;
+  }
+
+  function startPointerSectionDrag(e, wrap, sec) {
+    if (state.editMode !== "edit" || e.button > 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    draggedSectionId = sec.id;
+    wrap.classList.add("is-sec-dragging");
+    sectionsRoot.setAttribute("data-dragging-section", "true");
+
+    sectionDragGhost = document.createElement("div");
+    sectionDragGhost.className = "sec-drag-ghost";
+    sectionDragGhost.textContent = `◫ Moving ${sec.type.toUpperCase()} — drop on slot or section edge`;
+    sectionDragGhost.style.left = `${e.clientX + 14}px`;
+    sectionDragGhost.style.top = `${e.clientY + 14}px`;
+    document.body.appendChild(sectionDragGhost);
+
+    const onMove = (ev) => {
+      if (!draggedSectionId) return;
+      if (sectionDragGhost) {
+        sectionDragGhost.style.left = `${ev.clientX + 14}px`;
+        sectionDragGhost.style.top = `${ev.clientY + 14}px`;
+      }
+
+      // Auto-scroll canvas viewport near top/bottom edges while dragging
+      const vp = document.getElementById("canvasViewport");
+      if (vp) {
+        const vr = vp.getBoundingClientRect();
+        if (ev.clientY < vr.top + 60) vp.scrollTop -= 14;
+        else if (ev.clientY > vr.bottom - 60) vp.scrollTop += 14;
+      }
+
+      // Clear previous hover highlights
+      sectionsRoot.querySelectorAll("[data-drop-zone]").forEach((el) => el.removeAttribute("data-drop-zone"));
+      sectionsRoot.querySelectorAll(".is-drop-active").forEach((el) => el.classList.remove("is-drop-active"));
+      activeDropTarget = null;
+
+      const hitEls = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const slotEl = hitEls.find((el) => el.classList?.contains("pf-split-slot"));
+      if (slotEl && slotEl.dataset.slotAfter && slotEl.dataset.slotAfter !== draggedSectionId) {
+        slotEl.classList.add("is-drop-active");
+        activeDropTarget = {
+          kind: "slot",
+          afterId: slotEl.dataset.slotAfter,
+          remSpan: Number(slotEl.dataset.slotRem) || 6,
+          el: slotEl,
+        };
+        if (sectionDragGhost) sectionDragGhost.textContent = `◫ Drop into open ${activeDropTarget.remSpan}/12 split slot`;
+        return;
+      }
+
+      const targetWrap = hitEls.find(
+        (el) => el.classList?.contains("pf-section-wrap") && el.dataset.secId && el.dataset.secId !== draggedSectionId
+      );
+      if (targetWrap) {
+        const targetSec = state.sections.find((s) => s.id === targetWrap.dataset.secId);
+        if (targetSec && isSplittableSection(targetSec)) {
+          const rect = targetWrap.getBoundingClientRect();
+          const relX = (ev.clientX - rect.left) / Math.max(1, rect.width);
+          const relY = (ev.clientY - rect.top) / Math.max(1, rect.height);
+          let zone = "right";
+          if (relY < 0.22) zone = "top";
+          else if (relY > 0.78) zone = "bottom";
+          else if (relX < 0.48) zone = "left";
+          else zone = "right";
+
+          targetWrap.dataset.dropZone = zone;
+          activeDropTarget = { kind: "section", targetId: targetSec.id, zone, el: targetWrap };
+          if (sectionDragGhost) {
+            const msg =
+              zone === "left"
+                ? `◫ Drop Left of ${targetSec.type.toUpperCase()} to Split`
+                : zone === "right"
+                ? `◫ Drop Right of ${targetSec.type.toUpperCase()} to Split`
+                : zone === "top"
+                ? `↑ Move Above ${targetSec.type.toUpperCase()}`
+                : `↓ Move Below ${targetSec.type.toUpperCase()}`;
+            sectionDragGhost.textContent = msg;
+          }
+        }
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      const dragId = draggedSectionId;
+      const drop = activeDropTarget;
+      draggedSectionId = null;
+      clearSectionDragIndicators();
+
+      if (!dragId || !drop) return;
+      if (drop.kind === "slot") {
+        dropSectionIntoSplitSlot(dragId, drop.afterId, drop.remSpan);
+      } else if (drop.kind === "section") {
+        if (drop.zone === "left" || drop.zone === "right") {
+          dropSectionBesideTarget(dragId, drop.targetId, drop.zone);
+        } else {
+          dropSectionVertical(dragId, drop.targetId, drop.zone);
+        }
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  function dropSectionIntoSplitSlot(dragId, afterSecId, targetSpan) {
+    if (!dragId || dragId === afterSecId) return;
+    const fromIdx = state.sections.findIndex((s) => s.id === dragId);
+    if (fromIdx === -1) return;
+    const dragged = state.sections[fromIdx];
+    if (!isSplittableSection(dragged)) return;
+    window.__pfStudio?.recordHistory?.();
+    state.sections.splice(fromIdx, 1);
+    const afterIdx = state.sections.findIndex((s) => s.id === afterSecId);
+    if (afterIdx === -1) {
+      state.sections.push(dragged);
+    } else {
+      dragged.data.colSpan = targetSpan;
+      state.sections.splice(afterIdx + 1, 0, dragged);
+    }
+    state.selectedId = dragged.id;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function dropSectionBesideTarget(dragId, targetId, side) {
+    if (!dragId || dragId === targetId) return;
+    const fromIdx = state.sections.findIndex((s) => s.id === dragId);
+    if (fromIdx === -1) return;
+    const dragged = state.sections[fromIdx];
+    const target = state.sections.find((s) => s.id === targetId);
+    if (!isSplittableSection(dragged) || !isSplittableSection(target)) return;
+
+    window.__pfStudio?.recordHistory?.();
+    state.sections.splice(fromIdx, 1);
+    const targetIdx = state.sections.findIndex((s) => s.id === targetId);
+    const targetSpan = getSectionSpan(target);
+
+    if (targetSpan >= 12) {
+      // Split full-width target into a balanced 50/50 side-by-side row
+      target.data.colSpan = 6;
+      dragged.data.colSpan = 6;
+    } else if (targetSpan >= 7) {
+      dragged.data.colSpan = 12 - targetSpan;
+    } else if (targetSpan === 6) {
+      dragged.data.colSpan = 6;
+    } else {
+      // Make room cleanly (e.g. 3-col 4/4/4 or 6/6)
+      target.data.colSpan = 6;
+      dragged.data.colSpan = 6;
+    }
+
+    const insertAt = side === "left" ? targetIdx : targetIdx + 1;
+    state.sections.splice(insertAt, 0, dragged);
+    state.selectedId = dragged.id;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function dropSectionVertical(dragId, targetId, edge) {
+    if (!dragId || dragId === targetId) return;
+    const fromIdx = state.sections.findIndex((s) => s.id === dragId);
+    if (fromIdx === -1) return;
+    const dragged = state.sections[fromIdx];
+    const target = state.sections.find((s) => s.id === targetId);
+    if (!target) return;
+
+    window.__pfStudio?.recordHistory?.();
+    state.sections.splice(fromIdx, 1);
+    const targetIdx = state.sections.findIndex((s) => s.id === targetId);
+    // Dropping above/below a full-width section restores dragged section to full width
+    if (getSectionSpan(target) >= 12) {
+      delete dragged.data.colSpan;
+    }
+    const insertAt = edge === "top" ? targetIdx : targetIdx + 1;
+    state.sections.splice(insertAt, 0, dragged);
+    state.selectedId = dragged.id;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function isSplittableSection(sec) {
+    return Boolean(sec && !NON_SPLITTABLE_TYPES.has(sec.type));
+  }
+
+  function getSectionSpan(sec) {
+    if (!isSplittableSection(sec)) return 12;
+    const raw = Number(sec.data?.colSpan);
+    if ([4, 5, 6, 7, 8].includes(raw)) return raw;
+    return 12;
+  }
+
+  function buildSectionElement(sec, { inSplitRow = false, effectiveSpan = 12, canSwapNext = false } = {}) {
+    const wrap = document.createElement("div");
+    wrap.className = `pf-section-wrap${sec.id === state.selectedId ? " is-selected" : ""}${inSplitRow ? " is-split-col" : ""}`;
+    wrap.dataset.secId = sec.id;
+    wrap.dataset.colSpan = String(effectiveSpan);
+    if (inSplitRow) {
+      wrap.style.setProperty("--pf-col-span", String(effectiveSpan));
+    }
+    if (sec.data.sectionBg) {
+      wrap.style.background = sec.data.sectionBg;
+    }
+
+    const splittable = isSplittableSection(sec);
+    const span = getSectionSpan(sec);
+    const dragGripHtml = splittable
+      ? `<button type="button" class="sec-tb-drag" title="Drag section to reorder or drop beside another section">⋮⋮</button>`
+      : "";
+    const splitControlsHtml = splittable
+      ? span < 12
+        ? `<span class="sec-span-badge">${span}/12</span>
+           ${canSwapNext ? `<button type="button" class="sec-tb-btn" data-tb="swap" title="Swap Left / Right">⇄</button>` : ""}
+           <button type="button" class="sec-tb-btn" data-tb="full" title="Expand to Full Width">↔ Full</button>`
+        : `<button type="button" class="sec-tb-btn" data-tb="split" title="Split Row Side-by-Side">◫ Split</button>`
+      : "";
+
+    wrap.innerHTML = `
+      <div class="sec-toolbar">
+        ${dragGripHtml}
+        <span class="sec-toolbar-label">${escapeHtml(sec.type)}</span>
+        ${splitControlsHtml}
+        <button type="button" class="sec-tb-btn" data-tb="up" title="Move Up">↑</button>
+        <button type="button" class="sec-tb-btn" data-tb="down" title="Move Down">↓</button>
+        <button type="button" class="sec-tb-btn del" data-tb="del" title="Delete Section">✕</button>
+      </div>
+      ${renderSectionContent(sec)}
+    `;
+    bindSectionInteractions(wrap, sec);
+    return wrap;
+  }
+
+  function buildSplitGhostSlot(lastSecInRow, remSpan, nextSecBelow) {
+    const slot = document.createElement("aside");
+    slot.className = "pf-split-slot";
+    slot.dataset.slotAfter = lastSecInRow.id;
+    slot.dataset.slotRem = String(remSpan);
+    slot.style.setProperty("--pf-col-span", String(remSpan));
+    const quickChoices = [
+      ["blank-half", "Blank"],
+      ["about", "About"],
+      ["projects", "Work"],
+      ["skills", "Skills"],
+      ["experience", "Experience"],
+      ["contact", "Contact"],
+    ];
+    const canPullNext = Boolean(nextSecBelow && isSplittableSection(nextSecBelow));
+    slot.innerHTML = `
+      <div class="split-slot-inner">
+        <span class="split-slot-kicker">SPLIT ROW · ${remSpan}/12 OPEN</span>
+        <strong>Drop a section here or add beside ${escapeHtml(lastSecInRow.type.toUpperCase())}</strong>
+        ${
+          canPullNext
+            ? `<button type="button" class="split-slot-pull" data-slot-pull="${escapeHtml(nextSecBelow.id)}">↑ Pull "${escapeHtml(nextSecBelow.type.toUpperCase())}" Beside</button>`
+            : ""
+        }
+        <div class="split-slot-chips">
+          ${quickChoices
+            .map(([t, lbl]) => `<button type="button" class="split-slot-chip" data-slot-add="${t}">+ ${lbl}</button>`)
+            .join("")}
+        </div>
+        <button type="button" class="split-slot-cancel" data-slot-expand="${escapeHtml(lastSecInRow.id)}">↔ Expand to Full Width</button>
+      </div>
+    `;
+
+    // Drag-and-Drop target: drop ANY full section right into this open split slot!
+    slot.addEventListener("dragover", (e) => {
+      if (!draggedSectionId || draggedSectionId === lastSecInRow.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      slot.classList.add("is-drop-active");
+    });
+    slot.addEventListener("dragleave", () => {
+      slot.classList.remove("is-drop-active");
+    });
+    slot.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const dragId = draggedSectionId || e.dataTransfer.getData("text/plain");
+      clearSectionDragIndicators();
+      draggedSectionId = null;
+      if (dragId) dropSectionIntoSplitSlot(dragId, lastSecInRow.id, remSpan);
+    });
+
+    slot.querySelectorAll("[data-slot-add]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        insertSectionBeside(lastSecInRow.id, btn.dataset.slotAdd, remSpan);
+      });
+    });
+
+    const pullBtn = slot.querySelector("[data-slot-pull]");
+    if (pullBtn) {
+      pullBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setSectionSpan(nextSecBelow.id, remSpan);
+      });
+    }
+
+    const expBtn = slot.querySelector("[data-slot-expand]");
+    if (expBtn) {
+      expBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setSectionSpan(lastSecInRow.id, 12);
+      });
+    }
+
+    return slot;
   }
 
   function renderPortfolio() {
@@ -2199,25 +3721,55 @@
       mountTarget = shellEl.querySelector(".pf-main-scroll");
     }
 
-    state.sections.forEach((sec) => {
-      const wrap = document.createElement("div");
-      wrap.className = `pf-section-wrap${sec.id === state.selectedId ? " is-selected" : ""}`;
-      wrap.dataset.secId = sec.id;
-      if (sec.data.sectionBg) {
-        wrap.style.background = sec.data.sectionBg;
+    const isEdit = state.editMode === "edit";
+    let i = 0;
+    while (i < state.sections.length) {
+      const sec = state.sections[i];
+      const span = getSectionSpan(sec);
+
+      if (span >= 12) {
+        mountTarget.appendChild(buildSectionElement(sec));
+        i++;
+        continue;
       }
-      wrap.innerHTML = `
-        <div class="sec-toolbar">
-          <span class="sec-toolbar-label">${escapeHtml(sec.type)}</span>
-          <button type="button" class="sec-tb-btn" data-tb="up" title="Move Up">↑</button>
-          <button type="button" class="sec-tb-btn" data-tb="down" title="Move Down">↓</button>
-          <button type="button" class="sec-tb-btn del" data-tb="del" title="Delete Section">✕</button>
-        </div>
-        ${renderSectionContent(sec)}
-      `;
-      bindSectionInteractions(wrap, sec);
-      mountTarget.appendChild(wrap);
-    });
+
+      // Collect consecutive partial-width sections that fit into a 12-col split row
+      const rowItems = [];
+      let sum = 0;
+      while (i < state.sections.length) {
+        const cand = state.sections[i];
+        const cSpan = getSectionSpan(cand);
+        if (cSpan >= 12 || sum + cSpan > 12) break;
+        rowItems.push({ sec: cand, span: cSpan });
+        sum += cSpan;
+        i++;
+        if (sum === 12) break;
+      }
+
+      const rowEl = document.createElement("div");
+      rowEl.className = `pf-split-row${rowItems.length === 1 && !isEdit ? " is-single-fallback" : ""}`;
+
+      rowItems.forEach((entry, idx) => {
+        const effSpan = rowItems.length === 1 && !isEdit ? 12 : entry.span;
+        const canSwapNext = rowItems.length > 1 && idx < rowItems.length - 1;
+        rowEl.appendChild(
+          buildSectionElement(entry.sec, {
+            inSplitRow: true,
+            effectiveSpan: effSpan,
+            canSwapNext,
+          })
+        );
+      });
+
+      const remaining = 12 - sum;
+      if (isEdit && remaining >= 4 && rowItems.length > 0) {
+        const lastSec = rowItems[rowItems.length - 1].sec;
+        const nextSec = state.sections[i] || null;
+        rowEl.appendChild(buildSplitGhostSlot(lastSec, remaining, nextSec));
+      }
+
+      mountTarget.appendChild(rowEl);
+    }
 
     startTypewriterLoop();
     renderLayersAndInspector();
@@ -2232,12 +3784,50 @@
       if (state.selectedId !== sec.id) selectSection(sec.id);
     });
 
+    // Section Pointer Drag-and-Drop (works smoothly with mouse, trackpad, and touch!)
+    const dragGrip = wrap.querySelector(".sec-tb-drag");
+    if (dragGrip && isSplittableSection(sec)) {
+      dragGrip.addEventListener("pointerdown", (e) => startPointerSectionDrag(e, wrap, sec));
+    }
+
+    // Inline Blank Section block adder & remover
+    wrap.querySelectorAll("[data-action='add-blank-block']").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.__pfStudio?.recordHistory?.();
+        if (!Array.isArray(sec.data.blocks)) sec.data.blocks = [];
+        const kind = btn.dataset.kind;
+        if (kind === "heading") sec.data.blocks.push({ kind: "heading", text: "Subheading Title" });
+        else if (kind === "button") sec.data.blocks.push({ kind: "button", text: "Call to Action →" });
+        else if (kind === "photo") sec.data.blocks.push({ kind: "photo", image: "", caption: "Photo" });
+        else if (kind === "card") sec.data.blocks.push({ kind: "card", title: "Highlight Card", text: "Add a short summary, metric, or project detail here." });
+        else sec.data.blocks.push({ kind: "text", text: "Write your custom paragraph or story right here." });
+        renderPortfolio();
+        window.__pfStudio?.recordHistory?.();
+      });
+    });
+
+    wrap.querySelectorAll("[data-action='rm-blank-block']").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.__pfStudio?.recordHistory?.();
+        if (Array.isArray(sec.data.blocks)) {
+          sec.data.blocks.splice(Number(btn.dataset.idx), 1);
+        }
+        renderPortfolio();
+        window.__pfStudio?.recordHistory?.();
+      });
+    });
+
     wrap.querySelectorAll("[data-tb]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         if (btn.dataset.tb === "up") moveSection(sec.id, -1);
         if (btn.dataset.tb === "down") moveSection(sec.id, 1);
         if (btn.dataset.tb === "del") deleteSection(sec.id);
+        if (btn.dataset.tb === "split") splitSectionForBeside(sec.id, 7);
+        if (btn.dataset.tb === "full") unpairSection(sec.id);
+        if (btn.dataset.tb === "swap") moveSection(sec.id, 1);
       });
     });
 
@@ -2297,17 +3887,40 @@
       });
     });
 
-    const copyBtn = wrap.querySelector("[data-action='copy-email']");
-    if (copyBtn) {
+    wrap.querySelectorAll("[data-action='toggle-proj-acc']").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.idx);
+        sec.data.openIdx = sec.data.openIdx === idx ? -1 : idx;
+        renderPortfolio();
+      });
+    });
+
+    wrap.querySelectorAll("[data-action='copy-email']").forEach((copyBtn) => {
       copyBtn.addEventListener("click", (e) => {
         e.stopPropagation();
+        const origLabel = copyBtn.textContent;
         navigator.clipboard?.writeText(sec.data.email || "");
         copyBtn.textContent = "Copied ✓";
         copyBtn.classList.add("copied");
         setTimeout(() => {
-          copyBtn.textContent = "Copy";
+          copyBtn.textContent = origLabel;
           copyBtn.classList.remove("copied");
         }, 1800);
+      });
+    });
+
+    const termForm = wrap.querySelector("[data-action='demo-terminal-contact']");
+    if (termForm) {
+      termForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const st = termForm.querySelector("[data-term-status]");
+        if (st) {
+          st.textContent = "> Handshake OK · Packet delivered in 14ms ✓";
+          setTimeout(() => {
+            st.textContent = `[READY] ${sec.data.availability || "Online"}`;
+          }, 2800);
+        }
       });
     }
 
@@ -2317,11 +3930,20 @@
         e.preventDefault();
         const btn = demoForm.querySelector(".pf-send-btn");
         if (btn) {
+          const orig = btn.textContent;
           btn.textContent = "MESSAGE SENT ✓";
-          setTimeout(() => (btn.textContent = "SEND MESSAGE"), 2000);
+          setTimeout(() => (btn.textContent = orig), 2000);
         }
       });
     }
+
+    wrap.querySelectorAll("[data-action='switch-terminal-cmd']").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sec.data.activeCmd = Number(btn.dataset.idx) || 0;
+        renderPortfolio();
+      });
+    });
 
     wrap.querySelectorAll("[data-upload]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -2335,6 +3957,16 @@
           if (target === "project-cover") sec.data.items[idx].image = dataUrl;
           if (target === "masonry-shot") sec.data.items[idx].image = dataUrl;
           if (target === "deck-card") sec.data.cards[idx].image = dataUrl;
+          if (target === "terminal-portrait") sec.data.portrait = dataUrl;
+          if (target === "brutal-portrait") sec.data.portrait = dataUrl;
+          if (target === "zen-portrait") sec.data.portrait = dataUrl;
+          if (target === "zen-study") sec.data.studies[idx].image = dataUrl;
+          if (target === "polaroid-portrait") sec.data.portrait = dataUrl;
+          if (target === "polaroid-shot") sec.data.polaroids[idx].image = dataUrl;
+          if (target === "cyber-portrait") sec.data.portrait = dataUrl;
+          if (target === "os-portrait") sec.data.portrait = dataUrl;
+          if (target === "broadsheet-portrait") sec.data.portrait = dataUrl;
+          if (target === "blank-block-photo" && sec.data.blocks?.[idx]) sec.data.blocks[idx].image = dataUrl;
           renderPortfolio();
         });
       });
@@ -2488,10 +4120,92 @@
     renderLayersAndInspector();
   }
 
+  function setSectionSpan(id, span) {
+    const sec = state.sections.find((s) => s.id === id);
+    if (!sec || !isSplittableSection(sec)) return;
+    window.__pfStudio?.recordHistory?.();
+    if (span >= 12) delete sec.data.colSpan;
+    else sec.data.colSpan = span;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function splitSectionForBeside(id, leftSpan = 7) {
+    const sec = state.sections.find((s) => s.id === id);
+    if (!sec || !isSplittableSection(sec)) return;
+    window.__pfStudio?.recordHistory?.();
+    sec.data.colSpan = leftSpan;
+    state.selectedId = sec.id;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function pairSectionWithNext(id, leftSpan = 7) {
+    const idx = state.sections.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const cur = state.sections[idx];
+    const next = state.sections[idx + 1];
+    if (!isSplittableSection(cur)) return;
+    window.__pfStudio?.recordHistory?.();
+    cur.data.colSpan = leftSpan;
+    if (next && isSplittableSection(next)) {
+      next.data.colSpan = 12 - leftSpan;
+    }
+    state.selectedId = cur.id;
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function unpairSection(id) {
+    const idx = state.sections.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    window.__pfStudio?.recordHistory?.();
+    const cur = state.sections[idx];
+    const prev = state.sections[idx - 1];
+    const next = state.sections[idx + 1];
+    delete cur.data.colSpan;
+    // Also clean up an immediate sibling if it was paired and would become a lone orphan
+    if (next && getSectionSpan(next) < 12 && (!state.sections[idx + 2] || getSectionSpan(state.sections[idx + 2]) >= 12)) {
+      delete next.data.colSpan;
+    } else if (prev && getSectionSpan(prev) < 12 && (!state.sections[idx - 2] || getSectionSpan(state.sections[idx - 2]) >= 12)) {
+      delete prev.data.colSpan;
+    }
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
+  function insertSectionBeside(afterId, type, span = 5) {
+    const idx = state.sections.findIndex((s) => s.id === afterId);
+    if (idx === -1) return;
+    window.__pfStudio?.recordHistory?.();
+    const sec = createSection(type, { colSpan: span });
+    state.sections.splice(idx + 1, 0, sec);
+    state.selectedId = sec.id;
+    setViewport("edit");
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+    sectionsRoot.querySelector(`[data-sec-id="${sec.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function addSplitRowPreset(leftType, rightType, leftSpan = 7, rightSpan = 5) {
+    window.__pfStudio?.recordHistory?.();
+    const leftSec = createSection(leftType, { colSpan: leftSpan });
+    state.sections.push(leftSec);
+    if (rightType) {
+      const rightSec = createSection(rightType, { colSpan: rightSpan });
+      state.sections.push(rightSec);
+    }
+    state.selectedId = leftSec.id;
+    setViewport("edit");
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+    sectionsRoot.querySelector(`[data-sec-id="${leftSec.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function addSectionToPage(type) {
     window.__pfStudio?.recordHistory?.();
     const sec = createSection(type);
-    if (type === "navbar" || type === "pill-nav") state.sections.unshift(sec);
+    if (type === "navbar" || type === "pill-nav" || type === "blank-navbar") state.sections.unshift(sec);
     else state.sections.push(sec);
     state.selectedId = sec.id;
     setViewport("edit");
@@ -2540,7 +4254,9 @@
       state.sections.forEach((sec) => {
         const row = document.createElement("button");
         row.className = "layer-row";
-        row.innerHTML = `<span>${escapeHtml(sec.type.toUpperCase())}</span><span>→</span>`;
+        const sp = getSectionSpan(sec);
+        const spanTag = sp < 12 ? `<span class="layer-span-pill">${sp}/12</span>` : "";
+        row.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${escapeHtml(sec.type.toUpperCase())}${spanTag}</span><span>→</span>`;
         row.addEventListener("click", () => {
           selectSection(sec.id);
           sectionsRoot.querySelector(`[data-sec-id="${sec.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2561,6 +4277,61 @@
     inspSectionTitle.textContent = `${sec.type} section`;
     inspDynamicControls.innerHTML = "";
     buildInspectorControlsFor(sec, inspDynamicControls);
+
+    // Universal Row Width & Side-by-Side Split controls for every splittable section
+    if (isSplittableSection(sec)) {
+      const curSpan = getSectionSpan(sec);
+      const secIdx = state.sections.findIndex((s) => s.id === sec.id);
+      const nextSec = state.sections[secIdx + 1];
+      const canPairNext = Boolean(nextSec && isSplittableSection(nextSec));
+      const splitBox = document.createElement("div");
+      splitBox.className = "control-group";
+      splitBox.style.marginTop = "14px";
+      const spanOpts = [
+        [12, "Full"],
+        [8, "2/3"],
+        [7, "60%"],
+        [6, "50%"],
+        [5, "40%"],
+        [4, "1/3"],
+      ];
+      splitBox.innerHTML = `
+        <label class="control-label">Row Width &amp; Side-by-Side Split</label>
+        <div class="segmented-row" style="flex-wrap:wrap;margin-bottom:8px">
+          ${spanOpts
+            .map(([val, lbl]) => `<button type="button" class="seg-btn ${curSpan === val ? "active" : ""}" data-set-span="${val}">${lbl}</button>`)
+            .join("")}
+        </div>
+        ${
+          curSpan === 12
+            ? `<div class="segmented-col">
+                ${canPairNext ? `<button type="button" class="seg-btn" id="inspPairNextBtn">◫ Split Side-by-Side with "${escapeHtml(nextSec.type.toUpperCase())}"</button>` : ""}
+                <button type="button" class="seg-btn" id="inspSplitOpenBtn">◫ Split &amp; Add New Section Beside</button>
+              </div>`
+            : `<div class="segmented-row" style="margin-bottom:6px">
+                <button type="button" class="seg-btn" data-ratio="7">60 / 40</button>
+                <button type="button" class="seg-btn" data-ratio="6">50 / 50</button>
+                <button type="button" class="seg-btn" data-ratio="5">40 / 60</button>
+              </div>
+              <div class="segmented-row">
+                ${canPairNext ? `<button type="button" class="seg-btn" id="inspSwapSideBtn">⇄ Swap Sides</button>` : ""}
+                <button type="button" class="seg-btn" id="inspUnpairBtn">↔ Expand Full</button>
+              </div>`
+        }
+      `;
+      inspDynamicControls.appendChild(splitBox);
+
+      splitBox.querySelectorAll("[data-set-span]").forEach((btn) => {
+        btn.addEventListener("click", () => setSectionSpan(sec.id, Number(btn.dataset.setSpan)));
+      });
+      splitBox.querySelector("#inspPairNextBtn")?.addEventListener("click", () => pairSectionWithNext(sec.id, 7));
+      splitBox.querySelector("#inspSplitOpenBtn")?.addEventListener("click", () => splitSectionForBeside(sec.id, 7));
+      splitBox.querySelector("#inspSwapSideBtn")?.addEventListener("click", () => moveSection(sec.id, 1));
+      splitBox.querySelector("#inspUnpairBtn")?.addEventListener("click", () => unpairSection(sec.id));
+      splitBox.querySelectorAll("[data-ratio]").forEach((btn) => {
+        btn.addEventListener("click", () => pairSectionWithNext(sec.id, Number(btn.dataset.ratio)));
+      });
+    }
 
     // Universal Section Background Color control appended to every section inspector
     const secColorBox = document.createElement("div");
@@ -2589,7 +4360,105 @@
 
   function buildInspectorControlsFor(sec, box) {
     const d = sec.data;
-    if (sec.type === "navbar" || sec.type === "pill-nav") {
+    if (sec.type === "blank-navbar") {
+      const links = Array.isArray(d.navItems) ? d.navItems : [];
+      box.innerHTML = `
+        <div class="control-group"><label class="control-label">Brand Text</label><input type="text" class="text-input" id="fBlankBrand" value="${escapeHtml(d.brand || "Your Brand")}" /></div>
+        <div class="control-group"><label class="toggle-line"><span>Show CTA Button</span><input type="checkbox" id="fBlankNavCta" ${d.showCta ? "checked" : ""} /></label></div>
+        <div class="control-group">
+          <label class="control-label">Navbar Links (${links.length})</label>
+          <button class="btn-primary-full" id="fAddBlankNavLink" style="margin-bottom:8px">+ Add Link</button>
+          <div class="insp-list-editor">
+            ${links.map((it, i) => `<div class="insp-item-row"><strong>${escapeHtml(it.label)}</strong><button class="btn-tiny danger" data-rm-bnav="${i}">Remove</button></div>`).join("")}
+          </div>
+        </div>
+      `;
+      box.querySelector("#fBlankBrand").addEventListener("input", (e) => { d.brand = e.target.value; renderPortfolio(); });
+      box.querySelector("#fBlankNavCta").addEventListener("change", (e) => { d.showCta = e.target.checked; renderPortfolio(); });
+      box.querySelector("#fAddBlankNavLink").addEventListener("click", () => {
+        if (!Array.isArray(d.navItems)) d.navItems = [];
+        d.navItems.push({ label: "New Link", href: "#top" });
+        renderPortfolio();
+      });
+      box.querySelectorAll("[data-rm-bnav]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          d.navItems.splice(Number(btn.dataset.rmBnav), 1);
+          renderPortfolio();
+        });
+      });
+    } else if (sec.type === "blank-hero" || sec.type === "blank-full" || sec.type === "blank-half" || sec.type === "blank-third") {
+      box.innerHTML = `
+        <div class="control-group">
+          <label class="control-label">Content Alignment</label>
+          <div class="segmented-row">
+            <button type="button" class="seg-btn ${(d.align || "left") === "left" ? "active" : ""}" data-ba="left">Left</button>
+            <button type="button" class="seg-btn ${d.align === "center" ? "active" : ""}" data-ba="center">Center</button>
+            <button type="button" class="seg-btn ${d.align === "right" ? "active" : ""}" data-ba="right">Right</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label class="control-label">Section Height</label>
+          <div class="segmented-row">
+            <button type="button" class="seg-btn ${d.minHeight === "compact" ? "active" : ""}" data-bh="compact">Compact</button>
+            <button type="button" class="seg-btn ${(d.minHeight || "medium") === "medium" ? "active" : ""}" data-bh="medium">Medium</button>
+            <button type="button" class="seg-btn ${d.minHeight === "tall" ? "active" : ""}" data-bh="tall">Tall Hero</button>
+          </div>
+        </div>
+        <div class="control-group"><label class="toggle-line"><span>Show Card Frame Border</span><input type="checkbox" id="fBlankBorder" ${d.showBorder ? "checked" : ""} /></label></div>
+        <p class="inspector-tip">Use the <strong>+ Heading / + Text / + Photo / + Button / + Card</strong> bar inside the section to build your own layout, or drag <strong>⋮⋮</strong> to drop this beside another section.</p>
+      `;
+      box.querySelectorAll("[data-ba]").forEach((b) => b.addEventListener("click", () => { d.align = b.dataset.ba; renderPortfolio(); }));
+      box.querySelectorAll("[data-bh]").forEach((b) => b.addEventListener("click", () => { d.minHeight = b.dataset.bh; renderPortfolio(); }));
+      box.querySelector("#fBlankBorder").addEventListener("change", (e) => { d.showBorder = e.target.checked; renderPortfolio(); });
+    } else if (sec.type === "blank-divider") {
+      box.innerHTML = `
+        <div class="control-group">
+          <label class="control-label">Divider Style</label>
+          <div class="segmented-row">
+            <button type="button" class="seg-btn ${(d.style || "line") === "line" ? "active" : ""}" data-ds="line">Solid</button>
+            <button type="button" class="seg-btn ${d.style === "dashed" ? "active" : ""}" data-ds="dashed">Dashed</button>
+            <button type="button" class="seg-btn ${d.style === "spacer" ? "active" : ""}" data-ds="spacer">Spacer</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label class="control-label">Height (px)</label>
+          <div class="segmented-row">
+            <button type="button" class="seg-btn ${Number(d.height) === 24 ? "active" : ""}" data-dh="24">24</button>
+            <button type="button" class="seg-btn ${(Number(d.height) || 48) === 48 ? "active" : ""}" data-dh="48">48</button>
+            <button type="button" class="seg-btn ${Number(d.height) === 80 ? "active" : ""}" data-dh="80">80</button>
+            <button type="button" class="seg-btn ${Number(d.height) === 120 ? "active" : ""}" data-dh="120">120</button>
+          </div>
+        </div>
+        <div class="control-group"><label class="control-label">Optional Center Label</label><input type="text" class="text-input" id="fDivLabel" placeholder="e.g. SECTION 02" value="${escapeHtml(d.label || "")}" /></div>
+      `;
+      box.querySelectorAll("[data-ds]").forEach((b) => b.addEventListener("click", () => { d.style = b.dataset.ds; renderPortfolio(); }));
+      box.querySelectorAll("[data-dh]").forEach((b) => b.addEventListener("click", () => { d.height = Number(b.dataset.dh); renderPortfolio(); }));
+      box.querySelector("#fDivLabel").addEventListener("input", (e) => { d.label = e.target.value; renderPortfolio(); });
+    } else if (sec.type === "blank-footer") {
+      const links = Array.isArray(d.links) ? d.links : [];
+      box.innerHTML = `
+        <div class="control-group"><label class="control-label">Footer Email (optional)</label><input type="text" class="text-input" id="fBfEmail" value="${escapeHtml(d.email || "")}" /></div>
+        <div class="control-group">
+          <label class="control-label">Footer Links (${links.length})</label>
+          <button class="btn-primary-full" id="fAddBfLink" style="margin-bottom:8px">+ Add Footer Link</button>
+          <div class="insp-list-editor">
+            ${links.map((it, i) => `<div class="insp-item-row"><strong>${escapeHtml(it.label)}</strong><button class="btn-tiny danger" data-rm-bf="${i}">Remove</button></div>`).join("")}
+          </div>
+        </div>
+      `;
+      box.querySelector("#fBfEmail").addEventListener("input", (e) => { d.email = e.target.value; renderPortfolio(); });
+      box.querySelector("#fAddBfLink").addEventListener("click", () => {
+        if (!Array.isArray(d.links)) d.links = [];
+        d.links.push({ label: "New Link", href: "#top" });
+        renderPortfolio();
+      });
+      box.querySelectorAll("[data-rm-bf]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          d.links.splice(Number(btn.dataset.rmBf), 1);
+          renderPortfolio();
+        });
+      });
+    } else if (sec.type === "navbar" || sec.type === "pill-nav") {
       const currentLinks = resolveNavOptions(sec, 4);
       box.innerHTML = `
         ${
@@ -2656,12 +4525,21 @@
       box.querySelector("#fUpBAv").addEventListener("click", () => triggerImageUpload((u) => { d.portrait = u; renderPortfolio(); }));
       box.querySelector("#fUpBFeat").addEventListener("click", () => triggerImageUpload((u) => { d.featuredImage = u; renderPortfolio(); }));
     } else if (sec.type === "experience") {
+      const expVariants = [
+        ["timeline", "Timeline"],
+        ["git-log", "Git Log"],
+        ["roadmap", "Roadmap"],
+        ["ledger", "Ledger"],
+        ["stickers", "Stickers"],
+      ];
       box.innerHTML = `
+        <div class="control-group"><label class="control-label">Experience Layout</label><div class="segmented-row" style="flex-wrap:wrap">${expVariants.map(([k, lbl]) => `<button class="seg-btn ${(d.variant || "timeline") === k ? "active" : ""}" data-ev="${k}">${lbl}</button>`).join("")}</div></div>
         <div class="control-group"><button class="btn-primary-full" id="fAddExp">+ Add Role / Milestone</button></div>
         <div class="insp-list-editor">
           ${d.items.map((it, i) => `<div class="insp-item-row"><strong>${escapeHtml(it.role)}</strong><button class="btn-tiny danger" data-rm="${i}">Remove</button></div>`).join("")}
         </div>
       `;
+      box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { d.variant = b.dataset.ev; renderPortfolio(); }));
       box.querySelector("#fAddExp").addEventListener("click", () => {
         d.items.unshift({ period: "2026 — PRESENT", role: "New Role Title", org: "Company or Studio", desc: "Highlight your key accomplishments and shipped outcomes.", tags: ["Leadership", "Product"] });
         renderPortfolio();
@@ -2707,7 +4585,16 @@
         renderPortfolio();
       }));
     } else if (sec.type === "projects") {
+      const projVariants = [
+        ["cards", "Cards"],
+        ["spotlight", "Spotlight"],
+        ["bento-projects", "Bento"],
+        ["accordion", "Accordion"],
+        ["brutal-posters", "Brutal"],
+        ["hud-modules", "HUD"],
+      ];
       box.innerHTML = `
+        <div class="control-group"><label class="control-label">Project Layout</label><div class="segmented-row" style="flex-wrap:wrap">${projVariants.map(([k, lbl]) => `<button class="seg-btn ${(d.variant || "cards") === k ? "active" : ""}" data-pv="${k}">${lbl}</button>`).join("")}</div></div>
         <div class="control-group"><label class="control-label">Grid Columns</label><div class="segmented-row"><button class="seg-btn ${d.columns === 2 ? "active" : ""}" data-pc="2">2 Cols</button><button class="seg-btn ${d.columns !== 2 ? "active" : ""}" data-pc="3">3 Cols</button></div></div>
         <div class="control-group"><button class="btn-primary-full" id="fAddProj">+ Add Project Card</button></div>
         <div class="insp-list-editor">
@@ -2722,6 +4609,7 @@
           `).join("")}
         </div>
       `;
+      box.querySelectorAll("[data-pv]").forEach((b) => b.addEventListener("click", () => { d.variant = b.dataset.pv; renderPortfolio(); }));
       box.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => { d.columns = Number(b.dataset.pc); renderPortfolio(); }));
       box.querySelector("#fAddProj").addEventListener("click", () => {
         d.items.push({ title: "NEW PROJECT", role: "Lead Builder", desc: "Describe what you built and the results.", tags: ["React", "Design"], status: "dev", image: "" });
@@ -2756,10 +4644,26 @@
         renderPortfolio();
       });
       box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { d.items.splice(Number(b.dataset.rm), 1); renderPortfolio(); }));
-    } else if (sec.type === "contact") {
+    } else if (sec.type === "terminal-hero" || sec.type === "brutal-hero" || sec.type === "zen-hero" || sec.type === "polaroid-board" || sec.type === "cyber-hero") {
       box.innerHTML = `
+        <div class="control-group"><button class="btn-secondary-full" id="fUpCustomPort">📷 Upload Portrait Photo</button></div>
+        <p class="inspector-tip">Click any heading, sticker, caption, or command output directly on the canvas to rewrite it inline.</p>
+      `;
+      box.querySelector("#fUpCustomPort").addEventListener("click", () => triggerImageUpload((u) => { d.portrait = u; renderPortfolio(); }));
+    } else if (sec.type === "contact") {
+      const ctVariants = [
+        ["split-form", "Split Form"],
+        ["big-email", "Big Email"],
+        ["bento-cta", "Bento CTA"],
+        ["terminal-prompt", "Terminal"],
+        ["classifieds", "Classifieds"],
+        ["postcard", "Postcard"],
+      ];
+      box.innerHTML = `
+        <div class="control-group"><label class="control-label">Contact Layout</label><div class="segmented-row" style="flex-wrap:wrap">${ctVariants.map(([k, lbl]) => `<button class="seg-btn ${(d.variant || "split-form") === k ? "active" : ""}" data-cv="${k}">${lbl}</button>`).join("")}</div></div>
         <div class="control-group"><label class="toggle-line"><span>Show Message Form</span><input type="checkbox" id="fForm" ${d.showForm ? "checked" : ""} /></label></div>
       `;
+      box.querySelectorAll("[data-cv]").forEach((b) => b.addEventListener("click", () => { d.variant = b.dataset.cv; renderPortfolio(); }));
       box.querySelector("#fForm").addEventListener("change", (e) => { d.showForm = e.target.checked; renderPortfolio(); });
     }
   }
@@ -2812,7 +4716,12 @@
     state.theme.headingStyle = tpl.headingStyle || "clean";
     state.theme.radius = tpl.radius;
     const [first, last, role] = tpl.person;
-    state.sections = buildPortfolioByArchitecture(tpl.arch, first, last, role);
+    const persona = tpl.persona || null;
+    if (persona?.handle) {
+      state.handle = persona.handle;
+      studioHandle.value = persona.handle;
+    }
+    state.sections = buildPortfolioByArchitecture(tpl.arch, first, last, role, persona);
     state.freeElements = [];
     state.elementOverrides = { desktop: {}, mobile: {} };
     state.groups = [];
@@ -2887,6 +4796,37 @@
     const fg = pal.accent;
     const muted = pal.firstName;
     const surf = pal.surface;
+    if (tpl.arch === "terminal-cli") {
+      return `<div style="display:flex;flex-direction:column;gap:5px;flex:1;margin-top:8px;padding:8px;border-radius:6px;background:#09120E;border:1px solid rgba(34,197,94,.4);font-family:monospace;font-size:9px;color:#4ADE80">
+        <div>$ whoami</div>
+        <div style="opacity:.75">&gt; ${escapeHtml(tpl.person[0].toLowerCase())}.sys :: ok</div>
+        <div style="height:4px;width:48%;background:#22C55E;border-radius:2px;margin-top:2px"></div>
+      </div>`;
+    }
+    if (tpl.arch === "brutal-zine") {
+      return `<div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:6px;flex:1;margin-top:8px">
+        <div style="background:${fg};border:2px solid #111;box-shadow:3px 3px 0 #111;border-radius:3px"></div>
+        <div style="background:#FF3D7F;border:2px solid #111;box-shadow:3px 3px 0 #111;border-radius:3px"></div>
+      </div>`;
+    }
+    if (tpl.arch === "zen-minimal") {
+      return `<div style="display:grid;grid-template-columns:14px 1fr;gap:8px;flex:1;margin-top:8px;align-items:stretch">
+        <div style="border-right:1px solid rgba(31,29,26,.22);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:2px"><span style="width:9px;height:9px;background:${fg};display:block"></span></div>
+        <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:6px"><div style="background:rgba(31,29,26,.08)"></div><div style="background:rgba(31,29,26,.16)"></div></div>
+      </div>`;
+    }
+    if (tpl.arch === "polaroid-board") {
+      return `<div style="display:flex;gap:8px;justify-content:center;align-items:center;flex:1;margin-top:8px">
+        <div style="width:42px;height:48px;background:#FFF;padding:4px 4px 12px;box-shadow:0 4px 10px rgba(0,0,0,.14);transform:rotate(-7deg)"><div style="height:100%;background:#D6CFC7"></div></div>
+        <div style="width:42px;height:48px;background:#FFF;padding:4px 4px 12px;box-shadow:0 4px 10px rgba(0,0,0,.14);transform:rotate(5deg)"><div style="height:100%;background:${fg};opacity:.55"></div></div>
+      </div>`;
+    }
+    if (tpl.arch === "cyber-hud") {
+      return `<div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:6px;flex:1;margin-top:8px;padding:6px;border:1px solid rgba(0,240,181,.35);background:#080D18">
+        <div style="display:flex;flex-direction:column;gap:4px;justify-content:center"><div style="height:5px;width:72%;background:#00F0B5"></div><div style="height:4px;width:50%;background:#38BDF8;opacity:.6"></div></div>
+        <div style="border:1px solid rgba(56,189,248,.45);background:rgba(0,240,181,.08)"></div>
+      </div>`;
+    }
     if (tpl.arch === "gallery-deck") {
       return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;flex:1;margin-top:8px">
         <div style="display:flex;flex-direction:column;gap:5px">
@@ -2987,9 +4927,16 @@
           </div>
         </div>
         <div class="mtpl-foot">
-          <div>
-            <h4>${escapeHtml(tpl.name)}</h4>
-            <p>${escapeHtml(tpl.subtitle)}</p>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            ${
+              tpl.persona?.portrait
+                ? `<img src="${tpl.persona.portrait}" alt="${escapeHtml(tpl.person[0])}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid rgba(128,128,128,.3)" />`
+                : ""
+            }
+            <div style="min-width:0">
+              <h4>${escapeHtml(tpl.name)}</h4>
+              <p>${escapeHtml(tpl.subtitle)}</p>
+            </div>
           </div>
           <button class="btn-use-tpl" data-use-tpl="${tpl.id}">Use →</button>
         </div>
@@ -3087,7 +5034,7 @@
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     state.surprisePrefs.role = pick(Object.keys(ROLE_DATA));
     state.surprisePrefs.color = pick(Object.keys(PALETTES));
-    state.surprisePrefs.layout = pick(["gallery-deck", "bento", "retro-os", "broadsheet", "liquid-glass", "sidebar", "swiss-index", "masonry", "dual-split"]);
+    state.surprisePrefs.layout = pick(["terminal-cli", "brutal-zine", "zen-minimal", "polaroid-board", "cyber-hud", "gallery-deck", "bento", "retro-os", "broadsheet", "liquid-glass", "sidebar", "swiss-index", "masonry", "dual-split"]);
     state.surprisePrefs.design = pick(["hairline", "elevated", "brutal"]);
     state.surprisePrefs.style = pick(["editorial", "atelier", "tech"]);
 
@@ -3117,7 +5064,7 @@
   });
 
   rerollSurpriseBtn.addEventListener("click", () => {
-    const layouts = ["gallery-deck", "bento", "retro-os", "broadsheet", "liquid-glass", "sidebar", "swiss-index", "masonry", "dual-split"];
+    const layouts = ["terminal-cli", "brutal-zine", "zen-minimal", "polaroid-board", "cyber-hud", "gallery-deck", "bento", "retro-os", "broadsheet", "liquid-glass", "sidebar", "swiss-index", "masonry", "dual-split"];
     state.surprisePrefs.layout = layouts[(layouts.indexOf(state.surprisePrefs.layout) + 1) % layouts.length];
     document.querySelectorAll("#prefLayoutGroup .opt-card").forEach((el) => el.classList.toggle("active", el.dataset.layout === state.surprisePrefs.layout));
     updateSurpriseSummary();
@@ -3142,8 +5089,183 @@
   }
 
   document.querySelectorAll(".rail-btn").forEach((b) => b.addEventListener("click", () => switchDrawerPanel(b.dataset.panel)));
-  document.querySelectorAll("[data-add-section]").forEach((b) => b.addEventListener("click", () => addSectionToPage(b.dataset.addSection)));
+  let suppressSectionDrawerClickUntil = 0;
+
+  function insertNewSectionAtTarget(type, dropTarget) {
+    window.__pfStudio?.recordHistory?.();
+    if (!dropTarget || dropTarget.kind === "canvas") {
+      addSectionToPage(type);
+      return;
+    }
+    if (dropTarget.kind === "slot") {
+      insertSectionBeside(dropTarget.afterId, type, dropTarget.remSpan);
+      return;
+    }
+    if (dropTarget.kind === "section") {
+      const target = state.sections.find((s) => s.id === dropTarget.targetId);
+      if (!target) {
+        addSectionToPage(type);
+        return;
+      }
+      const sec = createSection(type);
+      const targetIdx = state.sections.indexOf(target);
+      if ((dropTarget.zone === "left" || dropTarget.zone === "right") && isSplittableSection(sec) && isSplittableSection(target)) {
+        const tSpan = getSectionSpan(target);
+        if (tSpan >= 12) {
+          target.data.colSpan = 6;
+          sec.data.colSpan = 6;
+        } else if (tSpan >= 7) {
+          sec.data.colSpan = 12 - tSpan;
+        } else {
+          target.data.colSpan = 6;
+          sec.data.colSpan = 6;
+        }
+        const at = dropTarget.zone === "left" ? targetIdx : targetIdx + 1;
+        state.sections.splice(at, 0, sec);
+      } else {
+        const at = dropTarget.zone === "top" ? targetIdx : targetIdx + 1;
+        state.sections.splice(at, 0, sec);
+      }
+      state.selectedId = sec.id;
+      setViewport("edit");
+      renderPortfolio();
+      window.__pfStudio?.recordHistory?.();
+    }
+  }
+
+  function bindSectionDrawerDrag(btn, { label, onDropTarget }) {
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let ghost = null;
+      let dropTarget = null;
+
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        if (ghost) {
+          ghost.remove();
+          ghost = null;
+        }
+        pfCanvas.classList.remove("is-comp-drop-ready");
+        clearSectionDragIndicators();
+      };
+
+      const onMove = (ev) => {
+        if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        if (!dragging) {
+          dragging = true;
+          ghost = document.createElement("div");
+          ghost.className = "comp-drag-ghost";
+          ghost.innerHTML = `<span class="comp-ghost-badge" style="background:#4E7276">+</span><span>${escapeHtml(label)}</span>`;
+          document.body.appendChild(ghost);
+        }
+        ghost.style.left = `${ev.clientX}px`;
+        ghost.style.top = `${ev.clientY}px`;
+
+        const vp = document.getElementById("canvasViewport");
+        if (vp) {
+          const vr = vp.getBoundingClientRect();
+          if (ev.clientY < vr.top + 60) vp.scrollTop -= 14;
+          else if (ev.clientY > vr.bottom - 60) vp.scrollTop += 14;
+        }
+
+        sectionsRoot.querySelectorAll("[data-drop-zone]").forEach((el) => el.removeAttribute("data-drop-zone"));
+        sectionsRoot.querySelectorAll(".is-drop-active").forEach((el) => el.classList.remove("is-drop-active"));
+        pfCanvas.classList.remove("is-comp-drop-ready");
+        dropTarget = null;
+
+        const hitEls = document.elementsFromPoint(ev.clientX, ev.clientY);
+        const slotEl = hitEls.find((el) => el.classList?.contains("pf-split-slot"));
+        if (slotEl && slotEl.dataset.slotAfter) {
+          slotEl.classList.add("is-drop-active");
+          dropTarget = {
+            kind: "slot",
+            afterId: slotEl.dataset.slotAfter,
+            remSpan: Number(slotEl.dataset.slotRem) || 6,
+          };
+          return;
+        }
+
+        const targetWrap = hitEls.find((el) => el.classList?.contains("pf-section-wrap") && el.dataset.secId);
+        if (targetWrap) {
+          const targetSec = state.sections.find((s) => s.id === targetWrap.dataset.secId);
+          if (targetSec) {
+            const rect = targetWrap.getBoundingClientRect();
+            const relX = (ev.clientX - rect.left) / Math.max(1, rect.width);
+            const relY = (ev.clientY - rect.top) / Math.max(1, rect.height);
+            let zone = "bottom";
+            if (!isSplittableSection(targetSec)) {
+              zone = relY < 0.5 ? "top" : "bottom";
+            } else if (relY < 0.22) zone = "top";
+            else if (relY > 0.78) zone = "bottom";
+            else if (relX < 0.48) zone = "left";
+            else zone = "right";
+            targetWrap.dataset.dropZone = zone;
+            dropTarget = { kind: "section", targetId: targetSec.id, zone };
+            return;
+          }
+        }
+
+        const cr = pfCanvas.getBoundingClientRect();
+        if (ev.clientX >= cr.left && ev.clientX <= cr.right && ev.clientY >= cr.top && ev.clientY <= cr.bottom) {
+          pfCanvas.classList.add("is-comp-drop-ready");
+          dropTarget = { kind: "canvas" };
+        }
+      };
+
+      const onUp = () => {
+        const wasDragging = dragging;
+        const chosen = dropTarget;
+        cleanup();
+        if (!wasDragging) return;
+        suppressSectionDrawerClickUntil = Date.now() + 350;
+        if (chosen) onDropTarget(chosen);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    });
+  }
+
+  document.querySelectorAll("[data-add-section]").forEach((b) => {
+    const secType = b.dataset.addSection;
+    const titleText = b.querySelector("strong")?.textContent?.trim() || secType;
+    b.addEventListener("click", () => {
+      if (Date.now() < suppressSectionDrawerClickUntil) return;
+      addSectionToPage(secType);
+    });
+    bindSectionDrawerDrag(b, {
+      label: `Drop ${titleText}`,
+      onDropTarget: (target) => insertNewSectionAtTarget(secType, target),
+    });
+  });
+
   document.querySelectorAll("[data-quick-section]").forEach((b) => b.addEventListener("click", () => addSectionToPage(b.dataset.quickSection)));
+
+  document.querySelectorAll("[data-add-split]").forEach((b) => {
+    const preset = b.dataset.addSplit;
+    const titleText = b.querySelector("strong")?.textContent?.trim() || "Split Row";
+    const runPreset = () => {
+      if (preset === "work-about") addSplitRowPreset("projects", "about", 7, 5);
+      else if (preset === "about-skills") addSplitRowPreset("about", "skills", 6, 6);
+      else if (preset === "exp-certs") addSplitRowPreset("experience", "certifications", 7, 5);
+      else if (preset === "blank-pair") addSplitRowPreset("blank-half", "blank-half", 6, 6);
+      else addSplitRowPreset("projects", null, 7, 5);
+    };
+    b.addEventListener("click", () => {
+      if (Date.now() < suppressSectionDrawerClickUntil) return;
+      runPreset();
+    });
+    bindSectionDrawerDrag(b, {
+      label: `Drop ${titleText}`,
+      onDropTarget: () => runPreset(),
+    });
+  });
 
   document.querySelectorAll("#pageShellSelector .seg-btn").forEach((b) => {
     b.addEventListener("click", () => {
@@ -3259,7 +5381,13 @@
     const freeClone = document.getElementById("freeLayer")?.cloneNode(true);
     [clone, freeClone].forEach((root) => {
       if (!root) return;
-      root.querySelectorAll(".sec-toolbar, .pf-upload-overlay, .el-handle, .el-lock-badge, .el-quick-bar").forEach((n) => n.remove());
+      root.querySelectorAll(".sec-toolbar, .pf-split-slot, .pf-blank-adder, .pf-blk-rm, .pf-upload-overlay, .el-handle, .el-lock-badge, .el-quick-bar, .icon-linked-badge").forEach((n) => n.remove());
+      root.querySelectorAll(".pf-split-row").forEach((row) => {
+        const cols = row.querySelectorAll(":scope > .pf-section-wrap");
+        if (cols.length === 1) {
+          cols[0].style.setProperty("--pf-col-span", "12");
+        }
+      });
       root.querySelectorAll("[contenteditable]").forEach((n) => n.removeAttribute("contenteditable"));
       root.querySelectorAll(".is-selected, .is-el-selected, .is-el-grouped, .is-inline-editing").forEach((n) => {
         n.classList.remove("is-selected", "is-el-selected", "is-el-grouped", "is-inline-editing");
@@ -3357,6 +5485,67 @@ ${responsiveOverridesCss}</style>
     setViewport("desktop");
   });
 
+  function serializePortfolioData() {
+    return {
+      mode: state.mode,
+      title: (pageTitleInput?.value || state.title || "My Personal Portfolio").trim(),
+      handle: (studioHandle?.value || state.handle || "your-name").trim(),
+      paletteKey: state.paletteKey,
+      theme: JSON.parse(JSON.stringify(state.theme)),
+      sidebarData: JSON.parse(JSON.stringify(state.sidebarData)),
+      sections: JSON.parse(JSON.stringify(state.sections)),
+      freeElements: JSON.parse(JSON.stringify(state.freeElements)),
+      elementOverrides: JSON.parse(JSON.stringify(state.elementOverrides)),
+      groups: JSON.parse(JSON.stringify(state.groups)),
+      surprisePrefs: JSON.parse(JSON.stringify(state.surprisePrefs)),
+    };
+  }
+
+  function hydratePortfolioData(record) {
+    if (!record) return;
+    const saved = record.data && typeof record.data === "object" ? record.data : {};
+    const hasContent =
+      (Array.isArray(saved.sections) && saved.sections.length > 0) ||
+      (Array.isArray(saved.freeElements) && saved.freeElements.length > 0) ||
+      Boolean(saved.theme);
+
+    if (hasContent) {
+      if (saved.paletteKey && PALETTES[saved.paletteKey]) {
+        applyPalette(saved.paletteKey);
+      }
+      if (saved.theme && typeof saved.theme === "object") {
+        Object.assign(state.theme, saved.theme);
+      }
+      if (saved.sidebarData && typeof saved.sidebarData === "object") {
+        Object.assign(state.sidebarData, saved.sidebarData);
+      }
+      if (saved.surprisePrefs && typeof saved.surprisePrefs === "object") {
+        Object.assign(state.surprisePrefs, saved.surprisePrefs);
+      }
+      state.sections = Array.isArray(saved.sections) ? saved.sections : [];
+      state.freeElements = Array.isArray(saved.freeElements) ? saved.freeElements : [];
+      state.elementOverrides = saved.elementOverrides || { desktop: {}, mobile: {} };
+      state.groups = Array.isArray(saved.groups) ? saved.groups : [];
+      state.selectedId = null;
+      window.__pfStudio?.clearSelection?.();
+      setModeBadge(saved.mode || record.mode || "blank", record.name || "Saved PortForYow");
+    } else {
+      startFromBlank();
+      if (record.theme_bg) state.theme.bg = record.theme_bg;
+      if (record.theme_accent) state.theme.accent = record.theme_accent;
+      if (record.theme_text) state.theme.text = record.theme_text;
+    }
+
+    state.title = record.name || saved.title || "Untitled PortForYow";
+    state.handle = record.handle || saved.handle || "my-portfolio";
+    if (pageTitleInput) pageTitleInput.value = state.title;
+    if (studioHandle) studioHandle.value = state.handle;
+    closeLauncher();
+    applyThemeToCanvas();
+    renderPortfolio();
+    window.__pfStudio?.recordHistory?.();
+  }
+
   // Expose Studio Bridge for Direct Manipulation Engine (studio-canvas.js) & Meyu AI (meyu-ai.js)
   window.__pfStudio = {
     state,
@@ -3368,11 +5557,19 @@ ${responsiveOverridesCss}</style>
     applyPalette,
     applyTemplate,
     startFromBlank,
+    closeLauncher,
     setModeBadge,
     renderPortfolio,
     applyThemeToCanvas,
+    serializePortfolioData,
+    hydratePortfolioData,
     triggerImageUpload,
     selectSection,
+    setSectionSpan,
+    pairSectionWithNext,
+    splitSectionForBeside,
+    unpairSection,
+    addSplitRowPreset,
     switchDrawerPanel,
     setDevice,
     setEditMode,
@@ -3410,10 +5607,34 @@ ${responsiveOverridesCss}</style>
   renderPortfolio();
 
   const params = new URLSearchParams(window.location.search);
+  const isEmbed = params.get("embed") === "1";
+  const urlId = params.get("id");
+  const urlRestore = params.get("restoreDraft") === "1";
   const urlTpl = params.get("template");
   const urlMode = params.get("mode");
-  if (urlTpl && TEMPLATES.some((t) => t.id === urlTpl)) applyTemplate(urlTpl);
-  else if (urlTpl) {
+  const urlDev = params.get("device");
+
+  if (isEmbed) {
+    document.documentElement.dataset.embed = "true";
+    studioApp.dataset.embed = "true";
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "pf-embed-device") {
+        const nextDev = event.data.device === "mobile" ? "mobile" : "desktop";
+        setDevice(nextDev);
+      }
+    });
+  }
+
+  if (urlId || urlRestore) {
+    // Cloud portfolio or stashed draft will be hydrated by studio-cloud.js
+    closeLauncher();
+  } else if (urlTpl && TEMPLATES.some((t) => t.id === urlTpl)) {
+    applyTemplate(urlTpl);
+    if (isEmbed) {
+      if (urlDev === "mobile") state.device = "mobile";
+      setEditMode("preview");
+    }
+  } else if (urlTpl) {
     showLauncher("templates");
     showMeyuToast({
       pose: "confused",

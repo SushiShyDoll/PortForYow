@@ -32,6 +32,10 @@
           <span class="brand-text">PortForYow</span>
         </a>
 
+        <a href="portfolios.html" class="topbar-portfolios-link" id="studioPortfoliosLink" title="Back to Your PortForYows">
+          <span>← Your PortForYows</span>
+        </a>
+
         <button class="btn-topbar" id="openLauncherBtn" title="Switch between Blank, Templates, or Surprise Me">
           <span>+ New</span>
         </button>
@@ -68,6 +72,10 @@
       <div class="topbar-right">
         <button class="icon-tb-btn" id="touchSelectToggleBtn" title="Toggle Multi-Select Mode (same as holding Ctrl)">☑</button>
         <button class="icon-tb-btn" id="shortcutsBtn" title="Keyboard &amp; Touch Controls">?</button>
+        <button class="btn-topbar btn-cloud-save" id="saveCloudBtn" data-sync="idle" title="Save to Your PortForYows (Ctrl+S)">
+          <span class="save-dot" aria-hidden="true"></span>
+          <span id="saveCloudLabel">Save</span>
+        </button>
         <button class="btn-topbar" id="exportHtmlBtn" title="Download working standalone HTML portfolio">Export</button>
         <button class="btn-deploy" id="publishStudioBtn">
           <span class="live-dot"></span>
@@ -88,6 +96,10 @@
           <button class="rail-btn" data-panel="elements">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M14 17.5h7M17.5 14v7"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
             <span>Elements</span>
+          </button>
+          <button class="rail-btn" data-panel="icons">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            <span>Icons</span>
           </button>
           <button class="rail-btn" data-panel="animate">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="12" r="5"/><path d="M3 12h4"/><path d="M5 7h3"/><path d="M5 17h3"/></svg>
@@ -119,7 +131,7 @@
               <details class="sec-cat-group" open>
                 <summary class="sec-cat-summary">
                   <span class="sec-cat-left"><span class="sec-cat-dot">☰</span><span>Navbar</span></span>
-                  <span class="sec-cat-right"><span class="sec-cat-count">2</span><span class="sec-cat-chev">▾</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">3</span><span class="sec-cat-chev">▾</span></span>
                 </summary>
                 <div class="sec-cat-items">
                   <button class="catalog-item" data-add-section="navbar">
@@ -136,6 +148,13 @@
                       <small>Centered avatar pill nav &amp; raised contact CTA</small>
                     </div>
                   </button>
+                  <button class="catalog-item" data-add-section="blank-navbar">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Navbar</strong>
+                      <small>Minimal empty top bar — customize brand, links &amp; CTA</small>
+                    </div>
+                  </button>
                 </div>
               </details>
 
@@ -143,9 +162,44 @@
               <details class="sec-cat-group">
                 <summary class="sec-cat-summary">
                   <span class="sec-cat-left"><span class="sec-cat-dot">✦</span><span>Heroes &amp; Headers</span></span>
-                  <span class="sec-cat-right"><span class="sec-cat-count">5</span><span class="sec-cat-chev">▾</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">10</span><span class="sec-cat-chev">▾</span></span>
                 </summary>
                 <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="blank-hero">
+                    <span class="cat-icon">□</span>
+                    <div>
+                      <strong>Blank Hero Canvas</strong>
+                      <small>Empty tall hero wireframe — add text, photos &amp; buttons</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="terminal-hero">
+                    <span class="cat-icon">&gt;_</span>
+                    <div>
+                      <strong>Terminal CLI Shell</strong>
+                      <small>Interactive Unix prompt, phosphor tabs &amp; bio</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="brutal-hero">
+                    <span class="cat-icon">■</span>
+                    <div>
+                      <strong>Neo-Brutalist Zine Hero</strong>
+                      <small>Chunky sticker ribbon, bold offset cards &amp; portrait</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="zen-hero">
+                    <span class="cat-icon">間</span>
+                    <div>
+                      <strong>Wabi-Sabi Zen Spread</strong>
+                      <small>Vertical marginalia, hanko stamp &amp; light studies</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="cyber-hero">
+                    <span class="cat-icon">◈</span>
+                    <div>
+                      <strong>Cyber-Grid Telemetry HUD</strong>
+                      <small>Coordinate brackets, vector specs &amp; dossier</small>
+                    </div>
+                  </button>
                   <button class="catalog-item" data-add-section="deck-hero">
                     <span class="cat-icon">⧉</span>
                     <div>
@@ -188,9 +242,16 @@
               <details class="sec-cat-group">
                 <summary class="sec-cat-summary">
                   <span class="sec-cat-left"><span class="sec-cat-dot">▣</span><span>Projects &amp; Galleries</span></span>
-                  <span class="sec-cat-right"><span class="sec-cat-count">4</span><span class="sec-cat-chev">▾</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">5</span><span class="sec-cat-chev">▾</span></span>
                 </summary>
                 <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="polaroid-board">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Polaroid Scrapbook Desk</strong>
+                      <small>Tilted photo prints, masking tape &amp; handwritten notes</small>
+                    </div>
+                  </button>
                   <button class="catalog-item" data-add-section="projects">
                     <span class="cat-icon">▣</span>
                     <div>
@@ -288,7 +349,7 @@
               <details class="sec-cat-group">
                 <summary class="sec-cat-summary">
                   <span class="sec-cat-left"><span class="sec-cat-dot">✉</span><span>Contact, FAQ &amp; Footers</span></span>
-                  <span class="sec-cat-right"><span class="sec-cat-count">3</span><span class="sec-cat-chev">▾</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">4</span><span class="sec-cat-chev">▾</span></span>
                 </summary>
                 <div class="sec-cat-items">
                   <button class="catalog-item" data-add-section="contact">
@@ -310,6 +371,110 @@
                     <div>
                       <strong>Statement Footer</strong>
                       <small>Full-bleed dark CTA footer &amp; giant wordmark</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-footer">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Footer</strong>
+                      <small>Clean minimal footer bar with brand, links &amp; email</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 7: Blank Canvas & Wireframes -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">□</span><span>Blank Sections</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">7</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="blank-navbar">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Navbar</strong>
+                      <small>Empty top navigation bar ready to customize</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-hero">
+                    <span class="cat-icon">▢</span>
+                    <div>
+                      <strong>Blank Hero Canvas</strong>
+                      <small>Full-width tall hero box with inline block adder</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-full">
+                    <span class="cat-icon">▬</span>
+                    <div>
+                      <strong>Blank Full Section (12/12)</strong>
+                      <small>Full-width empty section — add text, photo, button or card</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-half">
+                    <span class="cat-icon">◧</span>
+                    <div>
+                      <strong>Blank Half Section (6/12)</strong>
+                      <small>Half-width blank block with an open slot beside it</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-third">
+                    <span class="cat-icon">⫼</span>
+                    <div>
+                      <strong>Blank Third Section (4/12)</strong>
+                      <small>One-third blank block for 3-column bento layouts</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-divider">
+                    <span class="cat-icon">—</span>
+                    <div>
+                      <strong>Blank Spacer / Divider</strong>
+                      <small>Adjustable breathing room or architectural hairline rule</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-footer">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Footer</strong>
+                      <small>Minimal empty bottom bar with copyright &amp; links</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 8: Side-by-Side Split Rows -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">◫</span><span>Split Rows (Side-by-Side)</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">4</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-split="work-about">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Work + About (60 / 40)</strong>
+                      <small>Projects on the left, About bio on the right</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="about-skills">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>About + Skills (50 / 50)</strong>
+                      <small>Balanced bio story beside skills index</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="exp-certs">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Experience + Certs (60 / 40)</strong>
+                      <small>Role timeline paired with credentials</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="blank-pair">
+                    <span class="cat-icon">⊞</span>
+                    <div>
+                      <strong>Blank 50 / 50 Split Row</strong>
+                      <small>Two blank half sections side-by-side</small>
                     </div>
                   </button>
                 </div>
@@ -375,6 +540,42 @@
               • <strong>Ctrl+Click</strong> toggle multi-select<br />
               • <strong>Shift+Click</strong> range select<br />
               • <strong>Drag empty area</strong> marquee box
+            </div>
+          </section>
+
+          <!-- Drawer 1B-2: App & Social Icons Library -->
+          <section class="drawer-section" id="panel-icons">
+            <div class="drawer-header">
+              <h3>App &amp; Social Icons</h3>
+              <p>Click any icon to drop it on your portfolio. <strong>Double-click</strong> an icon on the canvas to add or edit its link.</p>
+            </div>
+
+            <div class="control-group" style="margin-bottom:10px">
+              <input type="search" class="text-input" id="iconSearchInput" placeholder="Search Facebook, GitHub, Gmail..." aria-label="Search app icons" />
+            </div>
+
+            <div class="control-group" style="margin-bottom:10px">
+              <label class="control-label">Default Style</label>
+              <div class="segmented-row" id="iconDefaultStyleGroup">
+                <button type="button" class="seg-btn active" data-icon-style="circle">Circle</button>
+                <button type="button" class="seg-btn" data-icon-style="rounded">Square</button>
+                <button type="button" class="seg-btn" data-icon-style="pill">Pill</button>
+                <button type="button" class="seg-btn" data-icon-style="bare">Bare</button>
+              </div>
+            </div>
+
+            <div class="icon-cat-tabs" id="iconCatTabs">
+              <button type="button" class="icon-cat-chip active" data-icon-cat="all">All</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="social">Social</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="dev">Dev</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="creative">Creative</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="contact">Contact</button>
+            </div>
+
+            <div class="icon-catalog-grid" id="iconCatalogGrid"></div>
+
+            <div class="inspector-tip" style="margin-top:12px">
+              <strong>Tip:</strong> Double-click any dropped icon to enter your link URL, or customize its link, size, shape, and color in the right <strong>Inspector</strong>.
             </div>
           </section>
 
@@ -826,6 +1027,68 @@
 
           <div class="device-context-pill" id="elDeviceContext">Editing: Desktop Layout</div>
 
+          <!-- Icon Properties Inspector (Shown when an App/Social Icon is selected) -->
+          <div class="control-group icon-props-card" id="elIconSection" hidden>
+            <div class="icon-props-head">
+              <label class="control-label" style="margin:0">Icon Properties</label>
+              <button type="button" class="btn-tiny" id="inspIconOpenLinkModalBtn">🔗 Edit Link</button>
+            </div>
+
+            <label class="select-field" style="margin-bottom:8px">
+              <span>App Icon</span>
+              <select class="studio-select" id="inspIconAppSelect" aria-label="Change app icon"></select>
+            </label>
+
+            <div style="margin-bottom:8px">
+              <label class="select-field" style="margin-bottom:5px">
+                <span>Link URL (or double-click icon)</span>
+                <div class="icon-url-row">
+                  <input type="text" class="text-input" id="inspIconUrl" placeholder="https://github.com/username" />
+                  <a class="btn-tiny icon-test-link" id="inspIconTestLink" href="#" target="_blank" rel="noopener noreferrer" title="Open link in new tab">↗</a>
+                </div>
+              </label>
+              <label class="toggle-line" style="padding:6px 9px;font-size:0.74rem">
+                <span>Open in new tab</span>
+                <input type="checkbox" id="inspIconNewTab" checked />
+              </label>
+            </div>
+
+            <div style="margin-bottom:8px">
+              <label class="control-label" style="margin-bottom:5px">Shape &amp; Style</label>
+              <div class="segmented-row" id="inspIconShapeGroup">
+                <button type="button" class="seg-btn active" data-ishape="circle">Circle</button>
+                <button type="button" class="seg-btn" data-ishape="rounded">Box</button>
+                <button type="button" class="seg-btn" data-ishape="pill">Pill</button>
+                <button type="button" class="seg-btn" data-ishape="bare">Bare</button>
+              </div>
+            </div>
+
+            <label class="range-field" style="margin-bottom:9px">
+              <span>Icon Size: <strong id="inspIconSizeVal">48px</strong></span>
+              <input type="range" id="inspIconSize" min="24" max="96" step="2" value="48" />
+            </label>
+
+            <div style="margin-bottom:8px">
+              <label class="control-label" style="margin-bottom:5px">Color Preset</label>
+              <div class="segmented-row" style="margin-bottom:7px">
+                <button type="button" class="seg-btn" id="inspIconBrandColorBtn">Brand Color</button>
+                <button type="button" class="seg-btn" id="inspIconMonoColorBtn">Monochrome</button>
+              </div>
+              <div class="color-pickers-row" style="grid-template-columns:1fr 1fr">
+                <label class="color-field"><span>Icon</span><input type="color" id="inspIconColor" value="#FFFFFF" /></label>
+                <label class="color-field"><span>Badge Fill</span><input type="color" id="inspIconBg" value="#1877F2" /></label>
+              </div>
+            </div>
+
+            <div>
+              <label class="toggle-line" style="padding:6px 9px;font-size:0.74rem;margin-bottom:6px">
+                <span>Show App Label</span>
+                <input type="checkbox" id="inspIconShowLabel" />
+              </label>
+              <input type="text" class="text-input" id="inspIconLabelInput" placeholder="Custom label (e.g. Follow me)" />
+            </div>
+          </div>
+
           <!-- Current Animation Status & Timing Controls (Right Tab) -->
           <div class="control-group" id="elAnimationSection">
             <label class="control-label">Current Animation</label>
@@ -1080,6 +1343,7 @@
     <nav class="mobile-studio-dock" id="mobileStudioDock" aria-label="Mobile studio touch controls">
       <button class="mob-dock-btn" data-mob-drawer="sections"><span>☰</span><small>Sections</small></button>
       <button class="mob-dock-btn" data-mob-drawer="elements"><span>＋</span><small>Elements</small></button>
+      <button class="mob-dock-btn" data-mob-drawer="icons"><span>☺</span><small>Icons</small></button>
       <button class="mob-dock-btn" data-mob-drawer="animate"><span>✦</span><small>Animate</small></button>
       <button class="mob-dock-btn" data-mob-drawer="style"><span>◐</span><small>Theme</small></button>
       <button class="mob-dock-btn" id="mobMultiBtn"><span>☑</span><small>Multi</small></button>
@@ -1087,6 +1351,45 @@
       <button class="mob-dock-btn" id="mobInspectorBtn"><span>⚙</span><small>Edit</small></button>
       <button class="mob-dock-btn" id="mobUndoBtn"><span>↶</span><small>Undo</small></button>
     </nav>
+  </div>
+
+  <!-- Double-Click App Icon Link Editor Modal -->
+  <div class="modal-backdrop" id="iconLinkModal" hidden role="dialog" aria-modal="true" aria-labelledby="iconLinkModalTitle">
+    <div class="publish-dialog icon-link-dialog">
+      <button class="modal-close" id="closeIconLinkModalBtn" aria-label="Close link editor">✕</button>
+      <div class="icon-link-head">
+        <span class="icon-link-preview" id="iconLinkPreviewGlyph"></span>
+        <div>
+          <span class="eyebrow-pill" style="margin-bottom:4px">Icon Destination Link</span>
+          <h2 id="iconLinkModalTitle" style="margin:0;font-size:1.3rem">Link App Icon</h2>
+        </div>
+      </div>
+
+      <form id="iconLinkForm">
+        <div class="control-group" style="text-align:left">
+          <label class="control-label" for="iconLinkUrlInput">Link URL or Email</label>
+          <input type="text" class="text-input" id="iconLinkUrlInput" placeholder="https://github.com/yourhandle" autocomplete="off" />
+          <small class="icon-link-hint" id="iconLinkHint">Tip: Paste a full URL or username link (for Gmail, you can enter an email address directly).</small>
+        </div>
+
+        <div class="control-group" style="text-align:left">
+          <label class="control-label" for="iconLinkLabelInput">Label / Tooltip (Optional)</label>
+          <input type="text" class="text-input" id="iconLinkLabelInput" placeholder="e.g. GitHub" />
+        </div>
+
+        <div class="control-group" style="text-align:left">
+          <label class="toggle-line">
+            <span>Open link in new tab</span>
+            <input type="checkbox" id="iconLinkNewTabInput" checked />
+          </label>
+        </div>
+
+        <div class="icon-link-actions">
+          <button type="button" class="btn-secondary-full" id="clearIconLinkBtn">Remove Link</button>
+          <button type="submit" class="btn-primary-full">Save Link ✓</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Keyboard & Touch Controls Cheat Sheet Modal -->
@@ -1168,10 +1471,10 @@
               </div>
             </div>
             <div class="choice-body">
-              <span class="choice-num">02 • 6 Distinct Architectures</span>
+              <span class="choice-num">02 • 15 Distinct Portfolio Styles</span>
               <h2>Use a Template</h2>
-              <p>Choose from 6 genuinely different web portfolio layouts — Bento Grid, Sticky Sidebar, Swiss Index, Masonry Wall, Dual Split, and Noir Editorial.</p>
-              <span class="choice-cta">Browse Templates →</span>
+              <p>Choose from 15 open-source-inspired portfolio architectures — Terminal CLI, Neo-Brutalist Zine, Wabi-Sabi Zen, Polaroid Desk, Cyber HUD, Bento Grid, Retro OS, Broadsheet, and more.</p>
+              <span class="choice-cta">Browse All 15 Styles →</span>
             </div>
           </button>
 
@@ -1316,6 +1619,26 @@
                 <strong>Velvet Rose</strong>
                 <small>Dark plum &amp; soft crimson</small>
               </button>
+              <button type="button" class="pal-card" data-color="terminal">
+                <span class="pal-dots"><i style="background:#070C0A"></i><i style="background:#0E1713"></i><i style="background:#22C55E"></i></span>
+                <strong>Phosphor CLI</strong>
+                <small>Obsidian terminal &amp; emerald green</small>
+              </button>
+              <button type="button" class="pal-card" data-color="brutal">
+                <span class="pal-dots"><i style="background:#F6F2E9"></i><i style="background:#FFE500"></i><i style="background:#111111"></i></span>
+                <strong>Acid Brutalist</strong>
+                <small>Raw poster paper &amp; volt yellow</small>
+              </button>
+              <button type="button" class="pal-card" data-color="wabi">
+                <span class="pal-dots"><i style="background:#F6F3EC"></i><i style="background:#1F1D1A"></i><i style="background:#B83B2A"></i></span>
+                <strong>Wabi-Sabi Washi</strong>
+                <small>Rice paper, sumi ink &amp; cinnabar</small>
+              </button>
+              <button type="button" class="pal-card" data-color="cyber">
+                <span class="pal-dots"><i style="background:#06080F"></i><i style="background:#0D1220"></i><i style="background:#00F0B5"></i></span>
+                <strong>Cyber-Grid HUD</strong>
+                <small>Carbon void &amp; telemetry cyan</small>
+              </button>
             </div>
           </div>
 
@@ -1326,7 +1649,32 @@
               <h3>Which portfolio layout fits you best?</h3>
             </div>
             <div class="option-cards-3" id="prefLayoutGroup">
-              <button type="button" class="opt-card active" data-layout="gallery-deck">
+              <button type="button" class="opt-card active" data-layout="terminal-cli">
+                <div class="wireframe wf-term"><span></span><i></i><b></b></div>
+                <strong>Terminal CLI Shell</strong>
+                <small>Interactive Unix prompt, phosphor tabs &amp; dev log</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="brutal-zine">
+                <div class="wireframe wf-brutal"><span></span><i></i></div>
+                <strong>Neo-Brutalist Zine</strong>
+                <small>Thick black borders, sticker tags &amp; offset cards</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="zen-minimal">
+                <div class="wireframe wf-zen"><span></span><div><i></i><b></b></div></div>
+                <strong>Wabi-Sabi Zen</strong>
+                <small>Japanese architectural calm &amp; vertical marginalia</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="polaroid-board">
+                <div class="wireframe wf-polaroid"><span></span><i></i><b></b></div>
+                <strong>Polaroid Scrapbook</strong>
+                <small>Tilted photo prints, masking tape &amp; script notes</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="cyber-hud">
+                <div class="wireframe wf-cyber"><span></span><div><i></i><i></i></div></div>
+                <strong>Cyber-Grid HUD</strong>
+                <small>Industrial telemetry brackets &amp; GPU spec modules</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="gallery-deck">
                 <div class="wireframe wf-deck"><span></span><i></i></div>
                 <strong>Kinetic Gallery</strong>
                 <small>Floating pill nav, tilted card deck, services &amp; FAQ</small>
@@ -1545,9 +1893,13 @@
     <button type="button" class="meyu-toast-close" id="meyuToastClose" aria-label="Dismiss notification">✕</button>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="meyu-mascot.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="portfolios-data.js"></script>
   <script src="studio.js"></script>
   <script src="studio-canvas.js"></script>
   <script src="meyu-ai.js"></script>
+  <script src="studio-cloud.js"></script>
 </body>
 </html>

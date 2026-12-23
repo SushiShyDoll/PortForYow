@@ -7,7 +7,7 @@
   <meta name="description" content="Create a portfolio that reflects who you are. Design, customize, and publish your professional portfolio in one place, without building everything from scratch." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Fraunces:ital,wght@0,500;0,700;1,400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@700;800&family=Unbounded:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="meyu-mascot.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -35,11 +35,17 @@
         <a href="studio.html">Web Studio</a>
       </nav>
 
-      <div class="masthead-actions">
-        <a href="studio.html" class="btn btn-primary btn-sm">
-          <span>Start Building</span>
+      <div class="masthead-actions" id="mastheadActions">
+        <a href="login.html" class="btn btn-outline btn-sm" id="navLoginLink">Log In</a>
+        <a href="signup.html" class="btn btn-primary btn-sm" id="navSignupLink">
+          <span>Sign Up</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </a>
+        <a href="portfolios.html" class="btn btn-primary btn-sm" id="navPortfoliosLink" hidden>
+          <span>Your PortForYows</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+        <button type="button" class="btn btn-outline btn-sm" id="navSignOutBtn" hidden>Sign Out</button>
       </div>
 
       <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileMenu">
@@ -54,7 +60,9 @@
         <a href="#features">Capabilities</a>
         <a href="#showcase">Showcase</a>
         <a href="studio.html">Web Studio</a>
-        <a href="studio.html" class="btn btn-primary">Start Building</a>
+        <a href="portfolios.html" id="mobilePortfoliosLink" hidden>Your PortForYows</a>
+        <a href="login.html" id="mobileLoginLink">Log In</a>
+        <a href="signup.html" class="btn btn-primary" id="mobileSignupLink">Create Account</a>
       </nav>
     </div>
   </header>
@@ -459,210 +467,19 @@
           </div>
 
           <div class="showcase-header-right">
-            <p>Browse curated portfolio compositions built in PortForYow. Inspect any spread or open it directly in the Studio to make it yours.</p>
+            <p>Explore 15 custom-styled portfolios inspired by standout open-source designs across the web — each with its own imaginary identity, portrait, typography, and layout architecture. Inspect any spread or open it in the Studio to make it yours.</p>
             <div class="gallery-filters" role="tablist" aria-label="Filter portfolio showcase by discipline">
-              <button type="button" class="filter-link is-active" role="tab" aria-selected="true" data-filter="all">All Works</button>
+              <button type="button" class="filter-link is-active" role="tab" aria-selected="true" data-filter="all">All Works <span class="filter-count" id="filterCountAll">15</span></button>
               <button type="button" class="filter-link" role="tab" aria-selected="false" data-filter="editorial">Editorial</button>
               <button type="button" class="filter-link" role="tab" aria-selected="false" data-filter="engineering">Engineering</button>
               <button type="button" class="filter-link" role="tab" aria-selected="false" data-filter="creative">Creative</button>
+              <button type="button" class="filter-link" role="tab" aria-selected="false" data-filter="experimental">Experimental</button>
             </div>
           </div>
         </div>
 
-        <!-- Asymmetric Staggered Gallery Wall -->
-        <div class="gallery-wall" id="galleryWall">
-          <!-- Piece 1: Wide Featured (7 cols) — Noir Editorial -->
-          <article class="gallery-piece span-7 reveal" data-discipline="editorial engineering" data-template="noir-editorial">
-            <div class="piece-frame frame-noir">
-              <div class="pf-mini-nav">
-                <span>ALEX RIVERA</span>
-                <span>INDEX · WORK · CONTACT</span>
-              </div>
-              <div class="pf-mini-hero-noir">
-                <span class="pf-mini-pill">Available for selective projects</span>
-                <div class="pf-mini-display">Systems engineered with <em>quiet clarity.</em></div>
-              </div>
-              <div class="pf-mini-grid-2">
-                <div class="pf-mini-cell">
-                  <small>01 / ARCHITECTURE</small>
-                  <strong>Kestrel Telemetry</strong>
-                </div>
-                <div class="pf-mini-cell">
-                  <small>02 / INTERFACE</small>
-                  <strong>Forma Design Engine</strong>
-                </div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>Noir Editorial</h3>
-                <p>Alex Rivera · Software Engineer — Dark charcoal monochrome &amp; hairline index</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="noir-editorial">Inspect</button>
-                <a href="studio.html?template=noir-editorial" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-
-          <!-- Piece 2: Tall Editorial Plate (5 cols) — Swiss Archive Index -->
-          <article class="gallery-piece span-5 reveal" data-discipline="editorial engineering" data-template="swiss-index">
-            <div class="piece-frame frame-ivory">
-              <div class="pf-mini-nav">
-                <span>NINO WEBER</span>
-                <span>ARCHIVE '26</span>
-              </div>
-              <div class="pf-mini-hero-ivory">
-                <div class="pf-mini-display">Swiss grid &amp; <em>typographic clarity.</em></div>
-                <p>Structured directory index with crisp project timelines and balanced whitespace.</p>
-              </div>
-              <div class="pf-mini-gallery-strip">
-                <div class="strip-tile tile-a"></div>
-                <div class="strip-tile tile-b"></div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>Swiss Archive Index</h3>
-                <p>Nino Weber · Systems Designer — Warm paper, directory table &amp; quiet typography</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="swiss-index">Inspect</button>
-                <a href="studio.html?template=swiss-index" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-
-          <!-- Piece 3: Asymmetric Left (5 cols) — Sticky Sidebar Dev -->
-          <article class="gallery-piece span-5 reveal" data-discipline="engineering" data-template="sidebar-command">
-            <div class="piece-frame frame-slate">
-              <div class="pf-mini-nav">
-                <span>~/leo.navarro</span>
-                <span class="pf-status-tag">● SHIPPING</span>
-              </div>
-              <div class="pf-mini-split">
-                <div>
-                  <div class="pf-mini-display">Anchored bio &amp; engineering log.</div>
-                  <div class="pf-mini-chips">
-                    <span>TypeScript</span>
-                    <span>Rust</span>
-                    <span>Systems</span>
-                  </div>
-                </div>
-                <div class="pf-mini-terminal">
-                  <span>$ deploy --prod</span>
-                  <span>✓ edge live 18ms</span>
-                  <span>✓ ssl verified</span>
-                </div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>Sticky Sidebar Dev</h3>
-                <p>Leo Navarro · Software Engineer — Deep slate-blue anchored navigation &amp; timeline</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="sidebar-command">Inspect</button>
-                <a href="studio.html?template=sidebar-command" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-
-          <!-- Piece 4: Wide Feature (7 cols) — Bento Grid Hub -->
-          <article class="gallery-piece span-7 reveal" data-discipline="creative editorial" data-template="bento-hub">
-            <div class="piece-frame frame-mist">
-              <div class="pf-mini-nav">
-                <span>MAYA LIN — STUDIO</span>
-                <span>SELECTED WORK</span>
-              </div>
-              <div class="pf-mini-atelier-body">
-                <div class="pf-mini-atelier-copy">
-                  <span class="pf-mini-kicker">PRODUCT &amp; VISUAL DESIGN</span>
-                  <div class="pf-mini-display">Modular work shaped with <em>restraint and rhythm.</em></div>
-                </div>
-                <div class="pf-mini-atelier-cards">
-                  <div class="ac-plate ac-1"><span>01</span></div>
-                  <div class="ac-plate ac-2"><span>02</span></div>
-                  <div class="ac-plate ac-3"><span>03</span></div>
-                </div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>Bento Grid Hub</h3>
-                <p>Maya Lin · Product Designer — Icy-blue wash, modular showcase plates &amp; editorial bio</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="bento-hub">Inspect</button>
-                <a href="studio.html?template=bento-hub" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-
-          <!-- Piece 5: Balanced Half (6 cols) — Masonry Visual Wall -->
-          <article class="gallery-piece span-6 reveal" data-discipline="creative" data-template="masonry-wall">
-            <div class="piece-frame frame-sage">
-              <div class="pf-mini-nav">
-                <span>ARIA SOLIS</span>
-                <span>STILLS · MOTION</span>
-              </div>
-              <div class="pf-mini-sage-grid">
-                <div class="sage-photo"></div>
-                <div class="sage-copy">
-                  <div class="pf-mini-display">Light, place, and <em>quiet frames.</em></div>
-                  <small>Visual-first staggered gallery built for photographers, directors, and 3D artists.</small>
-                </div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>Masonry Visual Wall</h3>
-                <p>Aria Solis · Photographer — Soft cool-sage palette &amp; staggered visual showcase</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="masonry-wall">Inspect</button>
-                <a href="studio.html?template=masonry-wall" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-
-          <!-- Piece 6: Balanced Half (6 cols) — 50/50 Dual Identity -->
-          <article class="gallery-piece span-6 reveal" data-discipline="editorial engineering" data-template="dual-craft">
-            <div class="piece-frame frame-monolith">
-              <div class="pf-mini-nav">
-                <span>KAI MENDOZA</span>
-                <span>DESIGN × CODE</span>
-              </div>
-              <div class="pf-mini-monolith-list">
-                <div class="mono-row">
-                  <span>01</span>
-                  <strong>Studio OS — Product &amp; Frontend</strong>
-                  <span>2026</span>
-                </div>
-                <div class="mono-row">
-                  <span>02</span>
-                  <strong>Meridian Publishing Platform</strong>
-                  <span>2025</span>
-                </div>
-                <div class="mono-row">
-                  <span>03</span>
-                  <strong>Open Typography Toolkit</strong>
-                  <span>2024</span>
-                </div>
-              </div>
-            </div>
-            <div class="piece-caption">
-              <div class="piece-meta">
-                <h3>50/50 Dual Identity</h3>
-                <p>Kai Mendoza · Designer &amp; Engineer — High-contrast split craft &amp; structured index</p>
-              </div>
-              <div class="piece-actions">
-                <button type="button" class="piece-inspect" data-inspect="dual-craft">Inspect</button>
-                <a href="studio.html?template=dual-craft" class="piece-open">Use Layout ↗</a>
-              </div>
-            </div>
-          </article>
-        </div>
+        <!-- Asymmetric Staggered Gallery Wall (Hydrated with 15 Custom-Styled Personas via app.js) -->
+        <div class="gallery-wall" id="galleryWall"></div>
 
         <div class="showcase-footer reveal">
           <div class="showcase-footer-lead">
@@ -743,26 +560,55 @@
         <a href="#features">Capabilities</a>
         <a href="#showcase">Showcase</a>
         <a href="studio.html">Web Studio</a>
-        <a href="studio.html?mode=templates">Templates</a>
+        <a href="portfolios.html">Your PortForYows</a>
+        <a href="login.html">Log In</a>
+        <a href="signup.html">Sign Up</a>
       </nav>
 
       <p class="footer-copy">© 2026 PortForYow. Crafted for independent portfolios.</p>
     </div>
   </footer>
 
-  <!-- Portfolio Showcase Lightbox Inspector Modal -->
+  <!-- Portfolio Showcase Lightbox Inspector Modal (Full Scrollable Portfolio) -->
   <div class="inspect-modal" id="inspectModal" role="dialog" aria-modal="true" aria-labelledby="inspectTitle" hidden>
     <div class="inspect-backdrop" data-close-inspect></div>
-    <div class="inspect-dialog">
+    <div class="inspect-dialog inspect-dialog-full">
       <div class="inspect-topbar">
-        <div>
-          <span class="inspect-kicker" id="inspectRole">PORTFOLIO SPECIMEN</span>
-          <h3 id="inspectTitle">Noir Editorial</h3>
+        <div class="inspect-topbar-id">
+          <div class="inspect-persona-compact" id="inspectPersonaStrip"></div>
+          <div class="inspect-heading-meta">
+            <span class="inspect-kicker" id="inspectRole">PORTFOLIO SPECIMEN</span>
+            <h3 id="inspectTitle">Noir Editorial</h3>
+          </div>
         </div>
-        <button type="button" class="inspect-close" id="inspectCloseBtn" aria-label="Close preview">✕</button>
+        <div class="inspect-topbar-controls">
+          <div class="inspect-vp-toggle" role="group" aria-label="Inspect viewport device">
+            <button type="button" class="inspect-vp-btn is-active" data-inspect-device="desktop" aria-pressed="true">Desktop</button>
+            <button type="button" class="inspect-vp-btn" data-inspect-device="mobile" aria-pressed="false">Mobile</button>
+          </div>
+          <a href="studio.html" target="_blank" rel="noopener" class="inspect-popout" id="inspectPopoutLink" title="Open full preview in new tab">Full Tab ↗</a>
+          <button type="button" class="inspect-close" id="inspectCloseBtn" aria-label="Close preview">✕</button>
+        </div>
       </div>
 
-      <div class="inspect-preview-wrap" id="inspectPreviewWrap"></div>
+      <div class="inspect-browser-bar">
+        <span class="inspect-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="inspect-url-pill" id="inspectUrlPill">portforyow.com/portfolio</span>
+        <span class="inspect-scroll-hint">Scroll inside to explore full portfolio ↓</span>
+      </div>
+
+      <div class="inspect-stage-wrap" id="inspectPreviewWrap">
+        <div class="inspect-loader" id="inspectLoader">
+          <span class="inspect-spinner" aria-hidden="true"></span>
+          <span>Loading full interactive portfolio…</span>
+        </div>
+        <iframe
+          id="inspectIframe"
+          class="inspect-iframe"
+          title="Interactive full portfolio preview"
+          loading="eager"
+        ></iframe>
+      </div>
 
       <div class="inspect-footer">
         <p id="inspectSummary"></p>
@@ -774,7 +620,10 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="meyu-mascot.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="portfolios-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

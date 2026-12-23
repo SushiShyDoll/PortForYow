@@ -125,6 +125,11 @@
     { type: "skills", label: "Skills Index", patterns: [/\bskills?\b/i, /\bcapabilities\b/i] },
     { type: "technologies", label: "Technologies Grid", patterns: [/\btech(?:nolog(?:y|ies)|stack|\s+stack)?\b/i, /\btools?\s+grid\b/i] },
     { type: "certifications", label: "Certifications", patterns: [/\bcert(?:ification)?s?\b/i, /\bcredentials?\b/i, /\bawards?\b/i] },
+    { type: "terminal-hero", label: "Terminal CLI Shell", patterns: [/\bterminal\b/i, /\bcli\b/i, /\bshell\b/i, /\bhacker\b/i] },
+    { type: "brutal-hero", label: "Neo-Brutalist Zine", patterns: [/\bbrutal(?:ist|ism)?\b/i, /\bzine\b/i] },
+    { type: "zen-hero", label: "Wabi-Sabi Zen Spread", patterns: [/\bzen\b/i, /\bwabi[\s-]?sabi\b/i, /\bjapanese\b/i] },
+    { type: "polaroid-board", label: "Polaroid Scrapbook", patterns: [/\bpolaroid\b/i, /\bscrapbook\b/i] },
+    { type: "cyber-hero", label: "Cyber-Grid Telemetry HUD", patterns: [/\bcyber(?:punk|hud)?\b/i, /\bhud\b/i, /\btelemetry\b/i] },
     { type: "contact", label: "Contact Me", patterns: [/\bcontact\b/i, /\bfooter\b/i, /\bget\s+in\s+touch\b/i] },
   ];
 
@@ -282,6 +287,15 @@
   }
 
   function extractArchitecture(prompt) {
+    if (/\b(terminal|cli|unix|shell|bash)\b/i.test(prompt)) return "terminal-cli";
+    if (/\b(brutal(?:ist|ism)?|zine)\b/i.test(prompt)) return "brutal-zine";
+    if (/\b(zen|wabi[\s-]?sabi|japanese|washi)\b/i.test(prompt)) return "zen-minimal";
+    if (/\b(polaroid|scrapbook|corkboard)\b/i.test(prompt)) return "polaroid-board";
+    if (/\b(cyber(?:punk|hud)?|hud|telemetry|sci-?fi)\b/i.test(prompt)) return "cyber-hud";
+    if (/\b(retro|desktop|os|windows?)\b/i.test(prompt)) return "retro-os";
+    if (/\b(broadsheet|newspaper|chronicle|magazine)\b/i.test(prompt)) return "broadsheet";
+    if (/\b(glass|aurora|frosted|liquid)\b/i.test(prompt)) return "liquid-glass";
+    if (/\b(deck|kinetic|card\s+deck)\b/i.test(prompt)) return "gallery-deck";
     if (/\bbento\b/i.test(prompt)) return "bento";
     if (/\b(sidebar|side\s+nav|sticky\s+side)\b/i.test(prompt)) return "sidebar";
     if (/\b(dual|50\s*\/\s*50|split\s+identity|two[\s-]?craft)\b/i.test(prompt)) return "dual-split";
@@ -604,6 +618,57 @@
 
     // Capture a history snapshot BEFORE mutating if needed
     studio.recordHistory?.();
+
+    // C2. Side-by-side Split Row / Combine two sections into one row
+    if (/\b(side[\s-]?by[\s-]?side|split\s+row|combine\s+.+\s+(?:into|in)\s+one|pair\s+.+\s+(?:and|with)|next\s+to\s+each\s+other|put\s+.+\s+next\s+to)\b/i.test(prompt)) {
+      const mentioned = findMentionedSections(prompt).filter(
+        (m) => !["navbar", "pill-nav", "statement-footer", "os-desktop"].includes(m.type)
+      );
+      if (mentioned.length >= 2) {
+        const leftType = mentioned[0].type;
+        const rightType = mentioned[1].type;
+        let leftSec = state.sections.find((s) => s.type === leftType);
+        let rightSec = state.sections.find((s) => s.type === rightType && s !== leftSec);
+        if (!leftSec) {
+          leftSec = createSection(leftType, { colSpan: 7 });
+          state.sections.push(leftSec);
+        } else {
+          leftSec.data.colSpan = 7;
+        }
+        if (!rightSec) {
+          rightSec = createSection(rightType, { colSpan: 5 });
+          const lIdx = state.sections.indexOf(leftSec);
+          state.sections.splice(lIdx + 1, 0, rightSec);
+        } else {
+          rightSec.data.colSpan = 5;
+          // Ensure rightSec sits directly after leftSec
+          state.sections = state.sections.filter((s) => s !== rightSec);
+          const lIdx = state.sections.indexOf(leftSec);
+          state.sections.splice(lIdx + 1, 0, rightSec);
+        }
+        renderPortfolio();
+        studio.recordHistory?.();
+        appendMessage(
+          "meyu",
+          `Done! I placed **${mentioned[0].label} (60%)** and **${mentioned[1].label} (40%)** side-by-side in one split row. Click either section to adjust the ratio or swap sides.`,
+          [`Split row: ${leftType} (7/12) + ${rightType} (5/12)`],
+          true
+        );
+        setMeyuMood("celebrating", 2200);
+        setStatus("Paired two sections side-by-side");
+        return;
+      } else if (typeof studio.addSplitRowPreset === "function") {
+        studio.addSplitRowPreset("projects", "about", 7, 5);
+        appendMessage(
+          "meyu",
+          "Added a **Work (60%) + About (40%)** side-by-side split row to your portfolio! You can swap sections or adjust widths anytime from the section toolbar or Inspector.",
+          ["Added Work + About split row"],
+          true
+        );
+        setMeyuMood("celebrating", 2200);
+        return;
+      }
+    }
 
     // D. Clear canvas / Start from blank
     if (/\b(clear(?:\s+all|\s+the\s+canvas|\s+page|\s+everything)?|start\s+(?:over|from\s+blank|fresh)|wipe\s+canvas|delete\s+everything|remove\s+all\s+sections)\b/i.test(prompt)) {
