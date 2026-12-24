@@ -90,6 +90,7 @@ export function PortfolioCanvas({
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
+  const addSection = useEditorStore((s) => s.addSection);
   const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
   const setInlineText = useEditorStore((s) => s.setInlineText);
   const setGroups = useEditorStore((s) => s.setGroups);
@@ -849,28 +850,64 @@ export function PortfolioCanvas({
       onDoubleClick={handleCanvasDoubleClick}
     >
       {sections.length === 0 && freeElements.length === 0 ? (
-        <div
-          style={{
-            minHeight: "65vh",
-            display: "grid",
-            placeItems: "center",
-            padding: 40,
-            textAlign: "center",
-          }}
-        >
-          <div>
-            <MeyuMascot pose="welcome" width={112} animation="float" />
-            <h2 style={{ margin: "16px 0 8px" }}>Your blank canvas is ready</h2>
-            <p style={{ opacity: 0.72, maxWidth: 420, margin: "0 auto 18px" }}>
-              Add sections or freeform elements from the left drawer, or choose from 15 starter
-              worlds.
-            </p>
+        <div className="blank-state" id="blankState">
+          <div className="blank-mascot-wrap">
+            <MeyuMascot
+              id="blankStateMeyu"
+              pose="encouraging"
+              width="136px"
+              height="136px"
+              animation="breathe"
+              shadow="soft"
+              alt="Meyu encouraging you to start building your portfolio"
+            />
+          </div>
+          <div className="blank-badge">Blank Portfolio Page</div>
+          <h2>
+            Start building from a <em>blank canvas.</em>
+          </h2>
+          <p>
+            Add full sections from <strong>Sections</strong>, drop freeform blocks from{" "}
+            <strong>Elements</strong>, or ask <strong>Meyu</strong> in the bottom right to design
+            your portfolio for you.
+          </p>
+          <div className="blank-quick-actions">
             <button
               type="button"
-              className="btn-deploy"
-              onClick={() => openLauncher("templates")}
+              className="btn-blank-action"
+              onClick={() => addSection("bento")}
             >
-              Browse 15 Templates
+              + Add Bento Grid
+            </button>
+            <button
+              type="button"
+              className="btn-blank-action"
+              onClick={() => addSection("hero")}
+            >
+              + Add Editorial Hero
+            </button>
+            <button
+              type="button"
+              className="btn-blank-action"
+              onClick={() =>
+                addFreeElement({
+                  id: `free-${Date.now()}`,
+                  kind: "card",
+                  x: 80,
+                  y: 96,
+                  title: "Featured Highlight",
+                  body: "Double-click to edit or drag anywhere on your portfolio.",
+                })
+              }
+            >
+              + Drop Free Card
+            </button>
+            <button
+              type="button"
+              className="btn-blank-action"
+              onClick={() => openLauncher("choices")}
+            >
+              Switch Start Mode
             </button>
           </div>
         </div>

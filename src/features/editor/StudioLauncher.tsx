@@ -6,11 +6,10 @@ import { useEditorStore, type SurpriseInput } from "@/stores/editorStore";
 import type { PaletteKey } from "@/types/template";
 
 const CATEGORIES = [
-  { id: "all", label: "All (15)" },
-  { id: "editorial", label: "Editorial" },
-  { id: "dev", label: "Developer" },
-  { id: "creative", label: "Creative" },
-  { id: "experimental", label: "Experimental" },
+  { id: "all", label: "All Templates" },
+  { id: "editorial", label: "Editorial & Minimal" },
+  { id: "dev", label: "Engineering & Tech" },
+  { id: "creative", label: "Creative & Bold" },
 ];
 
 const SURPRISE_ROLES = [
@@ -22,27 +21,33 @@ const SURPRISE_ROLES = [
 ];
 
 const SURPRISE_LAYOUTS = [
+  { id: "terminal-cli", label: "Terminal CLI Shell" },
+  { id: "brutal-zine", label: "Neo-Brutalist Zine" },
+  { id: "zen-minimal", label: "Wabi-Sabi Zen" },
+  { id: "polaroid-board", label: "Polaroid Scrapbook" },
+  { id: "cyber-hud", label: "Cyber-Grid HUD" },
   { id: "gallery-deck", label: "Kinetic Gallery" },
   { id: "bento", label: "Bento Grid" },
-  { id: "editorial", label: "Noir Editorial" },
-  { id: "swiss-index", label: "Swiss Index" },
+  { id: "retro-os", label: "Retro Desktop OS" },
+  { id: "broadsheet", label: "Editorial Broadsheet" },
+  { id: "liquid-glass", label: "Liquid Glass Aurora" },
   { id: "sidebar", label: "Sticky Sidebar" },
-  { id: "masonry", label: "Masonry Wall" },
-  { id: "dual-split", label: "50/50 Dual Split" },
-  { id: "terminal-cli", label: "Terminal CLI" },
-  { id: "liquid-glass", label: "Liquid Glass" },
-  { id: "retro-os", label: "Retro OS" },
+  { id: "swiss-index", label: "Swiss Index" },
+  { id: "masonry", label: "Masonry Visual Wall" },
+  { id: "dual-split", label: "Dual 50/50 Split" },
 ];
 
 const SURPRISE_COLORS: PaletteKey[] = [
-  "atelier",
   "noir",
   "ivory",
   "midnight",
+  "atelier",
   "botanical",
   "crimson",
-  "aurora",
   "terminal",
+  "brutal",
+  "wabi",
+  "cyber",
 ];
 
 export function StudioLauncher() {
@@ -74,16 +79,11 @@ export function StudioLauncher() {
 
   const handleRandomize = () => {
     const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
-    const nextRole = pick(SURPRISE_ROLES).id;
-    const nextColor = pick(SURPRISE_COLORS);
-    const nextLayout = pick(SURPRISE_LAYOUTS).id;
-    const nextDesign = pick(["hairline", "elevated", "brutal"]);
-    const nextStyle = pick(["editorial", "atelier", "tech"]);
-    setRole(nextRole);
-    setColor(nextColor);
-    setLayout(nextLayout);
-    setDesign(nextDesign);
-    setStyle(nextStyle);
+    setRole(pick(SURPRISE_ROLES).id);
+    setColor(pick(SURPRISE_COLORS));
+    setLayout(pick(SURPRISE_LAYOUTS).id);
+    setDesign(pick(["hairline", "elevated", "brutal"]));
+    setStyle(pick(["editorial", "atelier", "tech"]));
   };
 
   const handleBuildSurprise = () => {
@@ -101,112 +101,238 @@ export function StudioLauncher() {
 
   return (
     <div
-      className="launcher-modal"
+      className="modal-backdrop"
+      id="launcherModal"
       role="dialog"
       aria-modal="true"
-      aria-label="Choose how to start your PortForYow"
+      aria-labelledby="launcherTitle"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeLauncher();
+      }}
     >
       <div className="launcher-card">
-        <div className="launcher-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <MeyuMascot pose="welcome" width={48} height={48} decorative />
-            <div>
-              <span className="launcher-eyebrow">PortForYow Web Studio</span>
-              <h2 style={{ margin: 0, fontSize: "1.25rem" }}>
-                {launcherScreen === "choices" && "How would you like to start?"}
-                {launcherScreen === "templates" && "Choose a Portfolio World (15 Templates)"}
-                {launcherScreen === "surprise" && "Surprise Me — Guided Portfolio Builder"}
-              </h2>
+        <button
+          type="button"
+          className="modal-close"
+          id="closeLauncherBtn"
+          aria-label="Close launcher"
+          title="Return to studio"
+          onClick={closeLauncher}
+        >
+          ✕
+        </button>
+
+        {/* SCREEN 1: THE THREE CHOICES (matches Image 2 pixel-for-pixel) */}
+        {launcherScreen === "choices" && (
+          <div className="launcher-screen" id="screenChoices">
+            <div className="launcher-head launcher-head-editorial">
+              <div className="launcher-head-copy">
+                <span className="eyebrow-pill">✦ PortForYow Studio · Your Work. Your Way.</span>
+                <h1 id="launcherTitle">
+                  How do you want to shape your <em>personal portfolio?</em>
+                </h1>
+                <p>
+                  Start with an empty canvas, choose a curated architecture, or let the studio
+                  tailor a layout to your preferences.
+                </p>
+              </div>
+              <div className="launcher-mascot-stage" aria-hidden="true">
+                <MeyuMascot
+                  pose="welcome"
+                  width="144px"
+                  height="144px"
+                  animation="float"
+                  shadow="soft"
+                  decorative
+                />
+              </div>
             </div>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            {launcherScreen !== "choices" && (
+
+            <div className="choices-grid">
               <button
                 type="button"
-                className="btn-topbar"
-                onClick={() => openLauncher("choices")}
+                className="choice-card"
+                id="chooseBlankBtn"
+                onClick={startFromBlank}
               >
-                ← Back
+                <div className="choice-art art-blank" aria-hidden="true">
+                  <div className="art-grid-box">
+                    <span className="art-plus">+</span>
+                    <span className="art-caption">Blank Page</span>
+                  </div>
+                </div>
+                <div className="choice-body">
+                  <span className="choice-num">01 • Build From Scratch</span>
+                  <h2>Start from Blank</h2>
+                  <p>
+                    Begin with a clean, empty page and stack your own Hero, About, Skills,
+                    Projects, Certifications, and Contact sections.
+                  </p>
+                  <span className="choice-cta">Open Blank Page →</span>
+                </div>
               </button>
-            )}
-            <button
-              type="button"
-              className="btn-topbar"
-              aria-label="Close launcher"
-              onClick={closeLauncher}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
 
-        {launcherScreen === "choices" && (
-          <div className="launcher-choices">
-            <button type="button" className="choice-card" onClick={startFromBlank}>
-              <span className="choice-num">01</span>
-              <h3>Start from Blank</h3>
-              <p>Open a clean artboard and drop modular sections or freeform elements anywhere.</p>
-            </button>
-            <button
-              type="button"
-              className="choice-card"
-              onClick={() => openLauncher("templates")}
-            >
-              <span className="choice-num">02</span>
-              <h3>Use a Template</h3>
-              <p>Launch fast with 15 distinct portfolio worlds — every element stays editable.</p>
-            </button>
-            <button
-              type="button"
-              className="choice-card"
-              onClick={() => openLauncher("surprise")}
-            >
-              <span className="choice-num">03</span>
-              <h3>Surprise Me ✦</h3>
-              <p>Pick your role, mood, layout, and typography — or randomize a fresh draft.</p>
-            </button>
+              <button
+                type="button"
+                className="choice-card"
+                id="chooseTemplatesBtn"
+                onClick={() => openLauncher("templates")}
+              >
+                <div className="choice-art art-templates" aria-hidden="true">
+                  <div className="multi-arch-preview">
+                    <div className="map-tile t-bento">
+                      <span />
+                      <i />
+                      <i />
+                    </div>
+                    <div className="map-tile t-side">
+                      <b />
+                      <div>
+                        <i />
+                        <i />
+                      </div>
+                    </div>
+                    <div className="map-tile t-split">
+                      <span />
+                      <em />
+                    </div>
+                  </div>
+                </div>
+                <div className="choice-body">
+                  <span className="choice-num">02 • 15 Distinct Portfolio Styles</span>
+                  <h2>Use a Template</h2>
+                  <p>
+                    Choose from 15 open-source-inspired portfolio architectures — Terminal CLI,
+                    Neo-Brutalist Zine, Wabi-Sabi Zen, Polaroid Desk, Cyber HUD, Bento Grid, Retro
+                    OS, Broadsheet, and more.
+                  </p>
+                  <span className="choice-cta">Browse All 15 Styles →</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="choice-card choice-featured"
+                id="chooseSurpriseBtn"
+                onClick={() => openLauncher("surprise")}
+              >
+                <div className="choice-art art-surprise" aria-hidden="true">
+                  <div className="surprise-orbs">
+                    <span className="s-swatch s1" />
+                    <span className="s-swatch s2" />
+                    <span className="s-swatch s3" />
+                    <span className="s-spark">✦</span>
+                  </div>
+                  <div className="surprise-chips">
+                    <span>Color</span>
+                    <span>Layout</span>
+                    <span>Design</span>
+                    <span>Theme</span>
+                    <span>Style</span>
+                  </div>
+                </div>
+                <div className="choice-body">
+                  <span className="choice-num">03 • Custom Tailored</span>
+                  <h2>Surprise Me ✦</h2>
+                  <p>
+                    Tell us your preferences for color, layout, design, theme, and style — we&apos;ll
+                    assemble your personalized portfolio instantly.
+                  </p>
+                  <span className="choice-cta">Personalize &amp; Generate →</span>
+                </div>
+              </button>
+            </div>
           </div>
         )}
 
+        {/* SCREEN 2: READY-MADE TEMPLATES PICKER */}
         {launcherScreen === "templates" && (
-          <div className="launcher-templates">
-            <div className="tpl-filter-row">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`tpl-cat-btn ${tplCategory === cat.id ? "active" : ""}`}
-                  onClick={() => setTplCategory(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
+          <div className="launcher-screen" id="screenTemplates">
+            <div className="subscreen-top">
+              <button
+                type="button"
+                className="btn-back"
+                onClick={() => openLauncher("choices")}
+              >
+                ← Back to 3 Choices
+              </button>
+              <div className="tpl-filters">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`filter-chip ${tplCategory === cat.id ? "active" : ""}`}
+                    onClick={() => setTplCategory(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="tpl-grid">
+            <div className="subscreen-head has-mascot">
+              <div className="subscreen-head-copy">
+                <h2>Choose a Ready-Made Portfolio Template</h2>
+                <p>
+                  Every template gives you a full, editable multi-section personal portfolio
+                  website — swap photos, edit any line, or rearrange sections.
+                </p>
+              </div>
+              <div className="subscreen-mascot-stage" aria-hidden="true">
+                <MeyuMascot
+                  pose="presenting"
+                  width="98px"
+                  height="98px"
+                  animation="breathe"
+                  shadow="soft"
+                  decorative
+                />
+              </div>
+            </div>
+
+            <div className="template-cards-grid">
               {filteredTemplates.map((tpl) => {
                 const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    className="tpl-card"
+                    className="tpl-pick-card"
                     onClick={() => applyTemplate(tpl.id)}
                   >
                     <div
-                      className="tpl-preview-box"
+                      className="tpl-pick-thumb"
                       style={{
                         background: pal.bg,
                         color: pal.text,
-                        borderColor: pal.accent,
+                        borderBottom: `2px solid ${pal.accent}`,
+                        padding: 16,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        minHeight: 112,
+                        textAlign: "left",
                       }}
                     >
-                      <span className="tpl-badge-chip" style={{ color: pal.accent }}>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontFamily: "var(--font-mono)",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.06em",
+                          color: pal.accent,
+                        }}
+                      >
                         {tpl.styleBadge}
                       </span>
-                      <strong style={{ fontSize: "0.95rem", marginTop: 6 }}>{tpl.name}</strong>
-                      <small style={{ opacity: 0.72 }}>
-                        {tpl.persona.firstName} {tpl.persona.lastName} · {tpl.persona.roleTitle}
+                      <strong style={{ fontSize: "1rem", marginTop: 8 }}>{tpl.name}</strong>
+                    </div>
+                    <div className="tpl-pick-meta" style={{ padding: "12px 14px", textAlign: "left" }}>
+                      <strong style={{ display: "block", fontSize: "0.9rem" }}>
+                        {tpl.persona.firstName} {tpl.persona.lastName}
+                      </strong>
+                      <small style={{ color: "#6b7280", fontSize: "0.78rem" }}>
+                        {tpl.persona.roleTitle} · {tpl.persona.location}
                       </small>
                     </div>
                   </button>
@@ -216,31 +342,65 @@ export function StudioLauncher() {
           </div>
         )}
 
+        {/* SCREEN 3: SURPRISE ME WIZARD */}
         {launcherScreen === "surprise" && (
-          <div className="launcher-surprise">
-            <div className="surprise-grid">
-              <label className="insp-field">
+          <div className="launcher-screen" id="screenSurprise">
+            <div className="subscreen-top">
+              <button
+                type="button"
+                className="btn-back"
+                onClick={() => openLauncher("choices")}
+              >
+                ← Back to 3 Choices
+              </button>
+              <button type="button" className="btn-topbar" onClick={handleRandomize}>
+                🎲 Randomize
+              </button>
+            </div>
+
+            <div className="subscreen-head has-mascot">
+              <div className="subscreen-head-copy">
+                <h2>Surprise Me — Guided Portfolio Builder</h2>
+                <p>
+                  Pick your name, role, palette, and layout architecture — we&apos;ll assemble a
+                  fresh editable portfolio immediately.
+                </p>
+              </div>
+              <div className="subscreen-mascot-stage" aria-hidden="true">
+                <MeyuMascot
+                  pose="encouraging"
+                  width="98px"
+                  height="98px"
+                  animation="breathe"
+                  shadow="soft"
+                  decorative
+                />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 16 }}>
+              <label className="select-field">
                 <span>First Name</span>
                 <input
                   type="text"
-                  className="insp-input"
+                  className="text-input"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                 />
               </label>
-              <label className="insp-field">
+              <label className="select-field">
                 <span>Last Name</span>
                 <input
                   type="text"
-                  className="insp-input"
+                  className="text-input"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                 />
               </label>
-              <label className="insp-field">
+              <label className="select-field">
                 <span>Role / Discipline</span>
                 <select
-                  className="insp-select"
+                  className="studio-select"
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
                 >
@@ -251,10 +411,10 @@ export function StudioLauncher() {
                   ))}
                 </select>
               </label>
-              <label className="insp-field">
+              <label className="select-field">
                 <span>Layout Architecture</span>
                 <select
-                  className="insp-select"
+                  className="studio-select"
                   value={layout}
                   onChange={(e) => setLayout(e.target.value)}
                 >
@@ -265,10 +425,10 @@ export function StudioLauncher() {
                   ))}
                 </select>
               </label>
-              <label className="insp-field">
-                <span>Color Mood</span>
+              <label className="select-field">
+                <span>Color Palette</span>
                 <select
-                  className="insp-select"
+                  className="studio-select"
                   value={color}
                   onChange={(e) => setColor(e.target.value as PaletteKey)}
                 >
@@ -279,11 +439,11 @@ export function StudioLauncher() {
                   ))}
                 </select>
               </label>
-              <label className="insp-field">
+              <label className="select-field">
                 <span>Surface &amp; Typography</span>
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", gap: 8 }}>
                   <select
-                    className="insp-select"
+                    className="studio-select"
                     value={design}
                     onChange={(e) => setDesign(e.target.value)}
                   >
@@ -292,7 +452,7 @@ export function StudioLauncher() {
                     <option value="brutal">Brutal</option>
                   </select>
                   <select
-                    className="insp-select"
+                    className="studio-select"
                     value={style}
                     onChange={(e) => setStyle(e.target.value)}
                   >
@@ -304,7 +464,7 @@ export function StudioLauncher() {
               </label>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
               <button type="button" className="btn-topbar" onClick={handleRandomize}>
                 🎲 Randomize
               </button>

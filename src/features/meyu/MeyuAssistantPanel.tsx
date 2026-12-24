@@ -63,6 +63,10 @@ interface MeyuAssistantPanelProps {
   provider?: MeyuCommandProvider;
 }
 
+/**
+ * Renders the pinned bottom-right Meyu cutout stage inside `.right-panel-meyu`
+ * AND the expandable Meyu AI chat panel — matching legacy `studio.html` / `studio.css`.
+ */
 export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssistantPanelProps) {
   const undo = useEditorStore((s) => s.undo);
 
@@ -145,45 +149,42 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
 
   return (
     <>
-      <button
-        type="button"
-        className="meyu-fab"
-        aria-expanded={open}
-        aria-label="Open Meyu Design Assistant"
-        onClick={() => setOpen((v) => !v)}
-        style={{
-          position: "fixed",
-          right: 20,
-          bottom: 20,
-          zIndex: 120,
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "8px 14px 8px 8px",
-          borderRadius: 999,
-          border: "1px solid rgba(255,255,255,0.16)",
-          background: "#1E2226",
-          color: "#FFFFFF",
-          cursor: "pointer",
-          boxShadow: "0 14px 32px rgba(0,0,0,0.28)",
-          fontWeight: 600,
-          fontSize: 13,
-        }}
-      >
-        <MeyuMascot pose={mood} width={38} height={38} animation={MOOD_ANIMATIONS[mood]} decorative />
-        <span>Ask Meyu</span>
-      </button>
+      <div className="right-panel-meyu">
+        <button
+          type="button"
+          className="meyu-fab"
+          id="meyuFab"
+          aria-expanded={open}
+          aria-controls="meyuPanel"
+          title="Chat with Meyu AI"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <MeyuMascot
+            id="meyuSprite"
+            className="meyu-cutout-img"
+            pose={mood}
+            width="100%"
+            animation={MOOD_ANIMATIONS[mood]}
+            alt="Meyu AI Studio Assistant working alongside you"
+          />
+          <span className="meyu-cutout-pill">
+            <i aria-hidden="true" /> Meyu · AI
+          </span>
+          <span className="meyu-cutout-hint">Click to design, edit, or delete</span>
+        </button>
+      </div>
 
       {open && (
         <aside
           className="meyu-panel"
+          id="meyuPanel"
           aria-label="Meyu Design Assistant"
           style={{
             position: "fixed",
-            right: 20,
-            bottom: 78,
+            right: 24,
+            bottom: 24,
             width: "min(380px, calc(100vw - 32px))",
-            maxHeight: "min(560px, calc(100vh - 110px))",
+            maxHeight: "min(560px, calc(100vh - 96px))",
             display: "flex",
             flexDirection: "column",
             background: "#FFFFFF",
@@ -191,7 +192,7 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
             borderRadius: 18,
             border: "1px solid rgba(30,34,38,0.14)",
             boxShadow: "0 24px 60px rgba(15,23,42,0.24)",
-            zIndex: 125,
+            zIndex: 220,
             overflow: "hidden",
           }}
         >

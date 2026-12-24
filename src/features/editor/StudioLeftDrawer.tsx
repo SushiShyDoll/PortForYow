@@ -4,53 +4,178 @@ import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
 import type { PaletteKey } from "@/types/template";
 
-const SECTION_GROUPS = [
+interface SectionCatalogItem {
+  type: string;
+  icon: string;
+  name: string;
+  desc: string;
+  splitPreset?: [string, string, number, number];
+}
+
+interface SectionCategory {
+  id: string;
+  dot: string;
+  label: string;
+  defaultOpen?: boolean;
+  items: SectionCatalogItem[];
+}
+
+const SECTION_CATEGORIES: SectionCategory[] = [
   {
-    label: "Navigation",
+    id: "navbar",
+    dot: "☰",
+    label: "Navbar",
+    defaultOpen: true,
     items: [
-      { type: "navbar", name: "Navigation Bar" },
-      { type: "pill-nav", name: "Floating Pill Nav" },
+      { type: "navbar", icon: "☰", name: "Box Navbar", desc: "Full-width bar, monogram, links & theme switch" },
+      { type: "pill-nav", icon: "⬭", name: "Floating Pill Navbar", desc: "Centered avatar pill nav & raised contact CTA" },
+      { type: "blank-navbar", icon: "▭", name: "Blank Navbar", desc: "Minimal empty top bar — customize brand, links & CTA" },
     ],
   },
   {
+    id: "heroes",
+    dot: "✦",
     label: "Heroes & Headers",
     items: [
-      { type: "hero", name: "Hero Identity" },
-      { type: "dual-hero", name: "50/50 Dual Split Hero" },
-      { type: "deck-hero", name: "Kinetic Card Deck" },
-      { type: "terminal-hero", name: "Terminal CLI Shell" },
-      { type: "brutal-hero", name: "Neo-Brutalist Zine" },
-      { type: "zen-hero", name: "Wabi-Sabi Zen Spread" },
-      { type: "cyber-hero", name: "Cyber-Grid HUD" },
-      { type: "broadsheet-header", name: "Broadsheet Masthead" },
-      { type: "os-desktop", name: "Retro Desktop OS" },
-      { type: "aurora-bento", name: "Liquid Glass Aurora" },
+      { type: "blank-hero", icon: "□", name: "Blank Hero Canvas", desc: "Empty tall hero wireframe — add text, photos & buttons" },
+      { type: "terminal-hero", icon: ">_", name: "Terminal CLI Shell", desc: "Interactive Unix prompt, phosphor tabs & bio" },
+      { type: "brutal-hero", icon: "■", name: "Neo-Brutalist Zine Hero", desc: "Chunky sticker ribbon, bold offset cards & portrait" },
+      { type: "zen-hero", icon: "間", name: "Wabi-Sabi Zen Spread", desc: "Vertical marginalia, hanko stamp & light studies" },
+      { type: "cyber-hero", icon: "◈", name: "Cyber-Grid Telemetry HUD", desc: "Coordinate brackets, vector specs & dossier" },
+      { type: "deck-hero", icon: "⧉", name: "Card-Deck Gallery Hero", desc: "Split intro, tilted photo deck & logo strip" },
+      { type: "bento", icon: "⊞", name: "Bento Grid Dashboard", desc: "Modular asymmetric profile & stat tiles" },
+      { type: "dual-hero", icon: "◧", name: "50/50 Dual Split Hero", desc: "Contrast two crafts (e.g. Design + Code)" },
+      { type: "broadsheet-hero", icon: "📰", name: "Broadsheet Masthead", desc: "Newspaper masthead & editorial columns" },
+      { type: "hero", icon: "✦", name: "Portrait Hero", desc: "Centered/split portrait & typewriter pill" },
     ],
   },
   {
+    id: "projects",
+    dot: "▣",
     label: "Projects & Galleries",
     items: [
-      { type: "projects", name: "Projects Showcase" },
-      { type: "bento", name: "Bento Grid Hub" },
-      { type: "masonry", name: "Masonry Visual Wall" },
-      { type: "polaroid-board", name: "Polaroid Scrapbook" },
-      { type: "index-table", name: "Swiss Project Index" },
+      { type: "polaroid-board", icon: "◫", name: "Polaroid Scrapbook Desk", desc: "Tilted photo prints, masking tape & handwritten notes" },
+      { type: "projects", icon: "▣", name: "Project Showcase Cards", desc: "Case study grid with status badges & tags" },
+      { type: "masonry", icon: "▦", name: "Masonry Visual Wall", desc: "Staggered gallery for design, 3D & photography" },
+      { type: "index-table", icon: "▤", name: "Swiss Archive Directory", desc: "Filterable typographic project index table" },
+      { type: "os-desktop", icon: "❖", name: "Retro OS Desktop", desc: "Classic menu bar & windowed portfolio folders" },
     ],
   },
   {
-    label: "About, Skills & Contact",
+    id: "about",
+    dot: "●",
+    label: "About & Experience",
     items: [
-      { type: "about", name: "About Me" },
-      { type: "experience", name: "Experience Timeline" },
-      { type: "skills", name: "Skills Index" },
-      { type: "technologies", name: "Technologies Grid" },
-      { type: "certifications", name: "Certifications" },
-      { type: "faq", name: "FAQ Accordion" },
-      { type: "contact", name: "Contact Me" },
-      { type: "statement-footer", name: "Statement Footer" },
+      { type: "about", icon: "●", name: "About & Story", desc: "Editorial portrait, narrative bio & pull quote" },
+      { type: "experience", icon: "⏱", name: "Experience Timeline", desc: "Career history milestones, roles & tags" },
+      { type: "services", icon: "◈", name: "Services & Toolbox Split", desc: "Two-column offering breakdown & tool badges" },
+    ],
+  },
+  {
+    id: "skills",
+    dot: "★",
+    label: "Skills & Credentials",
+    items: [
+      { type: "skills", icon: "★", name: "Skills Index", desc: "Clean numbered or pill capability index" },
+      { type: "technologies", icon: "⚙", name: "Technologies Grid", desc: "Stack glyph tiles & proficiency highlights" },
+      { type: "certifications", icon: "✓", name: "Certifications", desc: "Awards, licenses & credential cards" },
+    ],
+  },
+  {
+    id: "contact",
+    dot: "✉",
+    label: "Contact, FAQ & Footers",
+    items: [
+      { type: "faq-split", icon: "?", name: "Interactive FAQ Split", desc: "Expandable accordion Q&A with intro column" },
+      { type: "contact", icon: "✉", name: "Contact Section", desc: "Email, location, availability & inquiry CTA" },
+      { type: "statement-footer", icon: "▬", name: "Bold Statement Footer", desc: "High-contrast closing band & social links" },
+      { type: "blank-footer", icon: "▭", name: "Blank Footer", desc: "Minimal editable bottom bar" },
+    ],
+  },
+  {
+    id: "blank",
+    dot: "□",
+    label: "Blank Sections",
+    items: [
+      { type: "blank-section", icon: "□", name: "Blank Full Section", desc: "Empty full-width container for free composition" },
+      { type: "blank-hero", icon: "▯", name: "Blank Hero", desc: "Tall empty hero frame" },
+      { type: "blank-navbar", icon: "▭", name: "Blank Navbar", desc: "Minimal empty header bar" },
+      { type: "blank-footer", icon: "▬", name: "Blank Footer", desc: "Minimal empty footer bar" },
+    ],
+  },
+  {
+    id: "split",
+    dot: "◫",
+    label: "Split Rows (Side-by-Side)",
+    items: [
+      { type: "split-work-about", icon: "◫", name: "Work (60%) + About (40%)", desc: "Two-column projects & bio split row", splitPreset: ["projects", "about", 7, 5] },
+      { type: "split-about-skills", icon: "◫", name: "About (50%) + Skills (50%)", desc: "Balanced story & capability columns", splitPreset: ["about", "skills", 6, 6] },
+      { type: "split-exp-tech", icon: "◫", name: "Experience (60%) + Tech (40%)", desc: "Timeline paired with stack grid", splitPreset: ["experience", "technologies", 7, 5] },
+      { type: "split-faq-contact", icon: "◫", name: "FAQ (50%) + Contact (50%)", desc: "Questions alongside contact card", splitPreset: ["faq-split", "contact", 6, 6] },
     ],
   },
 ];
+
+function RailIcon({ id }: { id: DrawerPanel }) {
+  switch (id) {
+    case "sections":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="18" height="6" rx="1.5" />
+          <rect x="3" y="12" width="18" height="9" rx="1.5" />
+        </svg>
+      );
+    case "elements":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <circle cx="17.5" cy="6.5" r="3.5" />
+          <path d="M14 17.5h7M17.5 14v7" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      );
+    case "icons":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+          <line x1="9" y1="9" x2="9.01" y2="9" />
+          <line x1="15" y1="9" x2="15.01" y2="9" />
+        </svg>
+      );
+    case "animate":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="15" cy="12" r="5" />
+          <path d="M3 12h4" />
+          <path d="M5 7h3" />
+          <path d="M5 17h3" />
+        </svg>
+      );
+    case "style":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="9" cy="10" r="1.5" fill="currentColor" />
+          <circle cx="15" cy="10" r="1.5" fill="currentColor" />
+          <circle cx="12" cy="15" r="1.5" fill="currentColor" />
+        </svg>
+      );
+    case "templates":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="18" height="18" rx="2.5" />
+          <path d="M3 9h18M9 21V9" />
+        </svg>
+      );
+    case "surprise":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z" />
+        </svg>
+      );
+  }
+}
 
 const RAIL_ITEMS: { id: DrawerPanel; label: string }[] = [
   { id: "sections", label: "Sections" },
@@ -89,7 +214,7 @@ export function StudioLeftDrawer() {
   };
 
   return (
-    <aside className="left-panel" aria-label="Studio tools">
+    <aside className="left-panel" id="leftPanel" aria-label="Studio tools">
       <nav className="tool-rail" aria-label="Tool categories">
         {RAIL_ITEMS.map((item) => (
           <button
@@ -98,6 +223,7 @@ export function StudioLeftDrawer() {
             className={`rail-btn ${activePanel === item.id ? "active" : ""}`}
             onClick={() => setActivePanel(item.id)}
           >
+            <RailIcon id={item.id} />
             <span>{item.label}</span>
           </button>
         ))}
@@ -105,288 +231,118 @@ export function StudioLeftDrawer() {
 
       <div className="tool-drawer">
         {activePanel === "sections" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
+          <section className="drawer-section active">
+            <div className="drawer-header">
               <h3>Add Sections</h3>
-              <p>Click any section to append it to your portfolio canvas.</p>
+              <p>Expand a category and click any section to add it to your portfolio.</p>
             </div>
 
-            <div style={{ marginBottom: 14 }}>
-              <button
-                type="button"
-                className="btn-topbar"
-                style={{ width: "100%", justifyContent: "center" }}
-                onClick={() => addSplitRowPreset("projects", "about", 7, 5)}
-              >
-                + Add Side-by-Side Split Row
-              </button>
-            </div>
-
-            {SECTION_GROUPS.map((grp) => (
-              <div key={grp.label} style={{ marginBottom: 14 }}>
-                <h4 className="drawer-cat-title">{grp.label}</h4>
-                <div className="drawer-btn-grid">
-                  {grp.items.map((sec) => (
-                    <button
-                      key={sec.type}
-                      type="button"
-                      className="sec-add-btn"
-                      onClick={() => addSection(sec.type)}
-                    >
-                      <span>+ {sec.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activePanel === "style" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
-              <h3>Theme &amp; Typography</h3>
-              <p>Customize palettes, colors, fonts, surfaces, and layout shell.</p>
-            </div>
-
-            <h4 className="drawer-cat-title">Curated Palettes</h4>
-            <div className="side-palette-grid">
-              {(Object.keys(PALETTES) as PaletteKey[]).map((key) => {
-                const pal = PALETTES[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`palette-chip ${paletteKey === key ? "active" : ""}`}
-                    onClick={() => applyPalette(key)}
-                  >
-                    <span
-                      className="pal-dot"
-                      style={{ background: pal.bg, borderColor: pal.accent }}
-                    />
-                    <span>{pal.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <h4 className="drawer-cat-title" style={{ marginTop: 14 }}>
-              Custom Colors
-            </h4>
-            <div className="color-pick-grid">
-              <label className="insp-field">
-                <span>Page BG</span>
-                <input
-                  type="color"
-                  value={theme.bg}
-                  onChange={(e) => updateTheme({ bg: e.target.value }, true)}
-                />
-              </label>
-              <label className="insp-field">
-                <span>Surface</span>
-                <input
-                  type="color"
-                  value={theme.surface}
-                  onChange={(e) => updateTheme({ surface: e.target.value }, true)}
-                />
-              </label>
-              <label className="insp-field">
-                <span>Text</span>
-                <input
-                  type="color"
-                  value={theme.text}
-                  onChange={(e) => updateTheme({ text: e.target.value }, true)}
-                />
-              </label>
-              <label className="insp-field">
-                <span>Accent</span>
-                <input
-                  type="color"
-                  value={theme.accent}
-                  onChange={(e) => updateTheme({ accent: e.target.value }, true)}
-                />
-              </label>
-            </div>
-
-            <h4 className="drawer-cat-title" style={{ marginTop: 14 }}>
-              Typography (28 Curated Fonts)
-            </h4>
-            <label className="insp-field">
-              <span>Heading Font</span>
-              <select
-                className="insp-select"
-                value={theme.headingFont}
-                onChange={(e) => updateTheme({ headingFont: e.target.value }, true)}
-              >
-                <option value="">Theme Default</option>
-                {FONT_CATALOG.map((grp) => (
-                  <optgroup key={grp.group} label={grp.group}>
-                    {grp.fonts.map((f) => (
-                      <option key={f.name} value={f.value}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
-            <label className="insp-field" style={{ marginTop: 8 }}>
-              <span>Body Font</span>
-              <select
-                className="insp-select"
-                value={theme.bodyFont}
-                onChange={(e) => updateTheme({ bodyFont: e.target.value }, true)}
-              >
-                <option value="">Theme Default</option>
-                {FONT_CATALOG.map((grp) => (
-                  <optgroup key={grp.group} label={grp.group}>
-                    {grp.fonts.map((f) => (
-                      <option key={f.name} value={f.value}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
-            <h4 className="drawer-cat-title" style={{ marginTop: 14 }}>
-              Card Surface &amp; Corners
-            </h4>
-            <div className="seg-group">
-              {(["hairline", "elevated", "brutal"] as const).map((surf) => (
-                <button
-                  key={surf}
-                  type="button"
-                  className={`seg-btn ${theme.surfaceStyle === surf ? "active" : ""}`}
-                  onClick={() => updateTheme({ surfaceStyle: surf }, true)}
-                >
-                  {surf}
-                </button>
-              ))}
-            </div>
-            <div className="seg-group" style={{ marginTop: 6 }}>
-              {[
-                { label: "Sharp", val: "6px" },
-                { label: "Smooth", val: "20px" },
-                { label: "Soft", val: "32px" },
-              ].map((r) => (
-                <button
-                  key={r.val}
-                  type="button"
-                  className={`seg-btn ${theme.radius === r.val ? "active" : ""}`}
-                  onClick={() => updateTheme({ radius: r.val }, true)}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activePanel === "templates" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
-              <h3>15 Portfolio Worlds</h3>
-              <p>Switch architectures anytime — all sections remain customizable.</p>
-            </div>
-            <div className="side-tpl-list">
-              {TEMPLATE_CATALOG.map((tpl) => {
-                const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="side-tpl-btn"
-                    onClick={() => applyTemplate(tpl.id)}
-                  >
-                    <span
-                      className="pal-dot"
-                      style={{ background: pal.bg, borderColor: pal.accent }}
-                    />
-                    <span>
-                      <strong>{tpl.name}</strong>
-                      <small style={{ display: "block", opacity: 0.7 }}>{tpl.styleBadge}</small>
+            <div className="section-categories">
+              {SECTION_CATEGORIES.map((cat) => (
+                <details key={cat.id} className="sec-cat-group" open={cat.defaultOpen}>
+                  <summary className="sec-cat-summary">
+                    <span className="sec-cat-left">
+                      <span className="sec-cat-dot">{cat.dot}</span>
+                      <span>{cat.label}</span>
                     </span>
-                  </button>
-                );
-              })}
+                    <span className="sec-cat-right">
+                      <span className="sec-cat-count">{cat.items.length}</span>
+                      <span className="sec-cat-chev">▾</span>
+                    </span>
+                  </summary>
+                  <div className="sec-cat-items">
+                    {cat.items.map((item) => (
+                      <button
+                        key={item.type}
+                        type="button"
+                        className="catalog-item"
+                        onClick={() => {
+                          if (item.splitPreset) {
+                            addSplitRowPreset(...item.splitPreset);
+                          } else {
+                            addSection(item.type);
+                          }
+                        }}
+                      >
+                        <span className="cat-icon">{item.icon}</span>
+                        <div>
+                          <strong>{item.name}</strong>
+                          <small>{item.desc}</small>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              ))}
             </div>
-          </div>
-        )}
-
-        {activePanel === "surprise" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
-              <h3>Surprise Me ✦</h3>
-              <p>Open the guided builder to remix role, palette, and layout.</p>
-            </div>
-            <button
-              type="button"
-              className="btn-deploy"
-              style={{ width: "100%", justifyContent: "center" }}
-              onClick={() => openLauncher("surprise")}
-            >
-              ✦ Open Surprise Wizard
-            </button>
-          </div>
+          </section>
         )}
 
         {activePanel === "elements" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
+          <section className="drawer-section active">
+            <div className="drawer-header">
               <h3>Freeform Elements</h3>
-              <p>Drop draggable elements anywhere on your portfolio canvas.</p>
+              <p>Click any element to drop it freely onto your portfolio canvas.</p>
             </div>
-            <div className="drawer-btn-grid">
+            <div className="sec-cat-items">
               {[
-                { kind: "text", label: "Heading / Text" },
-                { kind: "button", label: "CTA Button" },
-                { kind: "badge", label: "Status Badge" },
-                { kind: "card", label: "Floating Card" },
-                { kind: "image", label: "Photo Frame" },
-                { kind: "divider", label: "Divider Rule" },
+                { kind: "text", icon: "T", name: "Heading / Text", desc: "Freeform draggable heading or note" },
+                { kind: "button", icon: "⬭", name: "CTA Button", desc: "Pill call-to-action button" },
+                { kind: "badge", icon: "✦", name: "Status Badge", desc: "Floating availability or tag pill" },
+                { kind: "card", icon: "▣", name: "Floating Card", desc: "Editable callout or highlight card" },
+                { kind: "image", icon: "🖼", name: "Photo Frame", desc: "Upload and position any image freely" },
+                { kind: "divider", icon: "▬", name: "Divider Rule", desc: "Clean horizontal visual separator" },
               ].map((el) => (
                 <button
                   key={el.kind}
                   type="button"
-                  className="sec-add-btn"
+                  className="catalog-item"
                   onClick={() => dropFreeEl(el.kind)}
                 >
-                  <span>+ {el.label}</span>
+                  <span className="cat-icon">{el.icon}</span>
+                  <div>
+                    <strong>{el.name}</strong>
+                    <small>{el.desc}</small>
+                  </div>
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {activePanel === "icons" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
+          <section className="drawer-section active">
+            <div className="drawer-header">
               <h3>App &amp; Social Icons</h3>
               <p>Click an icon to drop a draggable social badge onto the canvas.</p>
             </div>
-            <div className="drawer-btn-grid">
+            <div className="sec-cat-items">
               {APP_ICON_CATALOG.map((ic) => (
                 <button
                   key={ic.key}
                   type="button"
-                  className="sec-add-btn"
+                  className="catalog-item"
                   onClick={() => dropFreeEl("icon", { appKey: ic.key, href: ic.defaultUrl })}
                 >
-                  <span>
-                    {ic.glyph} · {ic.label}
+                  <span
+                    className="cat-icon"
+                    style={{ background: ic.bg, color: ic.fg, fontSize: "0.75rem" }}
+                  >
+                    {ic.glyph}
                   </span>
+                  <div>
+                    <strong>{ic.label}</strong>
+                    <small>{ic.defaultUrl}</small>
+                  </div>
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {activePanel === "animate" && (
-          <div className="drawer-panel active">
-            <div className="drawer-head">
+          <section className="drawer-section active">
+            <div className="drawer-header">
               <h3>Element Animations</h3>
               <p>
                 {selectedElementIds.length > 0
@@ -394,12 +350,12 @@ export function StudioLeftDrawer() {
                   : "Select any element on the canvas first, then pick a motion preset."}
               </p>
             </div>
-            <div className="drawer-btn-grid">
+            <div className="sec-cat-items">
               {ANIMATION_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
-                  className="sec-add-btn"
+                  className="catalog-item"
                   onClick={() => {
                     if (selectedElementIds.length === 0) {
                       showToast({
@@ -419,13 +375,216 @@ export function StudioLeftDrawer() {
                     });
                   }}
                 >
-                  <span>
-                    ✦ {preset.name} <small style={{ opacity: 0.65 }}>({preset.category})</small>
-                  </span>
+                  <span className="cat-icon">✦</span>
+                  <div>
+                    <strong>{preset.name}</strong>
+                    <small>{preset.category} motion preset</small>
+                  </div>
                 </button>
               ))}
             </div>
-          </div>
+          </section>
+        )}
+
+        {activePanel === "style" && (
+          <section className="drawer-section active">
+            <div className="drawer-header">
+              <h3>Theme &amp; Typography</h3>
+              <p>Customize palettes, colors, fonts, surfaces, and layout shell.</p>
+            </div>
+
+            <div className="control-group">
+              <label className="control-label">Curated Palettes</label>
+              <div className="sec-cat-items">
+                {(Object.keys(PALETTES) as PaletteKey[]).map((key) => {
+                  const pal = PALETTES[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`catalog-item ${paletteKey === key ? "active" : ""}`}
+                      onClick={() => applyPalette(key)}
+                    >
+                      <span
+                        className="cat-icon"
+                        style={{
+                          background: pal.bg,
+                          border: `2px solid ${pal.accent}`,
+                        }}
+                      />
+                      <div>
+                        <strong>{pal.name}</strong>
+                        <small>{pal.isDark ? "Dark theme" : "Light theme"}</small>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="control-group">
+              <label className="control-label">Custom Colors</label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <label className="select-field">
+                  <span>Page BG</span>
+                  <input
+                    type="color"
+                    value={theme.bg}
+                    onChange={(e) => updateTheme({ bg: e.target.value }, true)}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Surface</span>
+                  <input
+                    type="color"
+                    value={theme.surface}
+                    onChange={(e) => updateTheme({ surface: e.target.value }, true)}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Text</span>
+                  <input
+                    type="color"
+                    value={theme.text}
+                    onChange={(e) => updateTheme({ text: e.target.value }, true)}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Accent</span>
+                  <input
+                    type="color"
+                    value={theme.accent}
+                    onChange={(e) => updateTheme({ accent: e.target.value }, true)}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="control-group">
+              <label className="control-label">Typography (28 Fonts)</label>
+              <label className="select-field" style={{ marginBottom: 8 }}>
+                <span>Heading Font</span>
+                <select
+                  className="studio-select"
+                  value={theme.headingFont}
+                  onChange={(e) => updateTheme({ headingFont: e.target.value }, true)}
+                >
+                  <option value="">Theme Default</option>
+                  {FONT_CATALOG.map((grp) => (
+                    <optgroup key={grp.group} label={grp.group}>
+                      {grp.fonts.map((f) => (
+                        <option key={f.name} value={f.value}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+
+              <label className="select-field">
+                <span>Body Font</span>
+                <select
+                  className="studio-select"
+                  value={theme.bodyFont}
+                  onChange={(e) => updateTheme({ bodyFont: e.target.value }, true)}
+                >
+                  <option value="">Theme Default</option>
+                  {FONT_CATALOG.map((grp) => (
+                    <optgroup key={grp.group} label={grp.group}>
+                      {grp.fonts.map((f) => (
+                        <option key={f.name} value={f.value}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="control-group">
+              <label className="control-label">Card Surface &amp; Corners</label>
+              <div className="segmented-row" style={{ marginBottom: 6 }}>
+                {(["hairline", "elevated", "brutal"] as const).map((surf) => (
+                  <button
+                    key={surf}
+                    type="button"
+                    className={`seg-btn ${theme.surfaceStyle === surf ? "active" : ""}`}
+                    onClick={() => updateTheme({ surfaceStyle: surf }, true)}
+                  >
+                    {surf}
+                  </button>
+                ))}
+              </div>
+              <div className="segmented-row">
+                {[
+                  { label: "Sharp", val: "6px" },
+                  { label: "Smooth", val: "20px" },
+                  { label: "Soft", val: "32px" },
+                ].map((r) => (
+                  <button
+                    key={r.val}
+                    type="button"
+                    className={`seg-btn ${theme.radius === r.val ? "active" : ""}`}
+                    onClick={() => updateTheme({ radius: r.val }, true)}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activePanel === "templates" && (
+          <section className="drawer-section active">
+            <div className="drawer-header">
+              <h3>15 Portfolio Worlds</h3>
+              <p>Switch architectures anytime — all sections remain customizable.</p>
+            </div>
+            <div className="sec-cat-items">
+              {TEMPLATE_CATALOG.map((tpl) => {
+                const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className="catalog-item"
+                    onClick={() => applyTemplate(tpl.id)}
+                  >
+                    <span
+                      className="cat-icon"
+                      style={{
+                        background: pal.bg,
+                        border: `2px solid ${pal.accent}`,
+                      }}
+                    />
+                    <div>
+                      <strong>{tpl.name}</strong>
+                      <small>{tpl.styleBadge}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {activePanel === "surprise" && (
+          <section className="drawer-section active">
+            <div className="drawer-header">
+              <h3>Surprise Me ✦</h3>
+              <p>Open the guided builder to remix role, palette, and layout.</p>
+            </div>
+            <button
+              type="button"
+              className="btn-primary-full"
+              onClick={() => openLauncher("surprise")}
+            >
+              ✦ Open Surprise Wizard
+            </button>
+          </section>
         )}
       </div>
     </aside>

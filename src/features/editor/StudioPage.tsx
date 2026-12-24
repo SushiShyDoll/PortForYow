@@ -7,7 +7,6 @@ import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
-import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { slugifyHandle } from "@/services/supabase/auth";
 import { useEditorStore } from "@/stores/editorStore";
 import "@/styles/studio.css";
@@ -217,8 +216,8 @@ export function StudioPage() {
       <div className="workspace" id="workspace">
         {!isEmbed && editMode === "edit" && <StudioLeftDrawer />}
 
-        <main className="canvas-stage" aria-label="Portfolio Canvas">
-          <div className={`canvas-frame ${device === "mobile" ? "is-mobile" : ""}`}>
+        <main className="canvas-viewport" id="canvasViewport" aria-label="Portfolio Canvas">
+          <div className="site-shell" id="siteShell">
             <PortfolioCanvas
               canvasRef={canvasRef}
               onRequestImageUpload={requestImageUpload}
@@ -230,11 +229,10 @@ export function StudioPage() {
       </div>
 
       <StudioLauncher />
-      {!isEmbed && <MeyuAssistantPanel />}
 
       {publishModalOpen && (
         <div
-          className="launcher-modal"
+          className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Publish portfolio"
@@ -242,8 +240,16 @@ export function StudioPage() {
             if (e.target === e.currentTarget) setPublishModalOpen(false);
           }}
         >
-          <div className="launcher-card" style={{ maxWidth: 480, textAlign: "center" }}>
-            <MeyuMascot pose="celebrating" width={104} animation="celebrate" />
+          <div className="publish-dialog">
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Close publish dialog"
+              onClick={() => setPublishModalOpen(false)}
+            >
+              ✕
+            </button>
+            <MeyuMascot pose="celebrating" width={104} animation="celebrate" shadow="soft" />
             <h2 style={{ margin: "12px 0 6px" }}>Your PortForYow is marked Published!</h2>
             <p style={{ opacity: 0.75, margin: "0 0 16px" }}>
               Synced to your account with handle:
@@ -293,7 +299,7 @@ export function StudioPage() {
 
       {shortcutsModalOpen && (
         <div
-          className="launcher-modal"
+          className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Keyboard shortcuts"
@@ -301,34 +307,43 @@ export function StudioPage() {
             if (e.target === e.currentTarget) setShortcutsModalOpen(false);
           }}
         >
-          <div className="launcher-card" style={{ maxWidth: 440 }}>
-            <div className="launcher-head">
-              <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Studio Shortcuts</h2>
-              <button
-                type="button"
-                className="btn-topbar"
-                onClick={() => setShortcutsModalOpen(false)}
-              >
-                ✕
-              </button>
+          <div className="publish-dialog" style={{ textAlign: "left", maxWidth: 520 }}>
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Close shortcuts"
+              onClick={() => setShortcutsModalOpen(false)}
+            >
+              ✕
+            </button>
+            <span className="eyebrow-pill">Studio Controls</span>
+            <h2 style={{ marginBottom: 14 }}>Desktop &amp; Mobile Controls</h2>
+            <div className="shortcuts-grid">
+              <div>
+                <strong>Drag Element</strong>
+                <span>Move any text, card, button, or photo</span>
+              </div>
+              <div>
+                <strong>Double-Click</strong>
+                <span>Edit text inline</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + Click</strong>
+                <span>Toggle multi-select elements</span>
+              </div>
+              <div>
+                <strong>Drag Empty Canvas</strong>
+                <span>Marquee box multi-select</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + S</strong>
+                <span>Save portfolio to cloud</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + Z / Y</strong>
+                <span>Undo &amp; Redo history</span>
+              </div>
             </div>
-            <ul style={{ margin: "12px 0 0", paddingLeft: 18, lineHeight: 1.9, fontSize: 14 }}>
-              <li>
-                <strong>Click / Ctrl+Click / Marquee Drag</strong> — Select &amp; multi-select elements
-              </li>
-              <li>
-                <strong>Double-click text</strong> — Edit copy inline
-              </li>
-              <li>
-                <strong>Ctrl / Cmd + S</strong> — Save portfolio to cloud
-              </li>
-              <li>
-                <strong>Ctrl / Cmd + Z</strong> — Undo last change
-              </li>
-              <li>
-                <strong>Ctrl / Cmd + Y</strong> (or Shift+Z) — Redo
-              </li>
-            </ul>
           </div>
         </div>
       )}
