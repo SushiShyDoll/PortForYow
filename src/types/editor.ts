@@ -83,6 +83,7 @@ export interface ElementOverride {
   borderWidth?: number;
   borderStyle?: string;
   radius?: number;
+  shadow?: string;
   fontSize?: number;
   fontFamily?: string;
   fontWeight?: string | number;

@@ -112,6 +112,7 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
   }
 
   el.style.borderRadius = ov?.radius != null ? `${ov.radius}px` : "";
+  el.style.boxShadow = ov?.shadow || "";
   el.style.fontSize = ov?.fontSize ? `${ov.fontSize}px` : "";
   el.style.fontFamily = ov?.fontFamily || "";
   el.style.fontWeight = ov?.fontWeight ? String(ov.fontWeight) : "";
@@ -170,6 +171,7 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
         );
       }
       if (ov.radius != null) decls.push(`border-radius:${ov.radius}px!important`);
+      if (ov.shadow) decls.push(`box-shadow:${ov.shadow}!important`);
       if (ov.opacity != null && ov.opacity !== 100) {
         decls.push(`opacity:${op}${hasAnim ? "" : "!important"}`);
       }

@@ -52,6 +52,7 @@ export function StudioInspector() {
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
+  const inspectorFocusTarget = useEditorStore((s) => s.inspectorFocusTarget);
 
   const selectSection = useEditorStore((s) => s.selectSection);
   const selectElements = useEditorStore((s) => s.selectElements);
@@ -130,7 +131,7 @@ export function StudioInspector() {
     resolvedThemeFonts.body,
   ]);
 
-  // Auto-scroll right inspector to the relevant property section when a sub-component is clicked
+  // Auto-scroll right inspector to the relevant property section when a sub-component or topbar button is clicked
   useEffect(() => {
     if (!selectedSubPart) return;
     const targetRef =
@@ -141,6 +142,19 @@ export function StudioInspector() {
           : textPropsRef.current;
     targetRef?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [selectedSubPart]);
+
+  useEffect(() => {
+    if (!inspectorFocusTarget) return;
+    const targetRef =
+      inspectorFocusTarget.section === "icon"
+        ? iconPropsRef.current || stylePropsRef.current
+        : inspectorFocusTarget.section === "colors"
+          ? stylePropsRef.current
+          : inspectorFocusTarget.section === "position"
+            ? posPropsRef.current
+            : textPropsRef.current;
+    targetRef?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [inspectorFocusTarget]);
 
   const setExactCanvasPosition = (axis: "x" | "y", targetPx: number) => {
     if (!primaryElId) return;

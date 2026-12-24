@@ -136,6 +136,8 @@ export interface EditorStoreState {
   selectedSectionId: string | null;
   selectedElementIds: string[];
   selectedSubPart: SelectedSubPart | null;
+  inspectorFocusTarget: { section: "colors" | "text" | "icon" | "position"; nonce: number } | null;
+  copiedStyle: Partial<ElementOverride> | null;
 
   // History Stack
   historyStack: EditorDocumentSnapshot[];
@@ -189,8 +191,13 @@ export interface EditorStoreState {
   deleteSelectedElements: () => void;
   duplicateSelectedElements: () => void;
   nudgeSelectedElements: (dx: number, dy: number) => void;
+  commitBatchMove: (
+    moves: Array<{ id: string; isFree: boolean; x: number; y: number; cx?: number }>
+  ) => void;
   toggleLockSelectedElements: () => void;
   toggleGroupSelectedElements: () => void;
+  focusInspectorSection: (section: "colors" | "text" | "icon" | "position") => void;
+  setCopiedStyle: (style: Partial<ElementOverride> | null) => void;
 
   // Selection & UI Actions
   selectSection: (id: string | null) => void;
@@ -265,6 +272,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   selectedSectionId: null,
   selectedElementIds: [],
   selectedSubPart: null,
+  inspectorFocusTarget: null,
+  copiedStyle: null,
 
   historyStack: [],
   historyIndex: -1,
@@ -824,6 +833,34 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     get().recordHistory();
   },
 
+  commitBatchMove: (moves) => {
+    if (moves.length === 0) return;
+    const s = get();
+    if (s.historyStack.length === 0) s.recordHistory();
+    const dev = s.device;
+    const moveMap = new Map(moves.map((m) => [m.id, m]));
+    const nextOverrides = { ...(s.elementOverrides[dev] ?? {}) };
+    const nextFree = s.freeElements.map((f) => {
+      const m = moveMap.get(f.id);
+      if (!m || !m.isFree) return f;
+      return {
+        ...f,
+        x: m.x,
+        y: m.y,
+        ...(m.cx !== undefined ? { cx: m.cx } : {}),
+      };
+    });
+    moves.forEach((m) => {
+      if (m.isFree) return;
+      nextOverrides[m.id] = { ...(nextOverrides[m.id] ?? {}), x: m.x, y: m.y };
+    });
+    set({
+      freeElements: nextFree,
+      elementOverrides: { ...s.elementOverrides, [dev]: nextOverrides },
+    });
+    get().recordHistory();
+  },
+
   toggleLockSelectedElements: () => {
     const s = get();
     if (s.selectedElementIds.length === 0) return;
@@ -855,6 +892,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     set({ groups: nextGroups });
     get().recordHistory();
   },
+
+  focusInspectorSection: (section) =>
+    set({ inspectorFocusTarget: { section, nonce: Date.now() } }),
+  setCopiedStyle: (copiedStyle) => set({ copiedStyle }),
 
   selectSection: (id) => set({ selectedSectionId: id, selectedElementIds: [], selectedSubPart: null }),
   selectElements: (ids) => set({ selectedElementIds: ids, selectedSubPart: null }),

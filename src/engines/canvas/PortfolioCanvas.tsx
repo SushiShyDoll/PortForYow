@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
@@ -27,11 +28,6 @@ import { useEditorStore } from "@/stores/editorStore";
 import type { FreeElement, SectionInstance } from "@/types/editor";
 
 const SNAP_THRESHOLD = 6;
-
-interface SnapGuides {
-  x: number | null;
-  y: number | null;
-}
 
 interface MarqueeBox {
   x: number;
@@ -103,12 +99,16 @@ export function PortfolioCanvas({
   const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
   const duplicateSelectedElements = useEditorStore((s) => s.duplicateSelectedElements);
   const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
+  const commitBatchMove = useEditorStore((s) => s.commitBatchMove);
   const setInlineText = useEditorStore((s) => s.setInlineText);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
-  const [guides, setGuides] = useState<SnapGuides>({ x: null, y: null });
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
+  const selOverlayRef = useRef<HTMLDivElement | null>(null);
+  const quickBarRef = useRef<HTMLDivElement | null>(null);
+  const rotHandleRef = useRef<HTMLButtonElement | null>(null);
+  const guideXRef = useRef<HTMLDivElement | null>(null);
 
   const isEdit = editMode === "edit";
   const activeOverrides = elementOverrides[device] ?? {};
@@ -303,7 +303,7 @@ export function PortfolioCanvas({
     };
   }, [canvasRef, sections]);
 
-  // Dragging selected element(s) with 60fps direct DOM transforms + snap guides
+  // Dragging selected element(s) with zero-lag RAF GPU transforms + single atomic commit on drop
   const startDragSelected = (e: ReactPointerEvent, idsToDrag: string[]) => {
     const canvasEl = canvasRef.current;
     if (!canvasEl || !isEdit) return;
@@ -314,7 +314,6 @@ export function PortfolioCanvas({
     const startY = e.clientY;
     const cRect = canvasEl.getBoundingClientRect();
     const canvasCenterX = canvasEl.offsetWidth / 2;
-    const useCenterAnchor = theme.shell !== "sidebar";
 
     const initial = unlocked.map((id) => {
       const ov = activeOverrides[id] ?? {};
@@ -325,6 +324,12 @@ export function PortfolioCanvas({
           ? free.cx
           : Math.round(free.x - canvasCenterX)
         : 0;
+      const rot = ov.rot ?? 0;
+      const sc = ov.scale ?? 1;
+      const sx = sc * (ov.flipX ? -1 : 1);
+      const sy = sc * (ov.flipY ? -1 : 1);
+      const suffix =
+        rot || sx !== 1 || sy !== 1 ? ` rotate(${rot}deg) scale(${sx}, ${sy})` : "";
       return {
         id,
         node,
@@ -332,83 +337,126 @@ export function PortfolioCanvas({
         baseX: free ? free.x : (ov.x ?? 0),
         baseCx,
         baseY: free ? free.y : (ov.y ?? 0),
-        ov,
+        suffix,
       };
     });
+
+    // Measure first element center ONCE before drag starts (zero getBoundingClientRect inside pointermove!)
+    const firstNode = initial[0]?.node;
+    const firstStartCenterX = firstNode
+      ? (() => {
+          const r = firstNode.getBoundingClientRect();
+          return (r.left - cRect.left) / scale + r.width / (2 * scale);
+        })()
+      : null;
 
     let moved = false;
     let lastDx = 0;
     let lastDy = 0;
+    let pendingClientX = startX;
+    let pendingClientY = startY;
+    let rafId: number | null = null;
 
-    const onMove = (ev: PointerEvent) => {
-      let dx = (ev.clientX - startX) / scale;
-      const dy = (ev.clientY - startY) / scale;
-      if (!moved && Math.hypot(dx, dy) < 3) return;
-      moved = true;
+    const flushFrame = () => {
+      rafId = null;
+      let dx = (pendingClientX - startX) / scale;
+      const dy = (pendingClientY - startY) / scale;
+      if (!moved) {
+        if (Math.hypot(dx, dy) < 3) return;
+        moved = true;
+        // Disable CSS transitions & promote to GPU composite layer for zero lag on multi-select
+        initial.forEach((item) => {
+          if (!item.node) return;
+          item.node.style.transition = "none";
+          item.node.style.willChange = "transform";
+          item.node.classList.add("is-el-dragging");
+        });
+      }
 
-      let snapX: number | null = null;
-      const snapY: number | null = null;
-
-      // Snap primary dragged item to canvas horizontal center
-      const first = initial[0];
-      if (first?.node) {
-        const r = first.node.getBoundingClientRect();
-        const centerNow = (r.left - cRect.left) / scale + r.width / (2 * scale);
-        if (Math.abs(centerNow - canvasCenterX) <= SNAP_THRESHOLD) {
-          dx += Math.round(canvasCenterX - centerNow);
-          snapX = canvasCenterX;
+      let snapped = false;
+      if (firstStartCenterX !== null) {
+        const projectedCenter = firstStartCenterX + dx;
+        if (Math.abs(projectedCenter - canvasCenterX) <= SNAP_THRESHOLD) {
+          dx = canvasCenterX - firstStartCenterX;
+          snapped = true;
         }
       }
+
       lastDx = Math.round(dx);
       lastDy = Math.round(dy);
-      setGuides({ x: snapX, y: snapY });
 
-      initial.forEach((item) => {
-        if (!item.node) return;
-        const nx = Math.round(item.baseX + lastDx);
-        const ncx = Math.round(item.baseCx + lastDx);
-        const ny = Math.round(item.baseY + lastDy);
+      if (guideXRef.current) {
+        guideXRef.current.style.display = snapped ? "block" : "none";
+        if (snapped) guideXRef.current.style.left = `${canvasCenterX}px`;
+      }
+
+      // Pure GPU translate3d on every dragged item — zero React re-renders, zero layout reflow!
+      for (let i = 0; i < initial.length; i++) {
+        const item = initial[i];
+        if (!item.node) continue;
         if (item.free) {
-          item.node.style.left = useCenterAnchor ? `calc(50% + ${ncx}px)` : `${nx}px`;
-          item.node.style.top = `${ny}px`;
+          item.node.style.transform = `translate3d(${lastDx}px, ${lastDy}px, 0)${item.suffix}`;
         } else {
-          applyOverrideToDom(item.node, { ...item.ov, x: nx, y: ny });
+          const nx = Math.round(item.baseX + lastDx);
+          const ny = Math.round(item.baseY + lastDy);
+          item.node.style.transform = `translate3d(${nx}px, ${ny}px, 0)${item.suffix}`;
         }
-      });
-      recomputeSelectionBox();
+      }
+
+      // Smoothly translate selection overlay & handles directly in DOM without setSelRect
+      if (selOverlayRef.current) {
+        selOverlayRef.current.style.transform = `translate3d(${lastDx}px, ${lastDy}px, 0)`;
+      }
+      if (quickBarRef.current) {
+        quickBarRef.current.style.transform = `translate3d(calc(-50% + ${lastDx}px), ${lastDy}px, 0)`;
+      }
+      if (rotHandleRef.current) {
+        rotHandleRef.current.style.transform = `translate3d(${lastDx}px, ${lastDy}px, 0)`;
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      pendingClientX = ev.clientX;
+      pendingClientY = ev.clientY;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushFrame);
+      }
     };
 
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      setGuides({ x: null, y: null });
-      if (!moved) return;
-
-      // Ensure baseline snapshot exists before committing drag delta
-      if (useEditorStore.getState().historyStack.length === 0) {
-        useEditorStore.getState().recordHistory();
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        flushFrame();
       }
+      if (guideXRef.current) guideXRef.current.style.display = "none";
+      if (selOverlayRef.current) selOverlayRef.current.style.transform = "";
+      if (quickBarRef.current) quickBarRef.current.style.transform = "translateX(-50%)";
+      if (rotHandleRef.current) rotHandleRef.current.style.transform = "";
 
-      initial.forEach((item, idx) => {
-        const isLast = idx === initial.length - 1;
+      initial.forEach((item) => {
+        if (!item.node) return;
+        item.node.style.transition = "";
+        item.node.style.willChange = "";
+        item.node.classList.remove("is-el-dragging");
         if (item.free) {
-          updateFreeElement(
-            item.id,
-            {
-              x: Math.round(item.baseX + lastDx),
-              cx: Math.round(item.baseCx + lastDx),
-              y: Math.round(item.baseY + lastDy),
-            },
-            isLast
-          );
-        } else {
-          setElementOverride(
-            item.id,
-            { x: Math.round(item.baseX + lastDx), y: Math.round(item.baseY + lastDy) },
-            isLast
-          );
+          item.node.style.transform = item.suffix.trim();
         }
       });
+
+      if (!moved) return;
+
+      // Single atomic commit for ALL moved elements (1 Zustand update, 1 Undo step)
+      commitBatchMove(
+        initial.map((item) => ({
+          id: item.id,
+          isFree: Boolean(item.free),
+          x: Math.round(item.baseX + lastDx),
+          y: Math.round(item.baseY + lastDy),
+          ...(item.free ? { cx: Math.round(item.baseCx + lastDx) } : {}),
+        }))
+      );
     };
 
     window.addEventListener("pointermove", onMove);
@@ -1091,35 +1139,21 @@ export function PortfolioCanvas({
         ))}
       </div>
 
-      {/* Live Snap & Alignment Guides */}
-      {guides.x !== null && (
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: guides.x,
-            width: 1,
-            background: "#38BDF8",
-            pointerEvents: "none",
-            zIndex: 80,
-          }}
-        />
-      )}
-      {guides.y !== null && (
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: guides.y,
-            height: 1,
-            background: "#38BDF8",
-            pointerEvents: "none",
-            zIndex: 80,
-          }}
-        />
-      )}
+      {/* Live Snap Center Guide (DOM-driven during drag for zero React re-renders) */}
+      <div
+        ref={guideXRef}
+        style={{
+          display: "none",
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: 1,
+          background: "#38BDF8",
+          pointerEvents: "none",
+          zIndex: 80,
+        }}
+      />
 
       {/* Marquee Multi-Select Box */}
       {marquee && (
@@ -1142,6 +1176,7 @@ export function PortfolioCanvas({
       {isEdit && selRect && (
         <>
           <div
+            ref={selOverlayRef}
             className="pf-sel-overlay"
             style={{
               position: "absolute",
@@ -1152,6 +1187,7 @@ export function PortfolioCanvas({
               border: selRect.locked ? "1.5px dashed #F59E0B" : "1.5px solid #4E7276",
               borderRadius: 10,
               pointerEvents: "none",
+              willChange: "transform",
               zIndex: 85,
             }}
           >
@@ -1178,12 +1214,14 @@ export function PortfolioCanvas({
 
           {/* Crisp White Quick Actions Pill (Lock / Duplicate / Delete) centered above selected element */}
           <div
+            ref={quickBarRef}
             className="el-quick-bar"
             style={{
               position: "absolute",
               left: Math.max(58, selRect.left + selRect.width / 2),
               top: Math.max(6, selRect.top - 42),
               transform: "translateX(-50%)",
+              willChange: "transform",
               zIndex: 95,
             }}
           >
@@ -1211,7 +1249,7 @@ export function PortfolioCanvas({
             </button>
             <button
               type="button"
-              className="el-quick-btn danger"
+              className="el-quick-btn"
               title="Delete / Hide"
               onClick={deleteSelected}
             >
@@ -1226,6 +1264,7 @@ export function PortfolioCanvas({
           {/* Side Circular Rotate Handle (matches Image 6 & 10) */}
           {!selRect.locked && (
             <button
+              ref={rotHandleRef}
               type="button"
               className="el-rot-float"
               title="Drag to rotate"
@@ -1235,6 +1274,7 @@ export function PortfolioCanvas({
                 position: "absolute",
                 left: selRect.left + selRect.width + 14,
                 top: selRect.top + selRect.height / 2 - 15,
+                willChange: "transform",
                 zIndex: 95,
               }}
             >
