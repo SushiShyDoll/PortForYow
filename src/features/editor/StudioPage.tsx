@@ -1,10 +1,10 @@
-import { useEffect, useMemo, type CSSProperties } from "react";
+import { useEffect, useRef, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
+import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
 import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
-import { computeCanvasCssVars } from "@/features/editor/themeUtils";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
 import { slugifyHandle } from "@/services/supabase/auth";
 import { useEditorStore } from "@/stores/editorStore";
@@ -12,6 +12,9 @@ import "@/styles/studio.css";
 
 export function StudioPage() {
   const { saveToCloud } = useStudioCloud();
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingUploadCbRef = useRef<((dataUrl: string) => void) | null>(null);
 
   const title = useEditorStore((s) => s.title);
   const handle = useEditorStore((s) => s.handle);
@@ -19,8 +22,6 @@ export function StudioPage() {
   const theme = useEditorStore((s) => s.theme);
   const sections = useEditorStore((s) => s.sections);
   const freeElements = useEditorStore((s) => s.freeElements);
-  const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
-  const selectSection = useEditorStore((s) => s.selectSection);
   const device = useEditorStore((s) => s.device);
   const setDevice = useEditorStore((s) => s.setDevice);
   const editMode = useEditorStore((s) => s.editMode);
@@ -29,7 +30,6 @@ export function StudioPage() {
   const setPublishModalOpen = useEditorStore((s) => s.setPublishModalOpen);
   const shortcutsModalOpen = useEditorStore((s) => s.shortcutsModalOpen);
   const setShortcutsModalOpen = useEditorStore((s) => s.setShortcutsModalOpen);
-  const openLauncher = useEditorStore((s) => s.openLauncher);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const toast = useEditorStore((s) => s.toast);
@@ -92,17 +92,59 @@ export function StudioPage() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [undo, redo]);
 
-  // Auto-dismiss toast
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(dismissToast, toast.duration ?? 3400);
     return () => window.clearTimeout(timer);
   }, [toast, dismissToast]);
 
-  const canvasVars = useMemo(
-    () => computeCanvasCssVars(theme) as CSSProperties,
-    [theme]
-  );
+  const requestImageUpload = (cb: (dataUrl: string) => void) => {
+    pendingUploadCbRef.current = cb;
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleImageFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const cb = pendingUploadCbRef.current;
+    pendingUploadCbRef.current = null;
+    if (!file || !cb) return;
+
+    if (!file.type.startsWith("image/")) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "That doesn't look like an image",
+        message: "Meyu can place PNG, JPG, WebP, GIF, or SVG images in your portfolio.",
+      });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Image file is a bit too large",
+        message: "Please choose an image under 10 MB so your portfolio stays fast.",
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") cb(reader.result);
+    };
+    reader.onerror = () => {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Couldn't read that file",
+        message: "Meyu ran into an issue loading that image. Please try another file.",
+      });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handlePublish = () => {
     if (sections.length === 0 && freeElements.length === 0) {
@@ -110,7 +152,8 @@ export function StudioPage() {
         pose: "confused",
         tone: "error",
         title: "Nothing to publish yet",
-        message: "Add at least one section or choose a starter template so visitors have something to see.",
+        message:
+          "Add at least one section or choose a starter template so visitors have something to see.",
       });
       return;
     }
@@ -125,7 +168,7 @@ export function StudioPage() {
       pose: "working",
       tone: "info",
       title: "Standalone Export in Milestone 8",
-      message: "Standalone React-free HTML/CSS/JS export will be wired in Milestone 8 after M6 canvas renderers complete.",
+      message: "Standalone React-free HTML/CSS/JS export will be wired in Milestone 8.",
     });
   };
 
@@ -141,6 +184,14 @@ export function StudioPage() {
       data-embed={isEmbed ? "true" : undefined}
       style={{ "--pf-outer-bg": theme.bg } as CSSProperties}
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={handleImageFileChange}
+      />
+
       {!isEmbed && (
         <StudioTopbar
           onSave={() => void saveToCloud()}
@@ -154,88 +205,10 @@ export function StudioPage() {
 
         <main className="canvas-stage" aria-label="Portfolio Canvas">
           <div className={`canvas-frame ${device === "mobile" ? "is-mobile" : ""}`}>
-            <div
-              className="pf-canvas"
-              data-shell={theme.shell}
-              data-font={theme.font}
-              data-surface={theme.surfaceStyle}
-              data-heading-style={theme.headingStyle || "clean"}
-              style={canvasVars}
-            >
-              {sections.length === 0 ? (
-                <div
-                  style={{
-                    minHeight: "65vh",
-                    display: "grid",
-                    placeItems: "center",
-                    padding: 40,
-                    textAlign: "center",
-                  }}
-                >
-                  <div>
-                    <MeyuMascot pose="welcome" width={112} animation="float" />
-                    <h2 style={{ margin: "16px 0 8px" }}>Your blank canvas is ready</h2>
-                    <p style={{ opacity: 0.72, maxWidth: 420, margin: "0 auto 18px" }}>
-                      Add sections from the left drawer, or load one of the 15 starter worlds.
-                    </p>
-                    <button
-                      type="button"
-                      className="btn-deploy"
-                      onClick={() => openLauncher("templates")}
-                    >
-                      Browse 15 Templates
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ padding: 24, display: "grid", gap: 14 }}>
-                  {sections.map((sec, idx) => {
-                    const isSelected = sec.id === selectedSectionId;
-                    return (
-                      <div
-                        key={sec.id}
-                        className={`pf-section-wrap ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => selectSection(sec.id)}
-                        style={{
-                          padding: "20px 24px",
-                          borderRadius: "var(--pf-radius)",
-                          background: "var(--pf-surface)",
-                          border: isSelected
-                            ? "2px solid var(--pf-accent)"
-                            : "1px solid var(--pf-border)",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            fontSize: 12,
-                            opacity: 0.75,
-                            marginBottom: 6,
-                          }}
-                        >
-                          <span>
-                            {String(idx + 1).padStart(2, "0")} · {sec.type.toUpperCase()}
-                          </span>
-                          <span>Span {Number(sec.data.colSpan || 12)}/12</span>
-                        </div>
-                        <strong style={{ fontFamily: "var(--pf-font-heading)", fontSize: 18 }}>
-                          {String(
-                            sec.data.heading ||
-                              sec.data.title ||
-                              sec.data.name ||
-                              sec.data.firstName ||
-                              sec.type
-                          )}
-                        </strong>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <PortfolioCanvas
+              canvasRef={canvasRef}
+              onRequestImageUpload={requestImageUpload}
+            />
           </div>
         </main>
 
@@ -244,7 +217,6 @@ export function StudioPage() {
 
       <StudioLauncher />
 
-      {/* Publish Modal */}
       {publishModalOpen && (
         <div
           className="launcher-modal"
@@ -301,7 +273,6 @@ export function StudioPage() {
         </div>
       )}
 
-      {/* Shortcuts Modal */}
       {shortcutsModalOpen && (
         <div
           className="launcher-modal"
@@ -325,6 +296,12 @@ export function StudioPage() {
             </div>
             <ul style={{ margin: "12px 0 0", paddingLeft: 18, lineHeight: 1.9, fontSize: 14 }}>
               <li>
+                <strong>Click / Ctrl+Click / Marquee Drag</strong> — Select &amp; multi-select elements
+              </li>
+              <li>
+                <strong>Double-click text</strong> — Edit copy inline
+              </li>
+              <li>
                 <strong>Ctrl / Cmd + S</strong> — Save portfolio to cloud
               </li>
               <li>
@@ -338,7 +315,6 @@ export function StudioPage() {
         </div>
       )}
 
-      {/* Meyu Toast */}
       {toast && (
         <div className={`meyu-toast is-${toast.tone}`} role="status" aria-live="polite">
           <MeyuMascot pose={toast.pose} width={44} height={44} decorative />

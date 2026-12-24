@@ -1,3 +1,4 @@
+import { ANIMATION_PRESETS, APP_ICON_CATALOG } from "@/engines/canvas/overrideEngine";
 import { FONT_CATALOG, PALETTES } from "@/features/portfolios/palettes";
 import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
@@ -72,6 +73,20 @@ export function StudioLeftDrawer() {
   const updateTheme = useEditorStore((s) => s.updateTheme);
   const applyTemplate = useEditorStore((s) => s.applyTemplate);
   const openLauncher = useEditorStore((s) => s.openLauncher);
+  const addFreeElement = useEditorStore((s) => s.addFreeElement);
+  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+  const setElementOverride = useEditorStore((s) => s.setElementOverride);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  const dropFreeEl = (kind: string, extra: Record<string, unknown> = {}) => {
+    addFreeElement({
+      id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      kind,
+      x: 64 + Math.floor(Math.random() * 48),
+      y: 80 + Math.floor(Math.random() * 64),
+      ...extra,
+    });
+  };
 
   return (
     <aside className="left-panel" aria-label="Studio tools">
@@ -318,22 +333,97 @@ export function StudioLeftDrawer() {
           </div>
         )}
 
-        {(activePanel === "elements" ||
-          activePanel === "icons" ||
-          activePanel === "animate") && (
+        {activePanel === "elements" && (
           <div className="drawer-panel active">
             <div className="drawer-head">
-              <h3>
-                {activePanel === "elements"
-                  ? "Freeform Elements"
-                  : activePanel === "icons"
-                    ? "App & Social Icons"
-                    : "Element Animations"}
-              </h3>
+              <h3>Freeform Elements</h3>
+              <p>Drop draggable elements anywhere on your portfolio canvas.</p>
+            </div>
+            <div className="drawer-btn-grid">
+              {[
+                { kind: "text", label: "Heading / Text" },
+                { kind: "button", label: "CTA Button" },
+                { kind: "badge", label: "Status Badge" },
+                { kind: "card", label: "Floating Card" },
+                { kind: "image", label: "Photo Frame" },
+                { kind: "divider", label: "Divider Rule" },
+              ].map((el) => (
+                <button
+                  key={el.kind}
+                  type="button"
+                  className="sec-add-btn"
+                  onClick={() => dropFreeEl(el.kind)}
+                >
+                  <span>+ {el.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activePanel === "icons" && (
+          <div className="drawer-panel active">
+            <div className="drawer-head">
+              <h3>App &amp; Social Icons</h3>
+              <p>Click an icon to drop a draggable social badge onto the canvas.</p>
+            </div>
+            <div className="drawer-btn-grid">
+              {APP_ICON_CATALOG.map((ic) => (
+                <button
+                  key={ic.key}
+                  type="button"
+                  className="sec-add-btn"
+                  onClick={() => dropFreeEl("icon", { appKey: ic.key, href: ic.defaultUrl })}
+                >
+                  <span>
+                    {ic.glyph} · {ic.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activePanel === "animate" && (
+          <div className="drawer-panel active">
+            <div className="drawer-head">
+              <h3>Element Animations</h3>
               <p>
-                Direct canvas manipulation tools (drag, resize, rotate, snap, icons, and animation
-                presets) will connect here in Milestone 6.
+                {selectedElementIds.length > 0
+                  ? `Applying to ${selectedElementIds.length} selected element(s).`
+                  : "Select any element on the canvas first, then pick a motion preset."}
               </p>
+            </div>
+            <div className="drawer-btn-grid">
+              {ANIMATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="sec-add-btn"
+                  onClick={() => {
+                    if (selectedElementIds.length === 0) {
+                      showToast({
+                        pose: "encouraging",
+                        tone: "info",
+                        title: "Select an element first",
+                        message: "Click any heading, card, or badge on the canvas to animate it.",
+                      });
+                      return;
+                    }
+                    selectedElementIds.forEach((id, idx) => {
+                      setElementOverride(
+                        id,
+                        { anim: { name: preset.id, duration: 0.7, delay: 0 } },
+                        idx === selectedElementIds.length - 1
+                      );
+                    });
+                  }}
+                >
+                  <span>
+                    ✦ {preset.name} <small style={{ opacity: 0.65 }}>({preset.category})</small>
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         )}

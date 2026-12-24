@@ -1,0 +1,1058 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { MeyuMascot } from "@/components/common/MeyuMascot";
+import { applyOverrideToDom, APP_ICON_CATALOG } from "@/engines/canvas/overrideEngine";
+import {
+  renderSectionContent,
+  renderStickySidebarHtml,
+  type RenderContext,
+} from "@/engines/canvas/sectionRenderer";
+import { computeCanvasCssVars } from "@/features/editor/themeUtils";
+import { useEditorStore } from "@/stores/editorStore";
+import type { FreeElement, SectionInstance } from "@/types/editor";
+
+const MANIPULABLE_SELECTOR =
+  "h1, h2, h3, h4, p, a, button, figure, img, .pf-card, .pf-proj-card, .pf-skill-pill, .pf-tech-item, .pf-bento-card, .pf-stat, .pf-exp-item, .pf-cert-card, .pf-badge, .pf-pill-brand, .pf-nav-links > a";
+
+const SNAP_THRESHOLD = 6;
+
+interface SnapGuides {
+  x: number | null;
+  y: number | null;
+}
+
+interface MarqueeBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface SelectionRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  locked: boolean;
+}
+
+function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][] {
+  const rows: SectionInstance[][] = [];
+  let i = 0;
+  while (i < sections.length) {
+    const cur = sections[i];
+    const span = Number(cur.data.colSpan || 12);
+    if (span < 12 && i + 1 < sections.length) {
+      const next = sections[i + 1];
+      const nextSpan = Number(next.data.colSpan || 12);
+      if (span + nextSpan <= 12) {
+        rows.push([cur, next]);
+        i += 2;
+        continue;
+      }
+    }
+    rows.push([cur]);
+    i += 1;
+  }
+  return rows;
+}
+
+export function PortfolioCanvas({
+  canvasRef,
+  onRequestImageUpload,
+}: {
+  canvasRef: React.RefObject<HTMLDivElement | null>;
+  onRequestImageUpload: (callback: (dataUrl: string) => void) => void;
+}) {
+  const theme = useEditorStore((s) => s.theme);
+  const sidebarData = useEditorStore((s) => s.sidebarData);
+  const sections = useEditorStore((s) => s.sections);
+  const freeElements = useEditorStore((s) => s.freeElements);
+  const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const inlineTextMap = useEditorStore((s) => s.inlineTextMap);
+  const groups = useEditorStore((s) => s.groups);
+  const device = useEditorStore((s) => s.device);
+  const editMode = useEditorStore((s) => s.editMode);
+  const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
+  const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
+  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+
+  const selectSection = useEditorStore((s) => s.selectSection);
+  const selectElements = useEditorStore((s) => s.selectElements);
+  const clearSelection = useEditorStore((s) => s.clearSelection);
+  const setElementOverride = useEditorStore((s) => s.setElementOverride);
+  const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
+  const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
+  const addFreeElement = useEditorStore((s) => s.addFreeElement);
+  const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
+  const setInlineText = useEditorStore((s) => s.setInlineText);
+  const setGroups = useEditorStore((s) => s.setGroups);
+  const openLauncher = useEditorStore((s) => s.openLauncher);
+
+  const [guides, setGuides] = useState<SnapGuides>({ x: null, y: null });
+  const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
+  const [selRect, setSelRect] = useState<SelectionRect | null>(null);
+
+  const isEdit = editMode === "edit";
+  const activeOverrides = elementOverrides[device] ?? {};
+
+  const renderCtx: RenderContext = useMemo(
+    () => ({ sections, theme, sidebarData, isEdit }),
+    [sections, theme, sidebarData, isEdit]
+  );
+
+  const canvasVars = useMemo(() => computeCanvasCssVars(theme) as CSSProperties, [theme]);
+  const rows = useMemo(() => groupSectionsIntoRows(sections), [sections]);
+
+  // Expand selection to include group members
+  const expandWithGroups = useCallback(
+    (id: string): string[] => {
+      const grp = groups.find((g) => g.memberIds.includes(id));
+      return grp ? [...grp.memberIds] : [id];
+    },
+    [groups]
+  );
+
+  // Compute selection overlay bounding box
+  const recomputeSelectionBox = useCallback(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || !isEdit || selectedElementIds.length === 0) {
+      setSelRect(null);
+      return;
+    }
+    const cRect = canvasEl.getBoundingClientRect();
+    let minL = Infinity;
+    let minT = Infinity;
+    let maxR = -Infinity;
+    let maxB = -Infinity;
+    let anyLocked = false;
+    let found = 0;
+
+    selectedElementIds.forEach((id) => {
+      const node = canvasEl.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
+      if (!node) return;
+      const r = node.getBoundingClientRect();
+      minL = Math.min(minL, r.left - cRect.left + canvasEl.scrollLeft);
+      minT = Math.min(minT, r.top - cRect.top + canvasEl.scrollTop);
+      maxR = Math.max(maxR, r.right - cRect.left + canvasEl.scrollLeft);
+      maxB = Math.max(maxB, r.bottom - cRect.top + canvasEl.scrollTop);
+      if (activeOverrides[id]?.locked) anyLocked = true;
+      found++;
+    });
+
+    if (found === 0) {
+      setSelRect(null);
+      return;
+    }
+    setSelRect({
+      left: minL,
+      top: minT,
+      width: Math.max(16, maxR - minL),
+      height: Math.max(16, maxB - minT),
+      locked: anyLocked,
+    });
+  }, [canvasRef, isEdit, selectedElementIds, activeOverrides]);
+
+  // Tag manipulable elements, apply active device overrides, restore inline text, and bind interactive preview widgets
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+
+    // 1. Tag every manipulable element inside each section with a stable deterministic ID
+    canvasEl.querySelectorAll<HTMLElement>(".pf-section-wrap").forEach((wrap) => {
+      const secId = wrap.dataset.secId || "sec";
+      const nodes = wrap.querySelectorAll<HTMLElement>(MANIPULABLE_SELECTOR);
+      nodes.forEach((node, idx) => {
+        if (!node.dataset.elId) {
+          node.dataset.elId = `${secId}__el-${idx}`;
+        }
+        const elId = node.dataset.elId;
+        if (inlineTextMap[elId] !== undefined && node.childElementCount === 0) {
+          node.textContent = inlineTextMap[elId];
+        }
+        applyOverrideToDom(node, activeOverrides[elId]);
+        node.classList.toggle("is-el-selected", isEdit && selectedElementIds.includes(elId));
+      });
+    });
+
+    // 2. Apply overrides to freeform elements
+    canvasEl.querySelectorAll<HTMLElement>(".free-el").forEach((node) => {
+      const elId = node.dataset.elId;
+      if (!elId) return;
+      applyOverrideToDom(node, activeOverrides[elId]);
+      node.classList.toggle("is-el-selected", isEdit && selectedElementIds.includes(elId));
+    });
+
+    recomputeSelectionBox();
+  }, [
+    canvasRef,
+    sections,
+    freeElements,
+    activeOverrides,
+    inlineTextMap,
+    selectedElementIds,
+    isEdit,
+    device,
+    recomputeSelectionBox,
+  ]);
+
+  // Interactive widgets inside canvas (Typewriter loop, FAQ accordion, Terminal commands, Swiss Archive filter)
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+
+    // Typewriter loop
+    let twTimer: number | null = null;
+    const wordEl = canvasEl.querySelector<HTMLElement>(".tw-word");
+    if (wordEl) {
+      const words = (wordEl.dataset.twWords || "Creator").split("|").filter(Boolean);
+      if (words.length > 1) {
+        let wordIdx = 0;
+        let charIdx = words[0].length;
+        let deleting = false;
+        let pauseTicks = 14;
+        twTimer = window.setInterval(() => {
+          if (pauseTicks > 0) {
+            pauseTicks--;
+            return;
+          }
+          const cur = words[wordIdx];
+          if (!deleting) {
+            charIdx++;
+            wordEl.textContent = cur.slice(0, charIdx);
+            if (charIdx >= cur.length) {
+              deleting = true;
+              pauseTicks = 16;
+            }
+          } else {
+            charIdx--;
+            wordEl.textContent = cur.slice(0, charIdx);
+            if (charIdx <= 0) {
+              deleting = false;
+              wordIdx = (wordIdx + 1) % words.length;
+              pauseTicks = 4;
+            }
+          }
+        }, 70);
+      }
+    }
+
+    // Delegated click for FAQ accordion, Terminal CLI tabs, Swiss filter buttons
+    const onCanvasClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+
+      const faqBtn = target.closest<HTMLElement>(".pf-faq-q");
+      if (faqBtn) {
+        const item = faqBtn.closest(".pf-faq-item");
+        item?.classList.toggle("is-open");
+      }
+
+      const termBtn = target.closest<HTMLElement>("[data-term-cmd]");
+      if (termBtn) {
+        const termRoot = termBtn.closest(".pf-terminal-shell, .pf-section-wrap");
+        const cmdIdx = termBtn.dataset.termCmd;
+        termRoot?.querySelectorAll("[data-term-cmd]").forEach((b) => b.classList.remove("is-active"));
+        termBtn.classList.add("is-active");
+        termRoot?.querySelectorAll<HTMLElement>("[data-term-out]").forEach((out) => {
+          out.hidden = out.dataset.termOut !== cmdIdx;
+        });
+      }
+
+      const filterBtn = target.closest<HTMLElement>("[data-idx-filter]");
+      if (filterBtn) {
+        const cat = filterBtn.dataset.idxFilter || "all";
+        const root = filterBtn.closest(".pf-section-wrap");
+        root?.querySelectorAll("[data-idx-filter]").forEach((b) => b.classList.remove("is-active"));
+        filterBtn.classList.add("is-active");
+        root?.querySelectorAll<HTMLElement>(".pf-index-row").forEach((row) => {
+          row.style.display = cat === "all" || row.dataset.cat === cat ? "" : "none";
+        });
+      }
+    };
+
+    canvasEl.addEventListener("click", onCanvasClick);
+    return () => {
+      if (twTimer) window.clearInterval(twTimer);
+      canvasEl.removeEventListener("click", onCanvasClick);
+    };
+  }, [canvasRef, sections]);
+
+  // Dragging selected element(s) with 60fps direct DOM transforms + snap guides
+  const startDragSelected = (e: ReactPointerEvent, idsToDrag: string[]) => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || !isEdit) return;
+    const unlocked = idsToDrag.filter((id) => !activeOverrides[id]?.locked);
+    if (unlocked.length === 0) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const cRect = canvasEl.getBoundingClientRect();
+    const canvasCenterX = cRect.width / 2;
+
+    const initial = unlocked.map((id) => {
+      const ov = activeOverrides[id] ?? {};
+      const node = canvasEl.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
+      const free = freeElements.find((f) => f.id === id);
+      return {
+        id,
+        node,
+        free,
+        baseX: free ? free.x : (ov.x ?? 0),
+        baseY: free ? free.y : (ov.y ?? 0),
+        ov,
+      };
+    });
+
+    let moved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      let dx = ev.clientX - startX;
+      let dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+
+      let snapX: number | null = null;
+      const snapY: number | null = null;
+
+      // Snap primary dragged item to canvas horizontal center
+      const first = initial[0];
+      if (first?.node) {
+        const r = first.node.getBoundingClientRect();
+        const centerNow = r.left - cRect.left + r.width / 2;
+        if (Math.abs(centerNow - canvasCenterX) <= SNAP_THRESHOLD) {
+          dx += Math.round(canvasCenterX - centerNow);
+          snapX = canvasCenterX;
+        }
+      }
+      setGuides({ x: snapX, y: snapY });
+
+      initial.forEach((item) => {
+        if (!item.node) return;
+        const nx = Math.round(item.baseX + dx);
+        const ny = Math.round(item.baseY + dy);
+        if (item.free) {
+          item.node.style.left = `${nx}px`;
+          item.node.style.top = `${ny}px`;
+        } else {
+          applyOverrideToDom(item.node, { ...item.ov, x: nx, y: ny });
+        }
+      });
+      recomputeSelectionBox();
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setGuides({ x: null, y: null });
+      if (!moved) return;
+
+      const dx = Math.round(ev.clientX - startX);
+      const dy = Math.round(ev.clientY - startY);
+      initial.forEach((item, idx) => {
+        const isLast = idx === initial.length - 1;
+        if (item.free) {
+          updateFreeElement(
+            item.id,
+            { x: Math.round(item.baseX + dx), y: Math.round(item.baseY + dy) },
+            isLast
+          );
+        } else {
+          setElementOverride(
+            item.id,
+            { x: Math.round(item.baseX + dx), y: Math.round(item.baseY + dy) },
+            isLast
+          );
+        }
+      });
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  // Pointer down on canvas: select element, start drag, or start marquee selection
+  const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isEdit || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest(".pf-sel-overlay, .pf-float-bar, [contenteditable='true']:focus")) return;
+
+    const elNode = target.closest<HTMLElement>("[data-el-id]");
+    const secWrap = target.closest<HTMLElement>(".pf-section-wrap");
+
+    if (secWrap?.dataset.secId) {
+      if (secWrap.dataset.secId !== selectedSectionId) {
+        selectSection(secWrap.dataset.secId);
+      }
+    }
+
+    if (elNode?.dataset.elId) {
+      const clickedId = elNode.dataset.elId;
+      const expanded = expandWithGroups(clickedId);
+      const additive = e.ctrlKey || e.metaKey || e.shiftKey || touchSelectMode;
+
+      let nextSelection: string[];
+      if (additive) {
+        const already = selectedElementIds.includes(clickedId);
+        nextSelection = already
+          ? selectedElementIds.filter((id) => !expanded.includes(id))
+          : Array.from(new Set([...selectedElementIds, ...expanded]));
+      } else {
+        nextSelection = selectedElementIds.includes(clickedId) ? selectedElementIds : expanded;
+      }
+
+      selectElements(nextSelection);
+      if (nextSelection.length > 0) {
+        startDragSelected(e, nextSelection);
+      }
+      return;
+    }
+
+    // Clicked empty canvas background -> Marquee drag or clear selection
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+    const cRect = canvasEl.getBoundingClientRect();
+    const originX = e.clientX - cRect.left + canvasEl.scrollLeft;
+    const originY = e.clientY - cRect.top + canvasEl.scrollTop;
+    let dragged = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const curX = ev.clientX - cRect.left + canvasEl.scrollLeft;
+      const curY = ev.clientY - cRect.top + canvasEl.scrollTop;
+      const w = Math.abs(curX - originX);
+      const h = Math.abs(curY - originY);
+      if (!dragged && Math.max(w, h) < 6) return;
+      dragged = true;
+      setMarquee({
+        x: Math.min(originX, curX),
+        y: Math.min(originY, curY),
+        w,
+        h,
+      });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (!dragged) {
+        clearSelection();
+        return;
+      }
+      const curX = ev.clientX - cRect.left + canvasEl.scrollLeft;
+      const curY = ev.clientY - cRect.top + canvasEl.scrollTop;
+      const left = Math.min(originX, curX);
+      const top = Math.min(originY, curY);
+      const right = left + Math.abs(curX - originX);
+      const bottom = top + Math.abs(curY - originY);
+
+      const hits: string[] = [];
+      canvasEl.querySelectorAll<HTMLElement>("[data-el-id]").forEach((node) => {
+        const r = node.getBoundingClientRect();
+        const nl = r.left - cRect.left + canvasEl.scrollLeft;
+        const nt = r.top - cRect.top + canvasEl.scrollTop;
+        const nr = nl + r.width;
+        const nb = nt + r.height;
+        if (nl < right && nr > left && nt < bottom && nb > top && node.dataset.elId) {
+          hits.push(node.dataset.elId);
+        }
+      });
+      setMarquee(null);
+      selectElements(hits);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  // Double-click for inline text editing
+  const handleCanvasDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isEdit) return;
+    const target = e.target as HTMLElement | null;
+    const elNode = target?.closest<HTMLElement>("[data-el-id]");
+    if (!elNode || !elNode.dataset.elId || elNode.tagName === "IMG") return;
+
+    const elId = elNode.dataset.elId;
+    if (activeOverrides[elId]?.locked) return;
+
+    elNode.setAttribute("contenteditable", "true");
+    elNode.focus();
+
+    const onBlur = () => {
+      elNode.removeAttribute("contenteditable");
+      elNode.removeEventListener("blur", onBlur);
+      const free = freeElements.find((f) => f.id === elId);
+      if (free) {
+        updateFreeElement(elId, { text: elNode.textContent ?? "" }, true);
+      } else {
+        setInlineText(elId, elNode.textContent ?? "", false);
+      }
+    };
+    elNode.addEventListener("blur", onBlur);
+  };
+
+  // Scale / Resize Handle
+  const handleResizePointerDown = (e: ReactPointerEvent) => {
+    e.stopPropagation();
+    const startX = e.clientX;
+    const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
+    if (!targets.length) return;
+    const baseScales = targets.map((id) => ({ id, scale: activeOverrides[id]?.scale ?? 1 }));
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = (ev.clientX - startX) / 140;
+      baseScales.forEach(({ id, scale }) => {
+        const nextScale = Number(Math.min(2.2, Math.max(0.4, scale + delta)).toFixed(2));
+        const node = canvasRef.current?.querySelector<HTMLElement>(
+          `[data-el-id="${CSS.escape(id)}"]`
+        );
+        if (node) applyOverrideToDom(node, { ...(activeOverrides[id] ?? {}), scale: nextScale });
+      });
+      recomputeSelectionBox();
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const delta = (ev.clientX - startX) / 140;
+      baseScales.forEach(({ id, scale }, idx) => {
+        const nextScale = Number(Math.min(2.2, Math.max(0.4, scale + delta)).toFixed(2));
+        setElementOverride(id, { scale: nextScale }, idx === baseScales.length - 1);
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  // Rotation Handle
+  const handleRotatePointerDown = (e: ReactPointerEvent) => {
+    e.stopPropagation();
+    if (!selRect || !canvasRef.current) return;
+    const cRect = canvasRef.current.getBoundingClientRect();
+    const cx = cRect.left + selRect.left + selRect.width / 2 - canvasRef.current.scrollLeft;
+    const cy = cRect.top + selRect.top + selRect.height / 2 - canvasRef.current.scrollTop;
+    const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
+    if (!targets.length) return;
+
+    const angleFromEvent = (ev: PointerEvent) =>
+      Math.round((Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90);
+
+    const onMove = (ev: PointerEvent) => {
+      const deg = angleFromEvent(ev);
+      targets.forEach((id) => {
+        const node = canvasRef.current?.querySelector<HTMLElement>(
+          `[data-el-id="${CSS.escape(id)}"]`
+        );
+        if (node) applyOverrideToDom(node, { ...(activeOverrides[id] ?? {}), rot: deg });
+      });
+      recomputeSelectionBox();
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const deg = angleFromEvent(ev);
+      targets.forEach((id, idx) => {
+        setElementOverride(id, { rot: deg }, idx === targets.length - 1);
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  // Floating Action Bar helpers
+  const toggleGroupSelected = () => {
+    if (selectedElementIds.length < 2) return;
+    const existingIdx = groups.findIndex((g) =>
+      selectedElementIds.every((id) => g.memberIds.includes(id))
+    );
+    if (existingIdx >= 0) {
+      setGroups(groups.filter((_, idx) => idx !== existingIdx));
+    } else {
+      setGroups([...groups, { id: `grp-${Date.now()}`, memberIds: [...selectedElementIds] }]);
+    }
+  };
+
+  const toggleLockSelected = () => {
+    const anyUnlocked = selectedElementIds.some((id) => !activeOverrides[id]?.locked);
+    selectedElementIds.forEach((id, idx) => {
+      setElementOverride(id, { locked: anyUnlocked }, idx === selectedElementIds.length - 1);
+    });
+  };
+
+  const shiftLayerSelected = (delta: number) => {
+    selectedElementIds.forEach((id, idx) => {
+      const curZ = activeOverrides[id]?.z ?? 10;
+      setElementOverride(id, { z: Math.max(0, curZ + delta) }, idx === selectedElementIds.length - 1);
+    });
+  };
+
+  const duplicateSelected = () => {
+    selectedElementIds.forEach((id) => {
+      const free = freeElements.find((f) => f.id === id);
+      if (free) {
+        addFreeElement({
+          ...free,
+          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          x: free.x + 24,
+          y: free.y + 24,
+        });
+      }
+    });
+  };
+
+  const deleteSelected = () => {
+    selectedElementIds.forEach((id) => {
+      const isFree = freeElements.some((f) => f.id === id);
+      if (isFree) {
+        deleteFreeElement(id);
+      } else {
+        setElementOverride(id, { hidden: true }, true);
+      }
+    });
+    selectElements([]);
+  };
+
+  const resetSelectedTransforms = () => {
+    selectedElementIds.forEach((id) => clearElementOverrides(id));
+  };
+
+  const renderFreeElement = (el: FreeElement) => {
+    const baseStyle: CSSProperties = {
+      position: "absolute",
+      left: el.x,
+      top: el.y,
+      width: el.width,
+      zIndex: 25,
+    };
+
+    if (el.kind === "icon") {
+      const meta = APP_ICON_CATALOG.find((a) => a.key === el.appKey) ?? APP_ICON_CATALOG[0];
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-icon"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            width: 48,
+            height: 48,
+            borderRadius: 12,
+            display: "grid",
+            placeItems: "center",
+            background: meta.bg,
+            color: meta.fg,
+            fontWeight: 700,
+            fontSize: 15,
+            cursor: isEdit ? "move" : "pointer",
+          }}
+          title={`${meta.label} (${el.href || meta.defaultUrl})`}
+        >
+          {meta.glyph}
+        </div>
+      );
+    }
+
+    if (el.kind === "image") {
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-image"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            width: el.width ?? 220,
+            borderRadius: 12,
+            overflow: "hidden",
+            border: "1px solid var(--pf-border)",
+            background: "var(--pf-surface)",
+          }}
+        >
+          {el.src ? (
+            <img src={el.src} alt={el.title || "Uploaded"} style={{ width: "100%", display: "block" }} />
+          ) : (
+            <button
+              type="button"
+              style={{
+                width: "100%",
+                padding: "32px 16px",
+                background: "transparent",
+                color: "var(--pf-text)",
+                border: "none",
+                cursor: "pointer",
+              }}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onRequestImageUpload((dataUrl) => {
+                  updateFreeElement(el.id, { src: dataUrl }, true);
+                });
+              }}
+            >
+              + Click to Upload Image
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (el.kind === "button") {
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-button"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            padding: "10px 20px",
+            borderRadius: 999,
+            background: "var(--pf-accent)",
+            color: "var(--pf-on-accent)",
+            fontWeight: 600,
+            fontSize: 14,
+            cursor: isEdit ? "move" : "pointer",
+          }}
+        >
+          {el.text || "Explore Work →"}
+        </div>
+      );
+    }
+
+    if (el.kind === "badge") {
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-badge"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            padding: "6px 14px",
+            borderRadius: 999,
+            border: "1px solid var(--pf-border)",
+            background: "var(--pf-surface)",
+            color: "var(--pf-text)",
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          {el.text || "✦ Available for Q2"}
+        </div>
+      );
+    }
+
+    if (el.kind === "card") {
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-card"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            width: el.width ?? 240,
+            padding: 18,
+            borderRadius: "var(--pf-radius)",
+            border: "1px solid var(--pf-border)",
+            background: "var(--pf-surface)",
+            color: "var(--pf-text)",
+          }}
+        >
+          <strong style={{ display: "block", marginBottom: 6 }}>
+            {el.title || "Floating Card"}
+          </strong>
+          <p style={{ margin: 0, fontSize: 13, opacity: 0.78 }}>
+            {el.body || "Double-click to edit this callout or drag it anywhere on the canvas."}
+          </p>
+        </div>
+      );
+    }
+
+    if (el.kind === "divider") {
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-divider"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            width: el.width ?? 280,
+            height: 2,
+            background: "var(--pf-border)",
+          }}
+        />
+      );
+    }
+
+    return (
+      <div
+        key={el.id}
+        className="free-el free-el-text"
+        data-el-id={el.id}
+        style={{
+          ...baseStyle,
+          fontSize: 22,
+          fontWeight: 700,
+          fontFamily: "var(--pf-font-heading)",
+          color: "var(--pf-text)",
+        }}
+      >
+        {el.text || "Double-click to edit text"}
+      </div>
+    );
+  };
+
+  const renderSectionWrap = (sec: SectionInstance, inSplitRow: boolean) => {
+    const span = Number(sec.data.colSpan || 12);
+    const isSelected = isEdit && sec.id === selectedSectionId;
+    const html = renderSectionContent(sec, renderCtx);
+    return (
+      <div
+        key={sec.id}
+        className={`pf-section-wrap${isSelected ? " is-selected" : ""}${inSplitRow ? " is-split-col" : ""}`}
+        data-sec-id={sec.id}
+        data-sec-type={sec.type}
+        style={
+          {
+            "--pf-col-span": String(span),
+            ...(sec.data.bgColor ? { background: String(sec.data.bgColor) } : {}),
+          } as CSSProperties
+        }
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  };
+
+  const renderRows = () =>
+    rows.map((row, rowIdx) => {
+      if (row.length === 2) {
+        return (
+          <div key={`row-${rowIdx}-${row[0].id}`} className="pf-split-row">
+            {row.map((sec) => renderSectionWrap(sec, true))}
+          </div>
+        );
+      }
+      return renderSectionWrap(row[0], false);
+    });
+
+  return (
+    <div
+      ref={canvasRef}
+      className="pf-canvas"
+      data-shell={theme.shell}
+      data-font={theme.font}
+      data-surface={theme.surfaceStyle}
+      data-heading-style={theme.headingStyle || "clean"}
+      style={{ ...canvasVars, position: "relative" }}
+      onPointerDown={handleCanvasPointerDown}
+      onDoubleClick={handleCanvasDoubleClick}
+    >
+      {sections.length === 0 && freeElements.length === 0 ? (
+        <div
+          style={{
+            minHeight: "65vh",
+            display: "grid",
+            placeItems: "center",
+            padding: 40,
+            textAlign: "center",
+          }}
+        >
+          <div>
+            <MeyuMascot pose="welcome" width={112} animation="float" />
+            <h2 style={{ margin: "16px 0 8px" }}>Your blank canvas is ready</h2>
+            <p style={{ opacity: 0.72, maxWidth: 420, margin: "0 auto 18px" }}>
+              Add sections or freeform elements from the left drawer, or choose from 15 starter
+              worlds.
+            </p>
+            <button
+              type="button"
+              className="btn-deploy"
+              onClick={() => openLauncher("templates")}
+            >
+              Browse 15 Templates
+            </button>
+          </div>
+        </div>
+      ) : theme.shell === "sidebar" ? (
+        <div className="pf-sidebar-shell">
+          <div
+            dangerouslySetInnerHTML={{ __html: renderStickySidebarHtml(renderCtx) }}
+          />
+          <div className="pf-main-scroll">{renderRows()}</div>
+        </div>
+      ) : (
+        <div id="sectionsRoot">{renderRows()}</div>
+      )}
+
+      {/* Freeform Elements Layer */}
+      <div id="freeLayer" className="free-layer" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+        {freeElements.map((el) => (
+          <div key={el.id} style={{ pointerEvents: "auto" }}>
+            {renderFreeElement(el)}
+          </div>
+        ))}
+      </div>
+
+      {/* Live Snap & Alignment Guides */}
+      {guides.x !== null && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: guides.x,
+            width: 1,
+            background: "#38BDF8",
+            pointerEvents: "none",
+            zIndex: 80,
+          }}
+        />
+      )}
+      {guides.y !== null && (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: guides.y,
+            height: 1,
+            background: "#38BDF8",
+            pointerEvents: "none",
+            zIndex: 80,
+          }}
+        />
+      )}
+
+      {/* Marquee Multi-Select Box */}
+      {marquee && (
+        <div
+          style={{
+            position: "absolute",
+            left: marquee.x,
+            top: marquee.y,
+            width: marquee.w,
+            height: marquee.h,
+            border: "1.5px dashed #38BDF8",
+            background: "rgba(56, 189, 248, 0.12)",
+            pointerEvents: "none",
+            zIndex: 90,
+          }}
+        />
+      )}
+
+      {/* Selection Bounding Box + Resize/Rotate Handles + Floating Action Bar */}
+      {isEdit && selRect && (
+        <>
+          <div
+            className="pf-sel-overlay"
+            style={{
+              position: "absolute",
+              left: selRect.left - 3,
+              top: selRect.top - 3,
+              width: selRect.width + 6,
+              height: selRect.height + 6,
+              border: selRect.locked ? "1.5px dashed #F59E0B" : "1.5px solid #38BDF8",
+              borderRadius: 6,
+              pointerEvents: "none",
+              zIndex: 85,
+            }}
+          >
+            {!selRect.locked && (
+              <>
+                <button
+                  type="button"
+                  title="Drag to rotate"
+                  onPointerDown={handleRotatePointerDown}
+                  style={{
+                    position: "absolute",
+                    top: -26,
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    border: "1.5px solid #38BDF8",
+                    background: "#FFFFFF",
+                    color: "#0F172A",
+                    fontSize: 11,
+                    cursor: "grab",
+                    pointerEvents: "auto",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                >
+                  ↻
+                </button>
+                <button
+                  type="button"
+                  title="Drag to resize / scale"
+                  onPointerDown={handleResizePointerDown}
+                  style={{
+                    position: "absolute",
+                    right: -6,
+                    bottom: -6,
+                    width: 12,
+                    height: 12,
+                    borderRadius: 3,
+                    border: "1.5px solid #38BDF8",
+                    background: "#FFFFFF",
+                    cursor: "nwse-resize",
+                    pointerEvents: "auto",
+                  }}
+                />
+              </>
+            )}
+          </div>
+
+          <div
+            className="pf-float-bar"
+            style={{
+              position: "absolute",
+              left: Math.max(8, selRect.left),
+              top: Math.max(8, selRect.top - 48),
+              display: "flex",
+              gap: 4,
+              padding: "4px 6px",
+              borderRadius: 10,
+              background: "#1E2226",
+              color: "#FFFFFF",
+              boxShadow: "0 10px 26px rgba(0,0,0,0.28)",
+              zIndex: 95,
+              fontSize: 12,
+            }}
+          >
+            <button type="button" className="btn-topbar" onClick={() => shiftLayerSelected(2)}>
+              ↑
+            </button>
+            <button type="button" className="btn-topbar" onClick={() => shiftLayerSelected(-2)}>
+              ↓
+            </button>
+            {selectedElementIds.length > 1 && (
+              <button type="button" className="btn-topbar" onClick={toggleGroupSelected}>
+                Group
+              </button>
+            )}
+            <button type="button" className="btn-topbar" onClick={toggleLockSelected}>
+              {selRect.locked ? "Unlock" : "Lock"}
+            </button>
+            <button type="button" className="btn-topbar" onClick={duplicateSelected}>
+              Copy
+            </button>
+            <button type="button" className="btn-topbar" onClick={resetSelectedTransforms}>
+              Reset
+            </button>
+            <button
+              type="button"
+              className="btn-topbar"
+              style={{ color: "#FCA5A5" }}
+              onClick={deleteSelected}
+            >
+              ✕
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
