@@ -583,7 +583,7 @@
           <section class="drawer-section" id="panel-animate">
             <div class="drawer-header">
               <h3>Animations</h3>
-              <p>Hover any preset to preview live. Click to apply it to the selected component.</p>
+              <p>Drag any animation directly onto a canvas component, or click to apply it to the selected component.</p>
             </div>
 
             <div class="anim-target-banner" id="animTargetBanner">
@@ -777,14 +777,15 @@
 
             <!-- Color Swatch Dots (Fill, Text, Border) -->
             <div class="sfb-colors" role="group" aria-label="Component colors">
-              <button type="button" class="sfb-color-dot" id="barColorBgBtn" data-pop-trigger="color-bg" title="Fill color">
+              <button type="button" class="sfb-color-dot" id="barColorBgBtn" data-pop-trigger="color-bg" title="Background fill color">
                 <span class="sfb-dot-swatch" id="barColorBgSwatch" style="background:#3B6E72"></span>
               </button>
-              <button type="button" class="sfb-color-dot" id="barColorTextBtn" data-pop-trigger="color-text" title="Text color">
-                <span class="sfb-dot-swatch" id="barColorTextSwatch" style="background:#9A5226"></span>
+              <button type="button" class="sfb-color-dot sfb-color-text-btn" id="barColorTextBtn" data-pop-trigger="color-text" title="Text color">
+                <span class="sfb-text-a">A</span>
+                <span class="sfb-text-bar" id="barColorTextSwatch" style="background:#9A5226"></span>
               </button>
-              <button type="button" class="sfb-color-dot" id="barColorBorderBtn" data-pop-trigger="color-border" title="Border color">
-                <span class="sfb-dot-swatch" id="barColorBorderSwatch" style="background:#DE5F1A"></span>
+              <button type="button" class="sfb-color-dot sfb-color-border-btn" id="barColorBorderBtn" data-pop-trigger="color-border" title="Border color">
+                <span class="sfb-border-ring" id="barColorBorderSwatch" style="border-color:#DE5F1A"></span>
               </button>
             </div>
 
@@ -1018,7 +1019,7 @@
       <!-- Right Contextual Inspector Panel + Pinned Bottom Meyu AI Stage -->
       <aside class="right-panel" id="rightPanel" aria-label="Inspector">
         <div class="right-panel-scroll">
-        <!-- Element / Multi-Selection Inspector -->
+        <!-- Element / Multi-Selection Inspector (Canva-inspired Simple Grouped Settings) -->
         <div id="elementInspector" hidden>
           <div class="inspector-header">
             <span class="insp-badge" id="elInspBadge">Element</span>
@@ -1027,7 +1028,27 @@
 
           <div class="device-context-pill" id="elDeviceContext">Editing: Desktop Layout</div>
 
-          <!-- Icon Properties Inspector (Shown when an App/Social Icon is selected) -->
+          <!-- Compact Top Quick Actions Strip -->
+          <div class="insp-quick-actions" role="group" aria-label="Quick element actions">
+            <button type="button" class="insp-qa-btn" id="inspElDupBtn" title="Duplicate (Ctrl+D)">
+              <span class="insp-qa-ico">⧉</span>
+              <span>Duplicate</span>
+            </button>
+            <button type="button" class="insp-qa-btn" id="inspElLockBtn" title="Lock / Unlock">
+              <span class="insp-qa-ico">🔓</span>
+              <span id="inspElLockLabel">Lock</span>
+            </button>
+            <button type="button" class="insp-qa-btn" id="inspElResetBtn" title="Reset position & transform">
+              <span class="insp-qa-ico">↺</span>
+              <span>Reset</span>
+            </button>
+            <button type="button" class="insp-qa-btn danger" id="inspElDeleteBtn" title="Delete / Hide">
+              <span class="insp-qa-ico">✕</span>
+              <span>Delete</span>
+            </button>
+          </div>
+
+          <!-- Icon Properties Inspector (Shown only when an App/Social Icon is selected) -->
           <div class="control-group icon-props-card" id="elIconSection" hidden>
             <div class="icon-props-head">
               <label class="control-label" style="margin:0">Icon Properties</label>
@@ -1089,188 +1110,267 @@
             </div>
           </div>
 
-          <!-- Current Animation Status & Timing Controls (Right Tab) -->
-          <div class="control-group" id="elAnimationSection">
-            <label class="control-label">Current Animation</label>
-
-            <div class="current-anim-empty" id="curAnimEmpty">
-              <div class="cur-anim-empty-copy">
-                <strong>No animation</strong>
-                <small>Pick an entrance or motion effect from the left tab.</small>
-              </div>
-              <button type="button" class="btn-tiny" id="openAnimTabBtn">Browse ←</button>
-            </div>
-
-            <div class="current-anim-card" id="curAnimActive" hidden>
-              <div class="cur-anim-top">
-                <div class="cur-anim-meta">
-                  <span class="cur-anim-icon" id="curAnimIcon">✦</span>
-                  <div>
-                    <strong id="curAnimName">Rise</strong>
-                    <small id="curAnimCategory">Entrance</small>
+          <!-- GROUP 1: TEXT (Font, Color, Size, Alignment & Spacing — Canva-style) -->
+          <details class="insp-card" id="inspGroupText" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Text</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <!-- Direct Text Color Row (no mode switcher!) -->
+              <div class="canva-color-item" data-color-group="color">
+                <div class="canva-color-row" data-color-toggle="color" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-icon is-text-icon">
+                    <span>A</span>
+                    <i id="elTextColorBar" style="background:#E8E8E8"></i>
+                  </span>
+                  <div class="canva-color-meta">
+                    <strong id="elTextColorTitle">Text color</strong>
+                    <small id="elTextColorHex">Auto</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="color" title="Reset text color" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="color" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom text color">
+                      <input type="color" id="elTextColor" value="#E8E8E8" aria-label="Custom text color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#111111" style="background:#111111" title="Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#94A3B8" style="background:#94A3B8" title="Slate"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#38BDF8" style="background:#38BDF8" title="Sky"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#D4FF3F" style="background:#D4FF3F" title="Lime"></button>
                   </div>
                 </div>
-                <div class="cur-anim-actions">
-                  <button type="button" class="insp-mini-btn" id="curAnimReplayBtn" title="Replay animation">▶</button>
-                  <button type="button" class="btn-tiny" id="curAnimChangeBtn" title="Change animation in left tab">Change</button>
-                  <button type="button" class="insp-mini-btn danger-mini" id="curAnimRemoveBtn" title="Remove animation">✕</button>
-                </div>
               </div>
 
-              <div class="cur-anim-controls">
-                <div class="segmented-row" id="curAnimTriggerGroup" style="margin-bottom:8px">
-                  <button type="button" class="seg-btn active" data-anim-trigger="load">On Load</button>
-                  <button type="button" class="seg-btn" data-anim-trigger="hover">On Hover</button>
-                  <button type="button" class="seg-btn" data-anim-trigger="loop">Loop</button>
-                </div>
-                <label class="range-field" style="margin-bottom:7px">
-                  <span>Duration: <strong id="curAnimDurVal">0.7s</strong></span>
-                  <input type="range" id="curAnimDuration" min="0.2" max="3.0" step="0.1" value="0.7" />
-                </label>
-                <label class="range-field" style="margin-bottom:7px">
-                  <span>Delay: <strong id="curAnimDelayVal">0.0s</strong></span>
-                  <input type="range" id="curAnimDelay" min="0" max="2.5" step="0.1" value="0" />
-                </label>
-                <label class="select-field">
-                  <span>Easing</span>
-                  <select class="studio-select" id="curAnimEasing" aria-label="Animation easing">
-                    <option value="cubic-bezier(0.22, 1, 0.36, 1)">Smooth Editorial</option>
-                    <option value="ease-out">Ease Out</option>
-                    <option value="cubic-bezier(0.34, 1.56, 0.64, 1)">Spring Pop</option>
-                    <option value="ease-in-out">Ease In-Out</option>
-                    <option value="linear">Linear</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div class="control-group">
-            <label class="control-label">Position &amp; Transform (Drag or Type)</label>
-            <div class="xyz-grid-2">
-              <label><span>X</span><input type="number" id="elOffsetX" step="4" /></label>
-              <label><span>Y</span><input type="number" id="elOffsetY" step="4" /></label>
-              <label><span>Rot°</span><input type="number" id="elRotate" step="5" min="-180" max="180" /></label>
-              <label><span>Scale%</span><input type="number" id="elScale" step="5" min="40" max="200" /></label>
-            </div>
-          </div>
-
-          <!-- Touch-Friendly Precision Nudge Pad -->
-          <div class="control-group">
-            <label class="control-label">Precision Nudge (or Arrow Keys)</label>
-            <div class="nudge-pad">
-              <button class="nudge-btn" data-nudge="0,-8" title="Nudge Up">↑</button>
-              <button class="nudge-btn" data-nudge="-8,0" title="Nudge Left">←</button>
-              <button class="nudge-btn" data-nudge="0,8" title="Nudge Down">↓</button>
-              <button class="nudge-btn" data-nudge="8,0" title="Nudge Right">→</button>
-            </div>
-          </div>
-
-            <div class="control-group">
-              <label class="control-label">Component Colors</label>
-              <div class="color-pickers-row">
-                <label class="color-field"><span>Text</span><input type="color" id="elTextColor" value="#E8E8E8" /></label>
-                <label class="color-field"><span>Fill</span><input type="color" id="elBgColor" value="#1A1A1A" /></label>
-                <label class="color-field"><span>Border</span><input type="color" id="elBorderColor" value="#4F46E5" /></label>
-                <label class="color-field"><span>Reset</span><button type="button" class="btn-tiny" id="elClearColorsBtn">Clear</button></label>
-              </div>
-              <div class="swatch-target-row">
-                <span class="swatch-target-label">Quick Swatch →</span>
-                <div class="segmented-row" id="swatchTargetGroup">
-                  <button type="button" class="seg-btn active" data-sw-target="bg">Fill</button>
-                  <button type="button" class="seg-btn" data-sw-target="color">Text</button>
-                  <button type="button" class="seg-btn" data-sw-target="border">Border</button>
-                </div>
-              </div>
-              <div class="quick-color-swatches" id="elQuickSwatches">
-                <button type="button" class="q-swatch" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
-                <button type="button" class="q-swatch" data-swatch="#111111" style="background:#111111" title="Noir Black"></button>
-                <button type="button" class="q-swatch" data-swatch="#FAF8F4" style="background:#FAF8F4" title="Warm Paper"></button>
-                <button type="button" class="q-swatch" data-swatch="#FF4D2E" style="background:#FF4D2E" title="Vermilion"></button>
-                <button type="button" class="q-swatch" data-swatch="#4F46E5" style="background:#4F46E5" title="Cobalt Indigo"></button>
-                <button type="button" class="q-swatch" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
-                <button type="button" class="q-swatch" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber Gold"></button>
-                <button type="button" class="q-swatch" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
-                <button type="button" class="q-swatch" data-swatch="#D4FF3F" style="background:#D4FF3F" title="Volt Lime"></button>
-                <button type="button" class="q-swatch" data-swatch="#06B6D4" style="background:#06B6D4" title="Cyan"></button>
-                <button type="button" class="q-swatch" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
-                <button type="button" class="q-swatch q-transparent" data-swatch="transparent" title="Transparent">∅</button>
-              </div>
-              <div class="grad-swatch-row" id="elGradSwatches">
-                <span class="swatch-target-label">Gradients</span>
-                <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#FF4D2E,#4F46E5)" style="background:linear-gradient(135deg,#FF4D2E,#4F46E5)" title="Sunset Cobalt"></button>
-                <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#0B0F19,#4F46E5)" style="background:linear-gradient(135deg,#0B0F19,#4F46E5)" title="Midnight"></button>
-                <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#059669,#D4FF3F)" style="background:linear-gradient(135deg,#059669,#D4FF3F)" title="Botanical Volt"></button>
-                <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#EC4899,#F59E0B)" style="background:linear-gradient(135deg,#EC4899,#F59E0B)" title="Peach Rose"></button>
-                <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#1E1B4B,#06B6D4)" style="background:linear-gradient(135deg,#1E1B4B,#06B6D4)" title="Cyber Ocean"></button>
-              </div>
-            </div>
-
-          <div class="control-group">
-            <label class="control-label">Typography &amp; Font</label>
-            <div class="font-select-stack" style="margin-bottom:8px">
-              <select class="studio-select" id="elFontFamily" aria-label="Selected element font family">
-                <option value="">Theme Default (Inherit)</option>
-                <option value="'Montserrat', sans-serif">Montserrat</option>
-                <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
-                <option value="'Inter', sans-serif">Inter</option>
-                <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
-                <option value="'Syne', sans-serif">Syne (Display)</option>
-                <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
-                <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
-                <option value="'Fraunces', Georgia, serif">Fraunces</option>
-                <option value="'Lora', Georgia, serif">Lora</option>
-                <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
-                <option value="'Space Mono', monospace">Space Mono</option>
-                <option value="'Caveat', cursive">Caveat (Handwritten)</option>
-              </select>
-              <div class="font-weight-row">
-                <select class="studio-select" id="elFontWeight" aria-label="Selected element font weight">
-                  <option value="">Weight: Auto</option>
-                  <option value="300">Light (300)</option>
-                  <option value="400">Regular (400)</option>
-                  <option value="500">Medium (500)</option>
-                  <option value="600">SemiBold (600)</option>
-                  <option value="700">Bold (700)</option>
-                  <option value="800">ExtraBold (800)</option>
-                  <option value="900">Black (900)</option>
+              <div class="font-select-stack" style="margin-top:8px">
+                <select class="studio-select" id="elFontFamily" aria-label="Selected element font family">
+                  <option value="">Theme Default (Inherit)</option>
+                  <option value="'Montserrat', sans-serif">Montserrat</option>
+                  <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+                  <option value="'Inter', sans-serif">Inter</option>
+                  <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+                  <option value="'Syne', sans-serif">Syne (Display)</option>
+                  <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
+                  <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
+                  <option value="'Fraunces', Georgia, serif">Fraunces</option>
+                  <option value="'Lora', Georgia, serif">Lora</option>
+                  <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                  <option value="'Space Mono', monospace">Space Mono</option>
+                  <option value="'Caveat', cursive">Caveat (Handwritten)</option>
                 </select>
-                <button type="button" class="seg-btn font-style-btn" id="elItalicBtn" title="Toggle Italic"><em>I</em></button>
-                <button type="button" class="seg-btn font-style-btn" id="elUpperBtn" title="Toggle Uppercase">AA</button>
+                <div class="font-weight-row">
+                  <select class="studio-select" id="elFontWeight" aria-label="Selected element font weight">
+                    <option value="">Weight: Auto</option>
+                    <option value="300">Light (300)</option>
+                    <option value="400">Regular (400)</option>
+                    <option value="500">Medium (500)</option>
+                    <option value="600">SemiBold (600)</option>
+                    <option value="700">Bold (700)</option>
+                    <option value="800">ExtraBold (800)</option>
+                    <option value="900">Black (900)</option>
+                  </select>
+                  <button type="button" class="seg-btn font-style-btn" id="elItalicBtn" title="Toggle Italic"><em>I</em></button>
+                  <button type="button" class="seg-btn font-style-btn" id="elUpperBtn" title="Toggle Uppercase">AA</button>
+                </div>
+              </div>
+
+              <div class="segmented-row" id="elAlignGroup" style="margin-top:8px;margin-bottom:9px">
+                <button type="button" class="seg-btn" data-el-align="left" title="Align Left">Left</button>
+                <button type="button" class="seg-btn" data-el-align="center" title="Align Center">Center</button>
+                <button type="button" class="seg-btn" data-el-align="right" title="Align Right">Right</button>
+              </div>
+
+              <label class="range-field">
+                <span>Size: <strong id="elFontSizeVal">Auto</strong></span>
+                <input type="range" id="elFontSize" min="11" max="84" value="16" />
+              </label>
+              <label class="range-field" style="margin-top:8px">
+                <span>Letter Spacing: <strong id="elTrackingVal">Auto</strong></span>
+                <input type="range" id="elTracking" min="-6" max="24" value="0" />
+              </label>
+            </div>
+          </details>
+
+          <!-- GROUP 2: STYLE (Background, Border & Transparency — Canva-style) -->
+          <details class="insp-card" id="inspGroupStyle" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Style</span>
+              <span class="insp-card-head-right">
+                <button type="button" class="btn-tiny" id="elClearColorsBtn" title="Reset all styling on this component">Reset</button>
+                <span class="insp-card-chevron" aria-hidden="true">▾</span>
+              </span>
+            </summary>
+            <div class="insp-card-body">
+              <!-- Direct Background Fill Row -->
+              <div class="canva-color-item" data-color-group="bg">
+                <div class="canva-color-row" data-color-toggle="bg" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-dot" id="elBgColorDot" style="background:#1A1A1A"></span>
+                  <div class="canva-color-meta">
+                    <strong>Background</strong>
+                    <small id="elBgColorHex">Auto</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="bg" title="Reset background" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="bg" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom background color">
+                      <input type="color" id="elBgColor" value="#1A1A1A" aria-label="Custom background color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch c-transparent" data-color-prop="bg" data-swatch="transparent" title="Transparent">∅</button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#111111" style="background:#111111" title="Noir Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FAF8F4" style="background:#FAF8F4" title="Warm Paper"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#06B6D4" style="background:#06B6D4" title="Cyan"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                  </div>
+                  <div class="grad-swatch-row" id="elGradSwatches" style="margin-top:8px">
+                    <span class="swatch-target-label">Gradients</span>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#FF4D2E,#4F46E5)" style="background:linear-gradient(135deg,#FF4D2E,#4F46E5)" title="Sunset Cobalt"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#0B0F19,#4F46E5)" style="background:linear-gradient(135deg,#0B0F19,#4F46E5)" title="Midnight"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#059669,#D4FF3F)" style="background:linear-gradient(135deg,#059669,#D4FF3F)" title="Botanical Volt"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#EC4899,#F59E0B)" style="background:linear-gradient(135deg,#EC4899,#F59E0B)" title="Peach Rose"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#1E1B4B,#06B6D4)" style="background:linear-gradient(135deg,#1E1B4B,#06B6D4)" title="Cyber Ocean"></button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Direct Border Color Row -->
+              <div class="canva-color-item" data-color-group="border" style="margin-top:6px">
+                <div class="canva-color-row" data-color-toggle="border" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-ring" id="elBorderColorRing" style="border-color:#4F46E5"></span>
+                  <div class="canva-color-meta">
+                    <strong>Border</strong>
+                    <small id="elBorderColorHex">None</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="border" title="Clear border" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="border" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom border color">
+                      <input type="color" id="elBorderColor" value="#4F46E5" aria-label="Custom border color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch c-transparent" data-color-prop="border" data-swatch="transparent" title="None">∅</button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#111111" style="background:#111111" title="Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#94A3B8" style="background:#94A3B8" title="Slate"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#06B6D4" style="background:#06B6D4" title="Cyan"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="range-field" style="margin-top:10px">
+                <span>Transparency: <strong id="elOpacityVal">100%</strong></span>
+                <input type="range" id="elOpacity" min="15" max="100" value="100" />
+              </label>
+            </div>
+          </details>
+
+          <!-- GROUP 3: ANIMATION -->
+          <details class="insp-card" id="elAnimationSection" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Animation</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <div class="current-anim-empty" id="curAnimEmpty">
+                <div class="cur-anim-empty-copy">
+                  <strong>None</strong>
+                  <small>Drag from Animate or click Browse</small>
+                </div>
+                <button type="button" class="btn-tiny" id="openAnimTabBtn">Browse ←</button>
+              </div>
+
+              <div class="current-anim-card" id="curAnimActive" hidden>
+                <div class="cur-anim-top">
+                  <div class="cur-anim-meta">
+                    <span class="cur-anim-icon" id="curAnimIcon">✦</span>
+                    <div>
+                      <strong id="curAnimName">Rise</strong>
+                      <small id="curAnimCategory">Entrance</small>
+                    </div>
+                  </div>
+                  <div class="cur-anim-actions">
+                    <button type="button" class="insp-mini-btn" id="curAnimReplayBtn" title="Replay animation">▶</button>
+                    <button type="button" class="btn-tiny" id="curAnimChangeBtn" title="Change animation in left tab">Change</button>
+                    <button type="button" class="insp-mini-btn danger-mini" id="curAnimRemoveBtn" title="Remove animation">✕</button>
+                  </div>
+                </div>
+
+                <div class="cur-anim-controls">
+                  <div class="segmented-row" id="curAnimTriggerGroup" style="margin-bottom:8px">
+                    <button type="button" class="seg-btn active" data-anim-trigger="load">On Load</button>
+                    <button type="button" class="seg-btn" data-anim-trigger="hover">On Hover</button>
+                    <button type="button" class="seg-btn" data-anim-trigger="loop">Loop</button>
+                  </div>
+                  <label class="range-field" style="margin-bottom:7px">
+                    <span>Duration: <strong id="curAnimDurVal">0.7s</strong></span>
+                    <input type="range" id="curAnimDuration" min="0.2" max="3.0" step="0.1" value="0.7" />
+                  </label>
+                  <label class="range-field" style="margin-bottom:7px">
+                    <span>Delay: <strong id="curAnimDelayVal">0.0s</strong></span>
+                    <input type="range" id="curAnimDelay" min="0" max="2.5" step="0.1" value="0" />
+                  </label>
+                  <label class="select-field">
+                    <span>Easing</span>
+                    <select class="studio-select" id="curAnimEasing" aria-label="Animation easing">
+                      <option value="cubic-bezier(0.22, 1, 0.36, 1)">Smooth Editorial</option>
+                      <option value="ease-out">Ease Out</option>
+                      <option value="cubic-bezier(0.34, 1.56, 0.64, 1)">Spring Pop</option>
+                      <option value="ease-in-out">Ease In-Out</option>
+                      <option value="linear">Linear</option>
+                    </select>
+                  </label>
+                </div>
               </div>
             </div>
-            <div class="segmented-row" style="margin-bottom:8px">
-              <button class="seg-btn" data-el-align="left">Left</button>
-              <button class="seg-btn" data-el-align="center">Center</button>
-              <button class="seg-btn" data-el-align="right">Right</button>
-            </div>
-            <label class="range-field">
-              <span>Font Size: <strong id="elFontSizeVal">Auto</strong></span>
-              <input type="range" id="elFontSize" min="11" max="84" value="16" />
-            </label>
-            <label class="range-field" style="margin-top:8px">
-              <span>Letter Spacing: <strong id="elTrackingVal">Auto</strong></span>
-              <input type="range" id="elTracking" min="-6" max="24" value="0" />
-            </label>
-            <label class="range-field" style="margin-top:8px">
-              <span>Opacity: <strong id="elOpacityVal">100%</strong></span>
-              <input type="range" id="elOpacity" min="15" max="100" value="100" />
-            </label>
-          </div>
+          </details>
 
-          <div class="control-group">
-            <label class="control-label">Selection Actions</label>
-            <div class="segmented-row" style="margin-bottom:6px">
-              <button class="seg-btn" id="inspElDupBtn">Duplicate</button>
-              <button class="seg-btn" id="inspElLockBtn">Lock</button>
+          <!-- GROUP 4: POSITION & ARRANGE (Collapsed by default to keep settings clean) -->
+          <details class="insp-card" id="inspGroupPosition">
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Position &amp; Arrange</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <div class="xyz-grid-2" style="margin-bottom:8px">
+                <label><span>X</span><input type="number" id="elOffsetX" step="4" /></label>
+                <label><span>Y</span><input type="number" id="elOffsetY" step="4" /></label>
+                <label><span>Rot°</span><input type="number" id="elRotate" step="5" min="-180" max="180" /></label>
+                <label><span>Scale%</span><input type="number" id="elScale" step="5" min="40" max="200" /></label>
+              </div>
+              <div class="nudge-pad">
+                <button type="button" class="nudge-btn" data-nudge="0,-8" title="Nudge Up">↑</button>
+                <button type="button" class="nudge-btn" data-nudge="-8,0" title="Nudge Left">←</button>
+                <button type="button" class="nudge-btn" data-nudge="0,8" title="Nudge Down">↓</button>
+                <button type="button" class="nudge-btn" data-nudge="8,0" title="Nudge Right">→</button>
+              </div>
             </div>
-            <div class="segmented-row">
-              <button class="seg-btn" id="inspElResetBtn">Reset Pos</button>
-              <button class="seg-btn" id="inspElDeleteBtn" style="color:#DC2626">Hide / Del</button>
-            </div>
-          </div>
-
-          <p class="inspector-tip">Double-click any text to edit words. Hold <strong>Ctrl</strong> to multi-select, <strong>Shift</strong> to range-select or lock drag axis.</p>
+          </details>
         </div>
 
         <div id="sectionInspector" hidden>
@@ -1891,6 +1991,29 @@
       <p id="meyuToastMsg"></p>
     </div>
     <button type="button" class="meyu-toast-close" id="meyuToastClose" aria-label="Dismiss notification">✕</button>
+  </div>
+
+  <!-- Floating Inline Text Selection Color Bar (mounted outside canvas-viewport so it never shifts scroll/layout) -->
+  <div class="inline-color-bar" id="inlineColorBar" hidden role="toolbar" aria-label="Selected text color">
+    <span class="icb-badge" title="Colors only the highlighted characters">
+      <span class="icb-a">A</span>
+      <span class="icb-bar" id="inlineSelColorBarPreview"></span>
+    </span>
+    <label class="icb-picker" title="Pick custom color for selected text">
+      <input type="color" id="inlineSelColorInput" value="#DE5F1A" aria-label="Selected text custom color" />
+    </label>
+    <div class="icb-swatches" id="inlineSelSwatches">
+      <button type="button" class="icb-swatch" data-inline-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#111111" style="background:#111111" title="Black"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#38BDF8" style="background:#38BDF8" title="Sky"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#6366F1" style="background:#6366F1" title="Indigo"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+    </div>
+    <button type="button" class="icb-clear-btn" id="inlineSelColorClearBtn" title="Reset color on selected text">Clear</button>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>

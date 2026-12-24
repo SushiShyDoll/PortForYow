@@ -1365,6 +1365,8 @@
     sections: [],
     freeElements: [],
     elementOverrides: { desktop: {}, mobile: {} },
+    richTextMap: {},
+    inlineTextMap: {},
     groups: [],
     surprisePrefs: {
       firstName: "Alex",
@@ -1839,12 +1841,12 @@
               </h2>
               <div class="sf-meta-bar">
                 <div>
-                  <span style="display:block;font-size:0.7rem;color:#888;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px">Email</span>
+                  <span style="display:block;font-size:0.7rem;color:#888;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:4px" ${ce} data-bind="emailLabel">${escapeHtml(d.emailLabel || "Email")}</span>
                   <span class="sf-email" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
                 </div>
                 <div style="font-size:0.82rem;color:#999" ${ce} data-bind="location">${escapeHtml(d.location)}</div>
                 <div class="pf-socials-row">
-                  ${(d.socials || ["IG", "YT", "X", "IN"]).map((s) => `<span class="pf-social-circle" style="background:#181818;color:#fff;border-color:rgba(255,255,255,.2)">${escapeHtml(s)}</span>`).join("")}
+                  ${(d.socials || ["IG", "YT", "X", "IN"]).map((s, i) => `<span class="pf-social-circle" style="background:#181818;color:#fff;border-color:rgba(255,255,255,.2)" ${ce} data-list="socials" data-idx="${i}">${escapeHtml(s)}</span>`).join("")}
                 </div>
               </div>
               <div class="sf-wordmark" ${ce} data-bind="wordmark">${escapeHtml(d.wordmark)}</div>
@@ -1869,7 +1871,7 @@
                   ${cmds
                     .map(
                       (c, i) => `
-                    <button type="button" class="term-tab ${i === activeIdx ? "active" : ""}" data-action="switch-terminal-cmd" data-idx="${i}">
+                    <button type="button" class="term-tab ${i === activeIdx ? "active" : ""}" data-action="switch-terminal-cmd" data-idx="${i}" ${ce} data-nested="commands" data-idx="${i}" data-field="label">
                       ${escapeHtml(c.label || `$ ${c.cmd}`)}
                     </button>
                   `
@@ -1879,12 +1881,12 @@
                 <div class="term-body">
                   <div class="term-prompt-line">
                     <span class="term-prompt-host">${escapeHtml(d.host)}:~$</span>
-                    <span class="term-prompt-cmd">${escapeHtml(activeCmd.cmd)}</span>
+                    <span class="term-prompt-cmd" ${ce} data-nested="commands" data-idx="${activeIdx}" data-field="cmd">${escapeHtml(activeCmd.cmd)}</span>
                     <span class="term-cursor"></span>
                   </div>
                   <div class="term-output">
                     ${(activeCmd.output || [])
-                      .map((line) => `<div class="term-line">${escapeHtml(line)}</div>`)
+                      .map((line, li) => `<div class="term-line" ${ce} data-nested-list="commands" data-idx="${activeIdx}" data-field="output" data-sub-idx="${li}">${escapeHtml(line)}</div>`)
                       .join("")}
                   </div>
                 </div>
@@ -1898,12 +1900,12 @@
                   }
                   <button type="button" class="pf-upload-overlay" data-upload="terminal-portrait">📷 Photo</button>
                 </div>
-                <span class="term-id-tag">UID // 1000</span>
+                <span class="term-id-tag" ${ce} data-bind="uidTag">${escapeHtml(d.uidTag || "UID // 1000")}</span>
                 <h1 class="term-name" ${ce} data-bind="name">${escapeHtml(d.name)}</h1>
                 <p class="term-role" ${ce} data-bind="role">${escapeHtml(d.role)}</p>
                 <div class="term-meta-rows">
-                  <div><span>LOC</span><strong ${ce} data-bind="location">${escapeHtml(d.location)}</strong></div>
-                  <div><span>STS</span><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
+                  <div><span ${ce} data-bind="locLabel">${escapeHtml(d.locLabel || "LOC")}</span><strong ${ce} data-bind="location">${escapeHtml(d.location)}</strong></div>
+                  <div><span ${ce} data-bind="stsLabel">${escapeHtml(d.stsLabel || "STS")}</span><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
                 </div>
               </aside>
             </div>
@@ -1927,7 +1929,7 @@
                 </span>
                 <h1 class="brutal-headline" ${ce} data-bind="headline">${escapeHtml(d.headline)}</h1>
                 <p class="brutal-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
-                <a href="#pf-contact" class="brutal-cta-btn">START A PROJECT →</a>
+                <a href="#pf-contact" class="brutal-cta-btn" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "START A PROJECT →")}</a>
               </div>
               <div class="brutal-portrait-card">
                 <div class="brutal-photo-wrap">
@@ -1940,7 +1942,7 @@
                 </div>
                 <div class="brutal-photo-foot">
                   <span ${ce} data-bind="location">${escapeHtml(d.location)}</span>
-                  <span>ISSUE 2026</span>
+                  <span ${ce} data-bind="issueLabel">${escapeHtml(d.issueLabel || "ISSUE 2026")}</span>
                 </div>
               </div>
             </div>
@@ -1979,7 +1981,7 @@
                     <p class="zen-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
                     <div class="zen-author-line">
                       <strong ${ce} data-bind="name">${escapeHtml(d.name)}</strong>
-                      <a href="#pf-contact" class="zen-link">Correspondence →</a>
+                      <a href="#pf-contact" class="zen-link" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "Correspondence →")}</a>
                     </div>
                   </div>
                   <div class="zen-portrait-frame">
@@ -2094,8 +2096,8 @@
               </div>
               <aside class="cyber-dossier-card">
                 <div class="cyber-dossier-top">
-                  <span>OPERATOR // PROFILE</span>
-                  <span>ID:042</span>
+                  <span ${ce} data-bind="dossierLabel">${escapeHtml(d.dossierLabel || "OPERATOR // PROFILE")}</span>
+                  <span ${ce} data-bind="dossierId">${escapeHtml(d.dossierId || "ID:042")}</span>
                 </div>
                 <div class="cyber-portrait-box">
                   ${
@@ -2107,7 +2109,7 @@
                 </div>
                 <div class="cyber-dossier-foot">
                   <strong ${ce} data-bind="name">${escapeHtml(d.name)}</strong>
-                  <a href="#pf-contact" class="cyber-uplink-btn">OPEN UPLINK ↗</a>
+                  <a href="#pf-contact" class="cyber-uplink-btn" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "OPEN UPLINK ↗")}</a>
                 </div>
               </aside>
             </div>
@@ -2121,7 +2123,7 @@
               <div class="os-menu-items">
                 <span>❖</span>
                 <span ${ce} data-bind="osName">${escapeHtml(d.osName)}</span>
-                <span>File</span><span>Work</span><span>Contact</span>
+                <span ${ce} data-bind="menu1">${escapeHtml(d.menu1 || "File")}</span><span ${ce} data-bind="menu2">${escapeHtml(d.menu2 || "Work")}</span><span ${ce} data-bind="menu3">${escapeHtml(d.menu3 || "Contact")}</span>
               </div>
               <span ${ce} data-bind="clock">${escapeHtml(d.clock)}</span>
             </div>
@@ -2129,7 +2131,7 @@
               <article class="os-window">
                 <div class="os-win-bar">
                   <span class="os-dots"><i></i><i></i><i></i></span>
-                  <span>README.txt</span>
+                  <span ${ce} data-bind="win1Title">${escapeHtml(d.win1Title || "README.txt")}</span>
                   <span>—</span>
                 </div>
                 <div class="os-win-body">
@@ -2149,7 +2151,7 @@
               <article class="os-window">
                 <div class="os-win-bar">
                   <span class="os-dots"><i></i><i></i><i></i></span>
-                  <span>SELECTED_WORK/</span>
+                  <span ${ce} data-bind="win2Title">${escapeHtml(d.win2Title || "SELECTED_WORK/")}</span>
                   <span>${(d.folders || []).length} items</span>
                 </div>
                 <div class="os-win-body">
@@ -2171,8 +2173,8 @@
               <article class="os-window">
                 <div class="os-win-bar">
                   <span class="os-dots"><i></i><i></i><i></i></span>
-                  <span>TOOLKIT.cfg</span>
-                  <span>OK</span>
+                  <span ${ce} data-bind="win3Title">${escapeHtml(d.win3Title || "TOOLKIT.cfg")}</span>
+                  <span ${ce} data-bind="win3Status">${escapeHtml(d.win3Status || "OK")}</span>
                 </div>
                 <div class="os-win-body">
                   <div class="pf-tech-chips">
@@ -2184,11 +2186,11 @@
               <article class="os-window">
                 <div class="os-win-bar">
                   <span class="os-dots"><i></i><i></i><i></i></span>
-                  <span>CONTACT.app</span>
+                  <span ${ce} data-bind="win4Title">${escapeHtml(d.win4Title || "CONTACT.app")}</span>
                   <span>↗</span>
                 </div>
                 <div class="os-win-body">
-                  <p style="margin-bottom:10px">Direct dispatch:</p>
+                  <p style="margin-bottom:10px" ${ce} data-bind="contactLabel">${escapeHtml(d.contactLabel || "Direct dispatch:")}</p>
                   <strong style="font-family:var(--font-mono);font-size:0.9rem" ${ce} data-bind="contactEmail">${escapeHtml(d.contactEmail)}</strong>
                 </div>
               </article>
@@ -2318,7 +2320,7 @@
               </div>
               <div class="pf-bf-links">
                 ${links.map((l, idx) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="links" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
-                ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email">${escapeHtml(d.email)}</button>` : ""}
+                ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="email">${escapeHtml(d.email)}</button>` : ""}
               </div>
             </div>
           </footer>
@@ -2362,14 +2364,14 @@
         `;
         const typewriterHtml = `
           <div class="pf-typewriter-pill">
-            <span class="tw-prefix">A</span>
+            <span class="tw-prefix" ${ce} data-bind="twPrefix">${escapeHtml(d.twPrefix || "A")}</span>
             <span class="tw-word" data-tw-words="${escapeHtml((d.identities || ["Creator"]).join("|"))}">${escapeHtml((d.identities && d.identities[0]) || "Creator")}</span>
             <span class="tw-cursor"></span>
           </div>
         `;
         const socialsHtml = d.showSocials
-          ? `<div class="pf-find-divider">FIND ME ON</div>
-             <div class="pf-socials-row">${(d.socials || ["FB", "IN", "IG", "GH"]).map((s) => `<span class="pf-social-circle">${escapeHtml(s)}</span>`).join("")}</div>`
+          ? `<div class="pf-find-divider" ${ce} data-bind="socialsLabel">${escapeHtml(d.socialsLabel || "FIND ME ON")}</div>
+             <div class="pf-socials-row">${(d.socials || ["FB", "IN", "IG", "GH"]).map((s, i) => `<span class="pf-social-circle" ${ce} data-list="socials" data-idx="${i}">${escapeHtml(s)}</span>`).join("")}</div>`
           : "";
 
         if (d.layout === "split") {
@@ -2453,13 +2455,13 @@
                   <p class="bento-bio" ${ce} data-bind="bio">${escapeHtml(d.bio)}</p>
                 </div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap">
-                  <a href="#pf-contact" class="pf-cta-pill">Let's Collaborate →</a>
+                  <a href="#pf-contact" class="pf-cta-pill" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "Let's Collaborate →")}</a>
                 </div>
               </div>
 
               <!-- Status & Location Tile -->
               <div class="bento-tile bento-status-tile pf-card-surface">
-                <span class="bento-kicker">Currently Based In</span>
+                <span class="bento-kicker" ${ce} data-bind="locationKicker">${escapeHtml(d.locationKicker || "Currently Based In")}</span>
                 <div>
                   <strong style="display:block;font-size:1.1rem;margin-bottom:8px" ${ce} data-bind="location">${escapeHtml(d.location)}</strong>
                   <span style="font-size:0.8rem;font-weight:600"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
@@ -2468,7 +2470,7 @@
 
               <!-- Highlight Metrics Tile -->
               <div class="bento-tile bento-stats-tile pf-card-surface">
-                <span class="bento-kicker">By The Numbers</span>
+                <span class="bento-kicker" ${ce} data-bind="statsKicker">${escapeHtml(d.statsKicker || "By The Numbers")}</span>
                 <div class="bento-stats-row">
                   ${(d.stats || [])
                     .map(
@@ -2498,8 +2500,8 @@
               <!-- Social Links Tile -->
               <div class="bento-tile bento-links-tile pf-card-surface">
                 <div>
-                  <span class="bento-kicker">Find Me Elsewhere</span>
-                  <h3 style="margin:0;font-family:var(--pf-font-heading);font-size:1.35rem;line-height:1.15">Let's build something memorable together.</h3>
+                  <span class="bento-kicker" ${ce} data-bind="linksKicker">${escapeHtml(d.linksKicker || "Find Me Elsewhere")}</span>
+                  <h3 style="margin:0;font-family:var(--pf-font-heading);font-size:1.35rem;line-height:1.15" ${ce} data-bind="linksHeading">${escapeHtml(d.linksHeading || "Let's build something memorable together.")}</h3>
                 </div>
                 <div class="pf-tech-chips">
                   ${(d.socials || [])
@@ -2544,7 +2546,7 @@
                       <h3 class="git-msg"><span class="git-feat">feat(role):</span> <span ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(item.role)}</span> <em class="git-at">@</em> <span ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</span></h3>
                       <p class="git-body" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
                       <div class="git-tags">
-                        ${(item.tags || []).map((t) => `<span class="git-tag">+ ${escapeHtml(t)}</span>`).join("")}
+                        ${(item.tags || []).map((t, ti) => `<span class="git-tag" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                       </div>
                     </div>
                   </article>
@@ -2573,7 +2575,7 @@
                     <p class="rm-org" ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</p>
                     <p class="rm-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
                     <div class="pf-tech-chips">
-                      ${(item.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      ${(item.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </article>
                 `
@@ -2600,7 +2602,7 @@
                     </div>
                     <div class="ledger-desc-col">
                       <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
-                      <small>${(item.tags || []).map((t) => escapeHtml(t)).join(" · ")}</small>
+                      <small>${(item.tags || []).map((t, ti) => `<span ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join(" · ")}</small>
                     </div>
                   </article>
                 `
@@ -2625,7 +2627,7 @@
                     <strong class="exp-sticker-org" ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</strong>
                     <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
                     <div class="pf-tech-chips">
-                      ${(item.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      ${(item.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </article>
                 `
@@ -2650,7 +2652,7 @@
                     <p class="tl-org" ${ce} data-nested="items" data-idx="${i}" data-field="org">${escapeHtml(item.org)}</p>
                     <p class="tl-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(item.desc)}</p>
                     <div class="pf-tech-chips">
-                      ${(item.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      ${(item.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </div>
                 </article>
@@ -2687,7 +2689,7 @@
                 .join("")}
             </div>
             <div class="pf-index-head">
-              <span>Year</span><span>Project</span><span class="idx-cat">Category</span><span class="idx-stack">Stack</span><span style="text-align:right">Link</span>
+              <span ${ce} data-bind="colYear">${escapeHtml(d.colYear || "Year")}</span><span ${ce} data-bind="colProject">${escapeHtml(d.colProject || "Project")}</span><span class="idx-cat" ${ce} data-bind="colCat">${escapeHtml(d.colCat || "Category")}</span><span class="idx-stack" ${ce} data-bind="colStack">${escapeHtml(d.colStack || "Stack")}</span><span style="text-align:right" ${ce} data-bind="colLink">${escapeHtml(d.colLink || "Link")}</span>
             </div>
             <div>
               ${rows
@@ -2784,7 +2786,7 @@
             </div>
             ${
               d.showLearnMore
-                ? `<div class="pf-learn-more-wrap"><button type="button" class="pf-learn-btn" data-action="toggle-learn-more">${d.expanded ? "SHOW LESS ▲" : "LEARN MORE ▼"}</button></div>${storiesHtml}`
+                ? `<div class="pf-learn-more-wrap"><button type="button" class="pf-learn-btn" data-action="toggle-learn-more" ${ce} data-bind="${d.expanded ? "showLessText" : "learnMoreText"}">${escapeHtml(d.expanded ? d.showLessText || "SHOW LESS ▲" : d.learnMoreText || "LEARN MORE ▼")}</button></div>${storiesHtml}`
                 : ""
             }
           </section>
@@ -2868,7 +2870,7 @@
                       <h3 class="proj-spot-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
                       <p class="proj-spot-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                       <div class="pf-tech-chips">
-                        ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                        ${(proj.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                       </div>
                     </div>
                   </article>
@@ -2903,7 +2905,7 @@
                       <h3 class="pf-proj-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
                       <p class="pf-proj-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                       <div class="pf-tech-chips">
-                        ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                        ${(proj.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                       </div>
                     </div>
                   </article>
@@ -2938,7 +2940,7 @@
                               <div class="proj-acc-copy">
                                 <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                                 <div class="pf-tech-chips">
-                                  ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                                  ${(proj.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                                 </div>
                               </div>
                               <div class="proj-acc-thumb">
@@ -2967,13 +2969,13 @@
                   <article class="proj-brutal-card pb-${i % 3}">
                     <div class="pb-head">
                       <span class="pb-num">NO. 0${i + 1}</span>
-                      <span class="pb-badge">${proj.status === "dev" ? "IN BUILD" : "SHIPPED ★"}</span>
+                      <span class="pb-badge" ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || (proj.status === "dev" ? "IN BUILD" : "SHIPPED ★"))}</span>
                     </div>
                     <h3 class="pb-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
                     <span class="pb-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
                     <p class="pb-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                     <div class="pb-tags">
-                      ${(proj.tags || []).map((t) => `<span>${escapeHtml(t)}</span>`).join("")}
+                      ${(proj.tags || []).map((t, ti) => `<span ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </article>
                 `
@@ -2995,7 +2997,7 @@
                   <article class="proj-hud-card">
                     <div class="phud-bar">
                       <span>MOD.0${i + 1} // ${escapeHtml((proj.tags?.[0] || "SYS").toUpperCase())}</span>
-                      <span class="phud-status">● ${proj.status === "dev" ? "BETA" : "ONLINE"}</span>
+                      <span class="phud-status" ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || (proj.status === "dev" ? "● BETA" : "● ONLINE"))}</span>
                     </div>
                     ${
                       proj.image
@@ -3006,7 +3008,7 @@
                     <span class="phud-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</span>
                     <p class="phud-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                     <div class="phud-tags">
-                      ${(proj.tags || []).map((t) => `<span>[${escapeHtml(t)}]</span>`).join("")}
+                      ${(proj.tags || []).map((t, ti) => `<span ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </article>
                 `
@@ -3033,9 +3035,9 @@
                     }
                     ${
                       proj.status === "dev"
-                        ? `<span class="pf-status-badge"><i class="pf-status-dot"></i>IN DEVELOPMENT</span>`
+                        ? `<span class="pf-status-badge"><i class="pf-status-dot"></i><span ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || "IN DEVELOPMENT")}</span></span>`
                         : proj.status === "live"
-                        ? `<span class="pf-status-badge"><i class="pf-status-dot live"></i>LIVE</span>`
+                        ? `<span class="pf-status-badge"><i class="pf-status-dot live"></i><span ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || "LIVE")}</span></span>`
                         : ""
                     }
                     <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Upload Cover</button>
@@ -3045,7 +3047,7 @@
                     <p class="pf-proj-role" ${ce} data-nested="items" data-idx="${i}" data-field="role">${escapeHtml(proj.role)}</p>
                     <p class="pf-proj-desc" ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                     <div class="pf-tech-chips">
-                      ${(proj.tags || []).map((t) => `<span class="pf-tech-chip">${escapeHtml(t)}</span>`).join("")}
+                      ${(proj.tags || []).map((t, ti) => `<span class="pf-tech-chip" ${ce} data-nested-list="items" data-idx="${i}" data-field="tags" data-sub-idx="${ti}">${escapeHtml(t)}</span>`).join("")}
                     </div>
                   </div>
                 </article>
@@ -3091,7 +3093,7 @@
                   </div>
                   <div class="pf-cert-foot">
                     <span ${ce} data-nested="items" data-idx="${cert.origIdx}" data-field="issuer">${escapeHtml(cert.issuer)}</span>
-                    <span class="pf-cert-link">View ↗</span>
+                    <span class="pf-cert-link" ${ce} data-nested="items" data-idx="${cert.origIdx}" data-field="linkLabel">${escapeHtml(cert.linkLabel || "View ↗")}</span>
                   </div>
                 </article>
               `
@@ -3127,9 +3129,9 @@
                       <input type="text" placeholder="Tell me about the system or project..." required />
                     </div>
                     <div class="ct-term-actions">
-                      <button type="submit" class="ct-term-run">RUN DISPATCH ↵</button>
-                      <button type="button" class="pf-copy-btn" data-action="copy-email">Copy Email</button>
-                      <span class="ct-term-status" data-term-status>[READY] ${escapeHtml(d.availability)}</span>
+                      <button type="submit" class="ct-term-run" ${ce} data-bind="submitLabel">${escapeHtml(d.submitLabel || "RUN DISPATCH ↵")}</button>
+                      <button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email")}</button>
+                      <span class="ct-term-status" data-term-status ${ce} data-bind="statusNote">${escapeHtml(d.statusNote || `[READY] ${d.availability}`)}</span>
                     </div>
                   </form>
                 </div>
@@ -3149,11 +3151,11 @@
                 <p class="ct-big-lead" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
                 <div class="ct-big-mail-row">
                   <span class="ct-big-address" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
-                  <button type="button" class="ct-big-copy" data-action="copy-email">Copy Email ↗</button>
+                  <button type="button" class="ct-big-copy" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email ↗")}</button>
                 </div>
                 <div class="ct-big-foot">
                   <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span>
-                  <span>Direct correspondence preferred · Replies within 24h</span>
+                  <span ${ce} data-bind="footNote">${escapeHtml(d.footNote || "Direct correspondence preferred · Replies within 24h")}</span>
                 </div>
               </div>
             </section>
@@ -3165,24 +3167,24 @@
             <section class="pf-container" id="pf-contact">
               <div class="ct-classifieds">
                 <div class="ct-class-head">
-                  <span>CLASSIFIEDS &amp; COMMISSIONS</span>
+                  <span ${ce} data-bind="classHead">${escapeHtml(d.classHead || "CLASSIFIEDS & COMMISSIONS")}</span>
                   <span>NO. 26 — <span ${ce} data-bind="location">${escapeHtml(d.location)}</span></span>
                 </div>
                 <div class="ct-class-grid">
                   <div class="ct-class-ad">
-                    <span class="ct-class-stamp">OPEN DESK</span>
-                    <h3>WANTED: Thoughtful collaborations, editorial direction &amp; enduring digital work.</h3>
+                    <span class="ct-class-stamp" ${ce} data-bind="classStamp">${escapeHtml(d.classStamp || "OPEN DESK")}</span>
+                    <h3 ${ce} data-bind="classTitle">${escapeHtml(d.classTitle || "WANTED: Thoughtful collaborations, editorial direction & enduring digital work.")}</h3>
                     <p ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
                     <div class="ct-class-leaders">
-                      <div><span>ELECTRONIC MAIL</span><i></i><strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong></div>
-                      <div><span>TELEPHONE</span><i></i><strong ${ce} data-bind="phone">${escapeHtml(d.phone)}</strong></div>
-                      <div><span>AVAILABILITY</span><i></i><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
+                      <div><span ${ce} data-bind="mailLabel">${escapeHtml(d.mailLabel || "ELECTRONIC MAIL")}</span><i></i><strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong></div>
+                      <div><span ${ce} data-bind="phoneLabel">${escapeHtml(d.phoneLabel || "TELEPHONE")}</span><i></i><strong ${ce} data-bind="phone">${escapeHtml(d.phone)}</strong></div>
+                      <div><span ${ce} data-bind="availLabel">${escapeHtml(d.availLabel || "AVAILABILITY")}</span><i></i><strong ${ce} data-bind="availability">${escapeHtml(d.availability)}</strong></div>
                     </div>
                   </div>
                   <div class="ct-class-slip">
-                    <span class="ct-slip-kicker">DIRECT DISPATCH SLIP</span>
-                    <button type="button" class="pf-copy-btn" data-action="copy-email" style="width:100%;padding:12px">Copy Editorial Address</button>
-                    <small>Clip or write directly to request a private monograph &amp; fee schedule.</small>
+                    <span class="ct-slip-kicker" ${ce} data-bind="slipKicker">${escapeHtml(d.slipKicker || "DIRECT DISPATCH SLIP")}</span>
+                    <button type="button" class="pf-copy-btn" data-action="copy-email" style="width:100%;padding:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Editorial Address")}</button>
+                    <small ${ce} data-bind="slipNote">${escapeHtml(d.slipNote || "Clip or write directly to request a private monograph & fee schedule.")}</small>
                   </div>
                 </div>
               </div>
@@ -3202,18 +3204,18 @@
                   <span class="bento-kicker"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
                   <h3 ${ce} data-bind="intro">${escapeHtml(d.intro)}</h3>
                   <div class="ct-bento-actions">
-                    <button type="button" class="pf-cta-pill" data-action="copy-email">Copy ${escapeHtml(d.email)}</button>
+                    <button type="button" class="pf-cta-pill" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || `Copy ${d.email}`)}</button>
                   </div>
                 </div>
                 <div class="ct-bento-card pf-card-surface">
-                  <span class="bento-kicker">Direct Line</span>
+                  <span class="bento-kicker" ${ce} data-bind="directLabel">${escapeHtml(d.directLabel || "Direct Line")}</span>
                   <strong class="ct-bento-val" ${ce} data-bind="email">${escapeHtml(d.email)}</strong>
                   <small ${ce} data-bind="phone">${escapeHtml(d.phone)}</small>
                 </div>
                 <div class="ct-bento-card pf-card-surface">
-                  <span class="bento-kicker">Based In</span>
+                  <span class="bento-kicker" ${ce} data-bind="basedLabel">${escapeHtml(d.basedLabel || "Based In")}</span>
                   <strong class="ct-bento-val" ${ce} data-bind="location">${escapeHtml(d.location)}</strong>
-                  <small>Async-friendly worldwide</small>
+                  <small ${ce} data-bind="asyncNote">${escapeHtml(d.asyncNote || "Async-friendly worldwide")}</small>
                 </div>
               </div>
             </section>
@@ -3225,16 +3227,16 @@
             <section class="pf-container" id="pf-contact">
               <div class="ct-postcard">
                 <form class="ct-post-left" data-action="demo-contact-form">
-                  <span class="ct-post-kicker">AIR MAIL · WRITE A NOTE</span>
+                  <span class="ct-post-kicker" ${ce} data-bind="postKicker">${escapeHtml(d.postKicker || "AIR MAIL · WRITE A NOTE")}</span>
                   <h3 class="ct-post-title" ${ce} data-bind="intro">${escapeHtml(d.intro)}</h3>
                   <input type="text" class="ct-post-input" placeholder="Your name or studio..." />
                   <textarea class="ct-post-input" rows="3" placeholder="Write your message on this side..."></textarea>
-                  <button type="submit" class="pf-send-btn">SEND POSTCARD ✈</button>
+                  <button type="submit" class="pf-send-btn" ${ce} data-bind="submitLabel">${escapeHtml(d.submitLabel || "SEND POSTCARD ✈")}</button>
                 </form>
                 <div class="ct-post-right">
                   <div class="ct-stamp-box">
-                    <span>POSTAGE</span>
-                    <strong>2026</strong>
+                    <span ${ce} data-bind="stampLabel">${escapeHtml(d.stampLabel || "POSTAGE")}</span>
+                    <strong ${ce} data-bind="stampYear">${escapeHtml(d.stampYear || "2026")}</strong>
                   </div>
                   <div class="ct-address-lines">
                     <span class="ct-addr-line"><small>TO:</small> <strong ${ce} data-bind="email">${escapeHtml(d.email)}</strong></span>
@@ -3242,7 +3244,7 @@
                     <span class="ct-addr-line"><small>TEL:</small> <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span></span>
                     <span class="ct-addr-line"><small>STS:</small> <span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
                   </div>
-                  <button type="button" class="pf-copy-btn" data-action="copy-email" style="align-self:flex-start;margin-top:12px">Copy Address</button>
+                  <button type="button" class="pf-copy-btn" data-action="copy-email" style="align-self:flex-start;margin-top:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Address")}</button>
                 </div>
               </div>
             </section>
@@ -3263,17 +3265,17 @@
                     <div class="pf-contact-left">
                       <span class="pf-contact-icon">✉</span>
                       <div>
-                        <span class="pf-contact-label">Email</span>
+                        <span class="pf-contact-label" ${ce} data-bind="emailLabel">${escapeHtml(d.emailLabel || "Email")}</span>
                         <span class="pf-contact-val" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
                       </div>
                     </div>
-                    <button type="button" class="pf-copy-btn" data-action="copy-email">Copy</button>
+                    <button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy")}</button>
                   </div>
                   <div class="pf-contact-row">
                     <div class="pf-contact-left">
                       <span class="pf-contact-icon">☎</span>
                       <div>
-                        <span class="pf-contact-label">Phone</span>
+                        <span class="pf-contact-label" ${ce} data-bind="phoneLabel">${escapeHtml(d.phoneLabel || "Phone")}</span>
                         <span class="pf-contact-val" ${ce} data-bind="phone">${escapeHtml(d.phone)}</span>
                       </div>
                     </div>
@@ -3282,7 +3284,7 @@
                     <div class="pf-contact-left">
                       <span class="pf-contact-icon">⌖</span>
                       <div>
-                        <span class="pf-contact-label">Location</span>
+                        <span class="pf-contact-label" ${ce} data-bind="locLabel">${escapeHtml(d.locLabel || "Location")}</span>
                         <span class="pf-contact-val" ${ce} data-bind="location">${escapeHtml(d.location)}</span>
                       </div>
                     </div>
@@ -3291,7 +3293,7 @@
                     <div class="pf-contact-left">
                       <span class="pf-contact-icon">●</span>
                       <div>
-                        <span class="pf-contact-label">Availability</span>
+                        <span class="pf-contact-label" ${ce} data-bind="availLabel">${escapeHtml(d.availLabel || "Availability")}</span>
                         <span class="pf-contact-val"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
                       </div>
                     </div>
@@ -3302,13 +3304,13 @@
                 d.showForm
                   ? `
                 <form class="pf-form-card pf-card-surface" data-action="demo-contact-form">
-                  <h3>SEND A MESSAGE</h3>
+                  <h3 ${ce} data-bind="formHeading">${escapeHtml(d.formHeading || "SEND A MESSAGE")}</h3>
                   <div class="pf-form-row2">
                     <input type="text" class="pf-form-input" placeholder="Your Name" />
                     <input type="email" class="pf-form-input" placeholder="Your Email" />
                   </div>
                   <textarea class="pf-form-input" rows="4" placeholder="Tell me about your project or opportunity..."></textarea>
-                  <button type="submit" class="pf-send-btn">SEND MESSAGE</button>
+                  <button type="submit" class="pf-send-btn" ${ce} data-bind="submitLabel">${escapeHtml(d.submitLabel || "SEND MESSAGE")}</button>
                 </form>
               `
                   : ""
@@ -3354,7 +3356,7 @@
             <span ${ce} data-aside="availability">${escapeHtml(s.availability)}</span>
           </div>
           <div class="pf-socials-row">
-            ${(s.socials || ["GH", "IN", "DR", "✉"]).map((ic) => `<span class="pf-social-circle">${escapeHtml(ic)}</span>`).join("")}
+            ${(s.socials || ["GH", "IN", "DR", "✉"]).map((ic, idx) => `<span class="pf-social-circle" ${ce} data-aside-social="${idx}">${escapeHtml(ic)}</span>`).join("")}
           </div>
         </div>
       </aside>
@@ -3708,6 +3710,16 @@
       shellEl.querySelectorAll("[data-aside]").forEach((el) => {
         el.addEventListener("input", () => {
           state.sidebarData[el.dataset.aside] = el.textContent.trim();
+          window.__pfStudio?.syncInlineRichText?.(el);
+        });
+      });
+      shellEl.querySelectorAll("[data-aside-social]").forEach((el) => {
+        el.addEventListener("input", () => {
+          const idx = Number(el.dataset.asideSocial);
+          if (Array.isArray(state.sidebarData.socials) && !Number.isNaN(idx)) {
+            state.sidebarData.socials[idx] = el.textContent.trim();
+          }
+          window.__pfStudio?.syncInlineRichText?.(el);
         });
       });
       const sideToggle = shellEl.querySelector("[data-action='toggle-pf-theme']");
@@ -3841,6 +3853,7 @@
         if (sec.data.navItems[idx]) {
           sec.data.navItems[idx].label = lnk.textContent.trim();
         }
+        window.__pfStudio?.syncInlineRichText?.(lnk);
       });
     });
 
@@ -3848,7 +3861,11 @@
       el.addEventListener("input", () => {
         if (el.dataset.bind) sec.data[el.dataset.bind] = el.textContent.trim();
         else if (el.dataset.list) sec.data[el.dataset.list][Number(el.dataset.idx)] = el.textContent.trim();
-        else if (el.dataset.nested) sec.data[el.dataset.nested][Number(el.dataset.idx)][el.dataset.field] = el.textContent.trim();
+        else if (el.dataset.nestedList) {
+          const arr = sec.data[el.dataset.nestedList]?.[Number(el.dataset.idx)]?.[el.dataset.field];
+          if (Array.isArray(arr)) arr[Number(el.dataset.subIdx)] = el.textContent.trim();
+        } else if (el.dataset.nested) sec.data[el.dataset.nested][Number(el.dataset.idx)][el.dataset.field] = el.textContent.trim();
+        window.__pfStudio?.syncInlineRichText?.(el);
       });
     });
 
@@ -3864,6 +3881,7 @@
     const learnBtn = wrap.querySelector("[data-action='toggle-learn-more']");
     if (learnBtn) {
       learnBtn.addEventListener("click", (e) => {
+        if (learnBtn.getAttribute("contenteditable") === "true" || e.detail >= 2) return;
         e.stopPropagation();
         sec.data.expanded = !sec.data.expanded;
         renderPortfolio();
@@ -3872,6 +3890,7 @@
 
     wrap.querySelectorAll("[data-action='toggle-faq']").forEach((btn) => {
       btn.addEventListener("click", (e) => {
+        if (btn.closest(".is-inline-editing") || e.target.closest("[contenteditable='true']") || e.detail >= 2) return;
         e.stopPropagation();
         const idx = Number(btn.dataset.idx);
         sec.data.openIdx = sec.data.openIdx === idx ? -1 : idx;
@@ -3881,6 +3900,7 @@
 
     wrap.querySelectorAll("[data-action='filter-cert'], [data-action='filter-index']").forEach((tab) => {
       tab.addEventListener("click", (e) => {
+        if (tab.getAttribute("contenteditable") === "true" || tab.closest(".is-inline-editing") || e.detail >= 2) return;
         e.stopPropagation();
         sec.data.activeCategory = tab.dataset.cat;
         renderPortfolio();
@@ -3889,6 +3909,7 @@
 
     wrap.querySelectorAll("[data-action='toggle-proj-acc']").forEach((btn) => {
       btn.addEventListener("click", (e) => {
+        if (btn.closest(".is-inline-editing") || e.target.closest("[contenteditable='true']") || e.detail >= 2) return;
         e.stopPropagation();
         const idx = Number(btn.dataset.idx);
         sec.data.openIdx = sec.data.openIdx === idx ? -1 : idx;
@@ -3899,6 +3920,7 @@
     wrap.querySelectorAll("[data-action='copy-email']").forEach((copyBtn) => {
       copyBtn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (state.editMode === "edit") return;
         const origLabel = copyBtn.textContent;
         navigator.clipboard?.writeText(sec.data.email || "");
         copyBtn.textContent = "Copied ✓";
@@ -3914,6 +3936,7 @@
     if (termForm) {
       termForm.addEventListener("submit", (e) => {
         e.preventDefault();
+        if (state.editMode === "edit") return;
         const st = termForm.querySelector("[data-term-status]");
         if (st) {
           st.textContent = "> Handshake OK · Packet delivered in 14ms ✓";
@@ -3928,6 +3951,7 @@
     if (demoForm) {
       demoForm.addEventListener("submit", (e) => {
         e.preventDefault();
+        if (state.editMode === "edit") return;
         const btn = demoForm.querySelector(".pf-send-btn");
         if (btn) {
           const orig = btn.textContent;
@@ -3939,6 +3963,7 @@
 
     wrap.querySelectorAll("[data-action='switch-terminal-cmd']").forEach((btn) => {
       btn.addEventListener("click", (e) => {
+        if (btn.getAttribute("contenteditable") === "true" || btn.closest(".is-inline-editing") || e.detail >= 2) return;
         e.stopPropagation();
         sec.data.activeCmd = Number(btn.dataset.idx) || 0;
         renderPortfolio();
@@ -4694,6 +4719,8 @@
     state.sections = [];
     state.freeElements = [];
     state.elementOverrides = { desktop: {}, mobile: {} };
+    state.richTextMap = {};
+    state.inlineTextMap = {};
     state.groups = [];
     state.selectedId = null;
     window.__pfStudio?.clearSelection?.();
@@ -4724,6 +4751,8 @@
     state.sections = buildPortfolioByArchitecture(tpl.arch, first, last, role, persona);
     state.freeElements = [];
     state.elementOverrides = { desktop: {}, mobile: {} };
+    state.richTextMap = {};
+    state.inlineTextMap = {};
     state.groups = [];
     state.selectedId = null;
     window.__pfStudio?.clearSelection?.();
@@ -4767,6 +4796,8 @@
     state.sections = buildPortfolioByArchitecture(prefs.layout, first, last, prefs.role);
     state.freeElements = [];
     state.elementOverrides = { desktop: {}, mobile: {} };
+    state.richTextMap = {};
+    state.inlineTextMap = {};
     state.groups = [];
     state.selectedId = null;
     window.__pfStudio?.clearSelection?.();
@@ -5133,7 +5164,54 @@
     }
   }
 
-  function bindSectionDrawerDrag(btn, { label, onDropTarget }) {
+  function buildSectionDragPreviewGhost(label, secType) {
+    const ghost = document.createElement("div");
+    ghost.className = "comp-drag-ghost sec-preview-drag-ghost";
+    const head = `<div class="sec-preview-drag-head"><span class="comp-ghost-badge" style="background:#4E7276">+</span><span>${escapeHtml(label)}</span></div>`;
+
+    if (secType) {
+      const previewSec = createSection(secType);
+      const html = renderSectionContent(previewSec);
+      const frame = document.createElement("div");
+      frame.className = "sec-preview-drag-frame";
+
+      const innerCanvas = document.createElement("div");
+      innerCanvas.className = "pf-canvas sec-preview-drag-canvas";
+      innerCanvas.dataset.font = pfCanvas.dataset.font || state.theme.font || "editorial";
+      innerCanvas.dataset.surface = pfCanvas.dataset.surface || state.theme.surfaceStyle || "hairline";
+      innerCanvas.dataset.headingStyle = pfCanvas.dataset.headingStyle || state.theme.headingStyle || "clean";
+      const cs = window.getComputedStyle(pfCanvas);
+      [
+        "--pf-bg",
+        "--pf-surface",
+        "--pf-header-bg",
+        "--pf-text",
+        "--pf-muted",
+        "--pf-accent",
+        "--pf-on-accent",
+        "--pf-first-name",
+        "--pf-border",
+        "--pf-radius",
+        "--pf-font-body",
+        "--pf-font-heading",
+        "--pf-font-serif",
+      ].forEach((prop) => {
+        const val = pfCanvas.style.getPropertyValue(prop) || cs.getPropertyValue(prop);
+        if (val) innerCanvas.style.setProperty(prop, val.trim());
+      });
+      innerCanvas.innerHTML = html;
+      innerCanvas.querySelectorAll("[contenteditable]").forEach((n) => n.removeAttribute("contenteditable"));
+      frame.appendChild(innerCanvas);
+      ghost.innerHTML = head;
+      ghost.appendChild(frame);
+      return ghost;
+    }
+
+    ghost.innerHTML = head;
+    return ghost;
+  }
+
+  function bindSectionDrawerDrag(btn, { label, secType = null, onDropTarget }) {
     btn.addEventListener("pointerdown", (e) => {
       if (e.button > 0) return;
       const startX = e.clientX;
@@ -5158,9 +5236,7 @@
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
         if (!dragging) {
           dragging = true;
-          ghost = document.createElement("div");
-          ghost.className = "comp-drag-ghost";
-          ghost.innerHTML = `<span class="comp-ghost-badge" style="background:#4E7276">+</span><span>${escapeHtml(label)}</span>`;
+          ghost = buildSectionDragPreviewGhost(label, secType);
           document.body.appendChild(ghost);
         }
         ghost.style.left = `${ev.clientX}px`;
@@ -5241,6 +5317,7 @@
     });
     bindSectionDrawerDrag(b, {
       label: `Drop ${titleText}`,
+      secType,
       onDropTarget: (target) => insertNewSectionAtTarget(secType, target),
     });
   });
@@ -5496,6 +5573,8 @@ ${responsiveOverridesCss}</style>
       sections: JSON.parse(JSON.stringify(state.sections)),
       freeElements: JSON.parse(JSON.stringify(state.freeElements)),
       elementOverrides: JSON.parse(JSON.stringify(state.elementOverrides)),
+      richTextMap: JSON.parse(JSON.stringify(state.richTextMap || {})),
+      inlineTextMap: JSON.parse(JSON.stringify(state.inlineTextMap || {})),
       groups: JSON.parse(JSON.stringify(state.groups)),
       surprisePrefs: JSON.parse(JSON.stringify(state.surprisePrefs)),
     };
@@ -5525,6 +5604,8 @@ ${responsiveOverridesCss}</style>
       state.sections = Array.isArray(saved.sections) ? saved.sections : [];
       state.freeElements = Array.isArray(saved.freeElements) ? saved.freeElements : [];
       state.elementOverrides = saved.elementOverrides || { desktop: {}, mobile: {} };
+      state.richTextMap = saved.richTextMap && typeof saved.richTextMap === "object" ? saved.richTextMap : {};
+      state.inlineTextMap = saved.inlineTextMap && typeof saved.inlineTextMap === "object" ? saved.inlineTextMap : {};
       state.groups = Array.isArray(saved.groups) ? saved.groups : [];
       state.selectedId = null;
       window.__pfStudio?.clearSelection?.();
@@ -5581,6 +5662,7 @@ ${responsiveOverridesCss}</style>
     recordHistory: null,
     buildExportOverridesCss: null,
     addFreeElement: null,
+    syncInlineRichText: null,
     undo: null,
     redo: null,
     getSelectedElementIds: null,

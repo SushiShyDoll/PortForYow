@@ -23,6 +23,10 @@
   const elRotFloat = document.getElementById("elRotFloat");
 
   const selectionFloatBar = document.getElementById("selectionFloatBar");
+  const inlineColorBar = document.getElementById("inlineColorBar");
+  const inlineSelColorInput = document.getElementById("inlineSelColorInput");
+  const inlineSelColorBarPreview = document.getElementById("inlineSelColorBarPreview");
+  const inlineSelColorClearBtn = document.getElementById("inlineSelColorClearBtn");
   const selCountLabel = document.getElementById("selCountLabel");
   const multiAlignGroup = document.getElementById("multiAlignGroup");
   const barGroupBtn = document.getElementById("barGroupBtn");
@@ -117,7 +121,15 @@
   const elTextColor = document.getElementById("elTextColor");
   const elBgColor = document.getElementById("elBgColor");
   const elBorderColor = document.getElementById("elBorderColor");
-  let activeSwatchTarget = "bg";
+  const inspGroupText = document.getElementById("inspGroupText");
+  const elTextColorBar = document.getElementById("elTextColorBar");
+  const elTextColorTitle = document.getElementById("elTextColorTitle");
+  const elTextColorHex = document.getElementById("elTextColorHex");
+  const elBgColorDot = document.getElementById("elBgColorDot");
+  const elBgColorHex = document.getElementById("elBgColorHex");
+  const elBorderColorRing = document.getElementById("elBorderColorRing");
+  const elBorderColorHex = document.getElementById("elBorderColorHex");
+  let lastInspPrimaryId = null;
   const elOpacity = document.getElementById("elOpacity");
   const elOpacityVal = document.getElementById("elOpacityVal");
   const elFontSize = document.getElementById("elFontSize");
@@ -146,6 +158,7 @@
   let touchMultiMode = false;
   let touchRangeMode = false;
   let inlineEditingEl = null;
+  let activeTextSelection = null; // { el, start, end } for partial word/sentence coloring
   let suppressNextClick = false;
   let isCurrentlyDragging = false;
   let nudgeMeasureTimer = null;
@@ -160,6 +173,8 @@
       sections: state.sections,
       freeElements: state.freeElements,
       elementOverrides: state.elementOverrides,
+      richTextMap: state.richTextMap || {},
+      inlineTextMap: state.inlineTextMap || {},
       groups: state.groups,
       sidebarData: state.sidebarData,
       theme: state.theme,
@@ -183,6 +198,8 @@
     state.sections = data.sections;
     state.freeElements = data.freeElements || [];
     state.elementOverrides = data.elementOverrides || { desktop: {}, mobile: {} };
+    state.richTextMap = data.richTextMap || {};
+    state.inlineTextMap = data.inlineTextMap || {};
     state.groups = data.groups || [];
     state.sidebarData = data.sidebarData || state.sidebarData;
     state.theme = data.theme || state.theme;
@@ -684,13 +701,77 @@
 
   let suppressDrawerClickUntil = 0;
 
-  function bindDrawerComponentDrag(btn, { label, badgeBg, badgeHtml, onDropAtPos }) {
+  function copyCanvasThemeVarsTo(el) {
+    if (!el || !pfCanvas) return;
+    const cs = window.getComputedStyle(pfCanvas);
+    [
+      "--pf-bg",
+      "--pf-surface",
+      "--pf-text",
+      "--pf-muted",
+      "--pf-accent",
+      "--pf-on-accent",
+      "--pf-border",
+      "--pf-radius",
+      "--pf-font-body",
+      "--pf-font-heading",
+      "--pf-font-serif",
+    ].forEach((prop) => {
+      const val = pfCanvas.style.getPropertyValue(prop) || cs.getPropertyValue(prop);
+      if (val) el.style.setProperty(prop, val.trim());
+    });
+  }
+
+  function buildFreeElementPreview(kind, customData = {}) {
+    const d = { ...(getFreeElementDefaults(kind) || {}), ...(customData || {}) };
+    const el = document.createElement("div");
+    el.className = `free-el free-el-${kind} is-drop-preview`;
+    el.setAttribute("aria-hidden", "true");
+
+    if (kind === "text") {
+      el.innerHTML = `<span>${escapeHtml(d.text)}</span>`;
+    } else if (kind === "button") {
+      el.innerHTML = `<span>${escapeHtml(d.text)}</span>`;
+    } else if (kind === "card") {
+      el.innerHTML = `<h4>${escapeHtml(d.title)}</h4><p>${escapeHtml(d.body)}</p>`;
+    } else if (kind === "badge") {
+      el.innerHTML = `<i class="pf-avail-dot"></i><span>${escapeHtml(d.text)}</span>`;
+    } else if (kind === "image") {
+      el.innerHTML = d.image
+        ? `<img src="${d.image}" alt="" />`
+        : `<span>${escapeHtml(d.caption)}</span>`;
+    } else if (kind === "divider") {
+      el.innerHTML = `<span>${escapeHtml(d.text)}</span>`;
+    } else if (kind === "icon") {
+      el.innerHTML = buildIconInnerHtml({ data: d });
+    }
+    return el;
+  }
+
+  function bindDrawerComponentDrag(btn, { label, badgeBg, badgeHtml, buildPreviewEl, onDropAtPos }) {
     btn.addEventListener("pointerdown", (e) => {
       if (e.button > 0) return;
       const startX = e.clientX;
       const startY = e.clientY;
       let dragging = false;
       let ghost = null;
+      let canvasPreview = null;
+      let dropBadge = null;
+
+      const computeDropPos = (clientX, clientY) => {
+        const cr = pfCanvas.getBoundingClientRect();
+        const pw = canvasPreview?.offsetWidth || 140;
+        const ph = canvasPreview?.offsetHeight || 48;
+        const rawX = Math.round(clientX - cr.left - pw / 2);
+        const rawY = Math.round(clientY - cr.top - ph / 2);
+        const maxX = Math.max(12, Math.round(cr.width - pw - 12));
+        const x = Math.max(12, Math.min(maxX, rawX));
+        const y = Math.max(12, rawY);
+        const dev = activeDeviceKey();
+        return dev === "mobile"
+          ? { desktop: { x, y }, mobile: { x, y } }
+          : { desktop: { x, y }, mobile: { x: Math.min(x, 220), y } };
+      };
 
       const cleanup = () => {
         window.removeEventListener("pointermove", onMove);
@@ -700,6 +781,11 @@
           ghost.remove();
           ghost = null;
         }
+        if (canvasPreview) {
+          canvasPreview.remove();
+          canvasPreview = null;
+        }
+        dropBadge = null;
         pfCanvas.classList.remove("is-comp-drop-ready");
       };
 
@@ -708,36 +794,99 @@
         if (!dragging && dist < 6) return;
         if (!dragging) {
           dragging = true;
-          ghost = document.createElement("div");
-          ghost.className = "comp-drag-ghost";
-          ghost.innerHTML = `${badgeHtml ? `<span class="comp-ghost-badge" style="background:${escapeHtml(badgeBg || "#4E7276")}">${badgeHtml}</span>` : ""}<span>${escapeHtml(label)}</span>`;
-          document.body.appendChild(ghost);
+          if (typeof buildPreviewEl === "function") {
+            // 1. Live 1:1 preview inside the canvas (inherits exact canvas theme & fonts)
+            canvasPreview = buildPreviewEl();
+            canvasPreview.hidden = true;
+            dropBadge = document.createElement("span");
+            dropBadge.className = "drop-preview-tag";
+            dropBadge.textContent = label || "Drop to place";
+            canvasPreview.appendChild(dropBadge);
+            freeLayer.appendChild(canvasPreview);
+
+            // 2. Floating miniature preview while still dragging over the drawer
+            ghost = document.createElement("div");
+            ghost.className = "comp-drag-ghost is-preview-ghost";
+            copyCanvasThemeVarsTo(ghost);
+            const miniWrap = document.createElement("div");
+            miniWrap.className = "comp-preview-mini";
+            const miniNode = buildPreviewEl();
+            miniNode.classList.remove("is-drop-preview");
+            miniNode.style.position = "relative";
+            miniNode.style.left = "0";
+            miniNode.style.top = "0";
+            miniWrap.appendChild(miniNode);
+            ghost.appendChild(miniWrap);
+            const cap = document.createElement("span");
+            cap.className = "comp-preview-caption";
+            cap.textContent = label;
+            ghost.appendChild(cap);
+            document.body.appendChild(ghost);
+          } else {
+            ghost = document.createElement("div");
+            ghost.className = "comp-drag-ghost";
+            ghost.innerHTML = `${badgeHtml ? `<span class="comp-ghost-badge" style="background:${escapeHtml(badgeBg || "#4E7276")}">${badgeHtml}</span>` : ""}<span>${escapeHtml(label)}</span>`;
+            document.body.appendChild(ghost);
+          }
         }
+
+        // Smooth viewport auto-scroll while dragging near top/bottom edge
+        const vpEl = document.getElementById("canvasViewport");
+        if (vpEl) {
+          const vr = vpEl.getBoundingClientRect();
+          if (ev.clientX >= vr.left && ev.clientX <= vr.right) {
+            if (ev.clientY < vr.top + 56) vpEl.scrollTop -= 14;
+            else if (ev.clientY > vr.bottom - 56) vpEl.scrollTop += 14;
+          }
+        }
+
         ghost.style.left = `${ev.clientX}px`;
         ghost.style.top = `${ev.clientY}px`;
 
         const cr = pfCanvas.getBoundingClientRect();
+        const vp = vpEl?.getBoundingClientRect();
         const overCanvas = ev.clientX >= cr.left && ev.clientX <= cr.right && ev.clientY >= cr.top && ev.clientY <= cr.bottom;
-        pfCanvas.classList.toggle("is-comp-drop-ready", overCanvas);
+        const overViewport = Boolean(vp && ev.clientX >= vp.left && ev.clientX <= vp.right && ev.clientY >= vp.top && ev.clientY <= vp.bottom);
+        const showLivePreview = overCanvas || overViewport;
+
+        pfCanvas.classList.toggle("is-comp-drop-ready", showLivePreview);
+
+        if (canvasPreview) {
+          if (showLivePreview) {
+            canvasPreview.hidden = false;
+            const pos = computeDropPos(ev.clientX, ev.clientY);
+            const activePos = pos[activeDeviceKey()] || pos.desktop;
+            canvasPreview.style.left = `${activePos.x}px`;
+            canvasPreview.style.top = `${activePos.y}px`;
+            if (dropBadge) {
+              dropBadge.textContent = `Drop • ${activePos.x}, ${activePos.y}`;
+            }
+            ghost.style.visibility = "hidden";
+            ghost.style.opacity = "0";
+          } else {
+            canvasPreview.hidden = true;
+            ghost.style.visibility = "visible";
+            ghost.style.opacity = "1";
+          }
+        }
       };
 
       const onUp = (ev) => {
         const wasDragging = dragging;
-        cleanup();
-        if (!wasDragging) return;
+        if (!wasDragging) {
+          cleanup();
+          return;
+        }
         suppressDrawerClickUntil = Date.now() + 350;
 
         const cr = pfCanvas.getBoundingClientRect();
         const vp = document.getElementById("canvasViewport")?.getBoundingClientRect();
         const inCanvas = ev.clientX >= cr.left && ev.clientX <= cr.right && ev.clientY >= cr.top && ev.clientY <= cr.bottom;
         const inViewport = vp && ev.clientX >= vp.left && ev.clientX <= vp.right && ev.clientY >= vp.top && ev.clientY <= vp.bottom;
-        if (!inCanvas && !inViewport) return;
 
-        const rawX = Math.round(ev.clientX - cr.left - 24);
-        const rawY = Math.round(ev.clientY - cr.top - 24);
-        const x = Math.max(12, Math.min(Math.max(12, Math.round(cr.width - 80)), rawX));
-        const y = Math.max(12, rawY);
-        const pos = { desktop: { x, y }, mobile: { x: Math.min(x, 220), y } };
+        const pos = (inCanvas || inViewport) ? computeDropPos(ev.clientX, ev.clientY) : null;
+        cleanup();
+        if (!pos) return;
         onDropAtPos(pos);
       };
 
@@ -782,6 +931,21 @@
         label: `Drop ${meta.name} Icon`,
         badgeBg: meta.brand,
         badgeHtml: meta.svg,
+        buildPreviewEl: () => {
+          const shape = iconDefaultStyle || "circle";
+          const isBare = shape === "bare";
+          const isPill = shape === "pill";
+          return buildFreeElementPreview("icon", {
+            app: appKey,
+            url: "",
+            shape,
+            size: 48,
+            fg: isBare ? meta.brand : "#FFFFFF",
+            bg: meta.brand,
+            showLabel: isPill,
+            label: meta.name,
+          });
+        },
         onDropAtPos: (pos) => addAppIconElement(appKey, pos),
       });
     });
@@ -1072,15 +1236,7 @@
      3. FREEFORM DRAGGABLE ELEMENTS (TEXT, BUTTON, CARD, BADGE, IMAGE, DIVIDER)
      ========================================================================== */
 
-  function addFreeElement(kind, customProps = {}) {
-    const isMob = state.device === "mobile";
-    const id = `free_${freeIdCounter++}`;
-    const count = state.freeElements.length;
-    const basePos = {
-      desktop: { x: 64 + (count % 4) * 32, y: 110 + (count % 5) * 36 },
-      mobile: { x: 24 + (count % 3) * 16, y: 90 + (count % 5) * 36 },
-    };
-
+  function getFreeElementDefaults(kind, customProps = {}) {
     const defaults = {
       text: { text: "Double-click to edit heading" },
       button: { text: "Explore Work →" },
@@ -1101,12 +1257,23 @@
       },
       cloned: { html: customProps.html || "" },
     };
+    return defaults[kind] || {};
+  }
+
+  function addFreeElement(kind, customProps = {}) {
+    const isMob = state.device === "mobile";
+    const id = `free_${freeIdCounter++}`;
+    const count = state.freeElements.length;
+    const basePos = {
+      desktop: { x: 64 + (count % 4) * 32, y: 110 + (count % 5) * 36 },
+      mobile: { x: 24 + (count % 3) * 16, y: 90 + (count % 5) * 36 },
+    };
 
     const item = {
       id,
       kind,
       pos: customProps.pos || basePos,
-      data: { ...(defaults[kind] || {}), ...(customProps.data || {}) },
+      data: { ...getFreeElementDefaults(kind, customProps), ...(customProps.data || {}) },
     };
 
     state.freeElements.push(item);
@@ -1173,6 +1340,7 @@
         node.dataset.ceReady = "true";
         node.addEventListener("input", () => {
           item.data[node.dataset.freeBind] = node.textContent.trim();
+          syncInlineRichText(node);
         });
       });
 
@@ -1194,6 +1362,7 @@
         label: `Drop ${titleText}`,
         badgeBg: "#4E7276",
         badgeHtml: escapeHtml(glyphText),
+        buildPreviewEl: () => buildFreeElementPreview(kind),
         onDropAtPos: (pos) => {
           addFreeElement(kind, { pos });
           closeMobileDrawers();
@@ -1216,6 +1385,7 @@
     { sel: ".pf-cta-pill", label: "CTA Button" },
     { sel: ".deck-status-pill", label: "Status Pill" },
     { sel: ".deck-headline", label: "Display Headline" },
+    { sel: ".deck-kicker", label: "Deck Kicker" },
     { sel: ".deck-intro", label: "Intro Copy" },
     { sel: ".deck-cta-btn", label: "Message CTA" },
     { sel: ".deck-card", label: "Deck Card" },
@@ -1226,26 +1396,59 @@
     { sel: ".faq-cta-card", label: "Inquiry Card" },
     { sel: ".sf-headline", label: "Footer Statement" },
     { sel: ".sf-wordmark", label: "Footer Wordmark" },
+    { sel: ".os-menubar", label: "OS Menubar" },
     { sel: ".os-window", label: "OS Window" },
+    { sel: ".bs-top-meta", label: "Edition Meta" },
     { sel: ".bs-masthead", label: "Masthead" },
     { sel: ".bs-col", label: "Editorial Column" },
+    { sel: ".term-tab", label: "Terminal Tab" },
     { sel: ".term-shell-win", label: "Terminal Window" },
     { sel: ".term-portrait-card", label: "Terminal ID Card" },
-    { sel: ".brutal-poster-head", label: "Brutalist Headline" },
+    { sel: ".brutal-sticker", label: "Ticker Sticker" },
+    { sel: ".brutal-cta-btn", label: "CTA Button" },
+    { sel: ".brutal-headline", label: "Brutalist Headline" },
+    { sel: ".brutal-intro", label: "Brutalist Intro" },
+    { sel: ".brutal-poster-head", label: "Brutalist Header" },
     { sel: ".brutal-portrait-card", label: "Brutalist Portrait" },
     { sel: ".brutal-zine-card", label: "Zine Project Card" },
+    { sel: ".zen-link", label: "Correspondence Link" },
+    { sel: ".zen-vertical-text", label: "Vertical Marginalia" },
+    { sel: ".zen-hanko", label: "Hanko Stamp" },
+    { sel: ".zen-kicker", label: "Zen Kicker" },
+    { sel: ".zen-headline", label: "Zen Headline" },
+    { sel: ".zen-intro", label: "Zen Intro" },
+    { sel: ".zen-author-line strong", label: "Author Name" },
     { sel: ".zen-hero-lead", label: "Zen Statement" },
     { sel: ".zen-portrait-frame", label: "Zen Portrait" },
     { sel: ".zen-study-card", label: "Zen Study Plate" },
+    { sel: ".pol-kicker", label: "Desk Kicker" },
+    { sel: ".pol-headline", label: "Desk Headline" },
+    { sel: ".pol-note-copy", label: "Desk Note Copy" },
     { sel: ".pol-desk-note", label: "Desk Intro Note" },
+    { sel: ".pol-author-card", label: "Author Polaroid" },
     { sel: ".pol-print-card", label: "Polaroid Print" },
+    { sel: ".cyber-uplink-btn", label: "Uplink Button" },
+    { sel: ".cyber-live-badge", label: "Live Badge" },
+    { sel: ".cyber-role-tag", label: "Role Tag" },
+    { sel: ".cyber-headline", label: "HUD Headline" },
+    { sel: ".cyber-intro", label: "HUD Intro" },
     { sel: ".cyber-dossier-card", label: "HUD Dossier" },
     { sel: ".cyber-metric-card", label: "Telemetry Spec" },
     { sel: ".pf-learn-btn", label: "Learn More Btn" },
     { sel: ".pf-cert-tab", label: "Filter Button" },
     { sel: ".pf-send-btn", label: "Submit Button" },
     { sel: ".pf-copy-btn", label: "Copy Button" },
+    { sel: ".ct-big-copy", label: "Copy Email Btn" },
+    { sel: ".ct-term-run", label: "Dispatch Button" },
+    { sel: ".ct-big-address", label: "Email Address" },
+    { sel: ".ct-big-lead", label: "Contact Lead" },
+    { sel: ".ct-post-kicker", label: "Postcard Kicker" },
+    { sel: ".ct-class-stamp", label: "Desk Stamp" },
+    { sel: ".ct-slip-kicker", label: "Dispatch Kicker" },
     { sel: ".pf-social-circle", label: "Social Button" },
+    { sel: ".pf-find-divider", label: "Socials Label" },
+    { sel: ".pf-status-badge", label: "Status Badge" },
+    { sel: ".pf-cert-link", label: "View Link" },
     { sel: ".pf-hero-eyebrow", label: "Eyebrow Text" },
     { sel: ".pf-hero-name", label: "Hero Name" },
     { sel: ".pf-hero-role", label: "Role Subtitle" },
@@ -1282,10 +1485,14 @@
     { sel: ".ct-postcard", label: "Postcard Contact" },
     { sel: ".pf-blank-brand", label: "Blank Brand" },
     { sel: ".pf-blank-cta", label: "Blank CTA" },
+    { sel: ".pf-blank-kicker", label: "Blank Kicker" },
     { sel: ".pf-blank-title", label: "Blank Title" },
     { sel: ".pf-blank-sub", label: "Blank Subtitle" },
+    { sel: ".pf-div-label", label: "Divider Label" },
     { sel: ".pf-blk-item", label: "Blank Block" },
     { sel: ".pf-bf-brand", label: "Footer Brand" },
+    { sel: ".pf-bf-copy", label: "Footer Copy" },
+    { sel: ".pf-bf-links a", label: "Footer Link" },
     { sel: ".pf-skill-row", label: "Skill Item" },
     { sel: ".pf-tech-card", label: "Tech Card" },
     { sel: ".pf-cert-card", label: "Cert Card" },
@@ -1298,6 +1505,37 @@
     { sel: ".pf-aside-status", label: "Status Badge" },
   ];
 
+  const STUDIO_CHROME_SEL =
+    ".sec-toolbar, .pf-blank-adder, .pf-blk-rm, .pf-upload-overlay, .pf-split-slot, .el-quick-bar, .el-rot-float, .el-handle, .icon-linked-badge";
+
+  function isFallbackEditableNode(el) {
+    if (!el || el.closest(STUDIO_CHROME_SEL)) return false;
+    if (el.classList.contains("pf-theme-toggle") || el.classList.contains("free-el-icon")) return false;
+    if (el.querySelector("input, textarea, select")) return false;
+    if (el.querySelector("[data-ce-ready='true'], [contenteditable='true']")) return false;
+    const text = (el.textContent || "").trim();
+    if (!text) return false;
+    // Allow leaf text elements, buttons, and links (avoid wrapping giant multi-card containers)
+    const blockChildren = el.querySelectorAll("div, section, article, aside, header, footer, ul, ol, form, img, svg");
+    if (blockChildren.length > 0 && el.tagName !== "A" && el.tagName !== "BUTTON") return false;
+    return true;
+  }
+
+  function hydrateFallbackInlineTexts() {
+    if (!state.inlineTextMap || typeof state.inlineTextMap !== "object") return;
+    Object.entries(state.inlineTextMap).forEach(([elId, textVal]) => {
+      if (typeof textVal !== "string") return;
+      const domEl = getElById(elId);
+      if (!domEl) return;
+      if (domEl.dataset.bind || domEl.dataset.list || domEl.dataset.nested || domEl.dataset.nestedList || domEl.dataset.aside || domEl.dataset.asideSocial || domEl.dataset.freeBind) {
+        return;
+      }
+      if (domEl.children.length === 0 || (domEl.children.length > 0 && !domEl.querySelector("img, svg, input, textarea, button"))) {
+        domEl.textContent = textVal;
+      }
+    });
+  }
+
   function tagAndHydrateElements() {
     renderFreeElements();
 
@@ -1308,6 +1546,7 @@
       ELEMENT_TARGETS.forEach(({ sel, label }) => {
         container.querySelectorAll(sel).forEach((el, idx) => {
           if (el.dataset.elId) return;
+          if (el.closest(STUDIO_CHROME_SEL)) return;
           const cleanKey = sel.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
           el.dataset.elId = `${prefix}__${cleanKey}_${idx}`;
           el.dataset.elLabel = label;
@@ -1320,6 +1559,17 @@
           }
         });
       });
+
+      // Universal catch-all: ensure ANY remaining interactive link or button in a section is also selectable & editable!
+      let autoIdx = 0;
+      container.querySelectorAll("a, button").forEach((el) => {
+        if (el.dataset.elId) return;
+        if (el.closest(STUDIO_CHROME_SEL)) return;
+        if (el.classList.contains("faq-q-btn") || el.classList.contains("proj-acc-head")) return;
+        el.dataset.elId = `${prefix}__auto-ctrl_${autoIdx++}`;
+        el.dataset.elLabel = el.tagName === "A" ? "Link Button" : "Button";
+        el.setAttribute("draggable", "false");
+      });
     });
 
     // Convert contenteditable fields to double-click activation in Edit mode so drag is 100% smooth
@@ -1328,6 +1578,25 @@
         node.dataset.ceReady = "true";
         node.setAttribute("contenteditable", "false");
       });
+
+      // Universal fallback: ensure EVERY tagged leaf text/button/link without an explicit data-bind is STILL inline-editable & persists!
+      pfCanvas.querySelectorAll("[data-el-id]").forEach((el) => {
+        if (el.dataset.ceReady === "true") return;
+        if (!isFallbackEditableNode(el)) return;
+        el.dataset.ceReady = "true";
+        el.dataset.fallbackEditable = "true";
+        if (!el.dataset.fallbackBound) {
+          el.dataset.fallbackBound = "true";
+          el.addEventListener("input", () => {
+            if (!state.inlineTextMap || typeof state.inlineTextMap !== "object") {
+              state.inlineTextMap = {};
+            }
+            const id = el.dataset.elId;
+            if (id) state.inlineTextMap[id] = el.textContent.trim();
+            syncInlineRichText(el);
+          });
+        }
+      });
     }
 
     // Apply per-device transforms & styles to every manipulable element
@@ -1335,6 +1604,8 @@
       applyOverrideToDom(el, el.dataset.elId);
     });
 
+    hydrateFallbackInlineTexts();
+    hydrateAllRichText();
     refreshSelectionVisuals();
   }
 
@@ -1457,16 +1728,19 @@
       const propMap = { "color-bg": "bg", "color-text": "color", "color-border": "border" };
       const titleMap = { "color-bg": "Fill Color", "color-text": "Text Color", "color-border": "Border Color" };
       activePopColorProp = propMap[triggerKey] || "bg";
-      sfbColorPopTitle.textContent = titleMap[triggerKey] || "Color";
+      const partialSel = activePopColorProp === "color" && hasActiveTextSelection();
+      sfbColorPopTitle.textContent = partialSel ? "Selected Text Color" : titleMap[triggerKey] || "Color";
 
       const cs = primaryEl ? window.getComputedStyle(primaryEl) : null;
       const computedHex =
         activePopColorProp === "bg"
           ? rgbToHex(cs?.backgroundColor)
           : activePopColorProp === "color"
-          ? rgbToHex(cs?.color)
+          ? (partialSel ? getSelectionColorHex() : null) || rgbToHex(cs?.color)
           : rgbToHex(cs?.borderColor);
-      const currentVal = (ov[activePopColorProp]?.startsWith("#") ? ov[activePopColorProp] : null) || computedHex || "#4E7276";
+      const currentVal = partialSel
+        ? computedHex || "#DE5F1A"
+        : (ov[activePopColorProp]?.startsWith("#") ? ov[activePopColorProp] : null) || computedHex || "#4E7276";
       sfbColorInput.value = currentVal;
       sfbColorHex.textContent = currentVal.toUpperCase();
     } else if (triggerKey === "border") {
@@ -1514,10 +1788,11 @@
     // Color dot swatches reflect live colors
     const bgColor = ov.bg || rgbToHex(cs?.backgroundColor) || "#3B6E72";
     const textColor = ov.color || rgbToHex(cs?.color) || "#9A5226";
-    const borderColor = ov.border || rgbToHex(cs?.borderColor) || "#DE5F1A";
+    const hasCssBorder = cs && parseFloat(cs.borderTopWidth || "0") > 0;
+    const borderColor = ov.border || (hasCssBorder ? rgbToHex(cs?.borderColor) : null) || "#CBD5E1";
     if (barColorBgSwatch) barColorBgSwatch.style.background = bgColor === "transparent" ? "repeating-conic-gradient(#d1d5db 0% 25%, #fff 0% 50%) 50%/8px 8px" : bgColor;
     if (barColorTextSwatch) barColorTextSwatch.style.background = textColor;
-    if (barColorBorderSwatch) barColorBorderSwatch.style.background = borderColor === "transparent" ? "#DE5F1A" : borderColor;
+    if (barColorBorderSwatch) barColorBorderSwatch.style.borderColor = borderColor === "transparent" ? "#CBD5E1" : borderColor;
 
     // Active indicators on buttons
     barBorderBtn?.classList.toggle("is-active", Boolean(ov.borderWidth && ov.borderWidth > 0));
@@ -1541,7 +1816,7 @@
 
   function positionSelectionOverlays() {
     if (!elQuickBar || !elRotFloat) return;
-    if (state.editMode !== "edit" || selectedEls.length !== 1) {
+    if (state.editMode !== "edit" || selectedEls.length !== 1 || inlineEditingEl) {
       elQuickBar.hidden = true;
       elRotFloat.hidden = true;
       return;
@@ -1585,6 +1860,9 @@
   }
 
   function refreshSelectionVisuals() {
+    const vp = document.getElementById("canvasViewport");
+    const savedVpScroll = vp ? vp.scrollTop : 0;
+
     // Strip previous selection classes & handles
     pfCanvas.querySelectorAll(".is-el-selected, .is-el-grouped").forEach((el) => {
       el.classList.remove("is-el-selected", "is-el-grouped");
@@ -1608,6 +1886,7 @@
       }
       renderAnimationPresets();
       updatePageAnimSummary();
+      if (vp && vp.scrollTop !== savedVpScroll) vp.scrollTop = savedVpScroll;
       return;
     }
 
@@ -1639,11 +1918,77 @@
     renderAnimationPresets();
     updatePageAnimSummary();
     positionSelectionOverlays();
+    if (vp && vp.scrollTop !== savedVpScroll) vp.scrollTop = savedVpScroll;
   }
 
   function isSelectionGrouped() {
     if (selectedEls.length < 2) return false;
     return state.groups.some((g) => selectedEls.every((id) => g.includes(id)));
+  }
+
+  function syncInspectorColorRows(primaryEl, ov) {
+    const cs = primaryEl ? window.getComputedStyle(primaryEl) : null;
+    const partialSel = hasActiveTextSelection();
+
+    // 1. Text Color Row
+    const resolvedText =
+      (partialSel ? getSelectionColorHex() : null) ||
+      (ov.color && ov.color.startsWith("#") ? ov.color : null) ||
+      rgbToHex(cs?.color) ||
+      "#E8E8E8";
+    if (elTextColorBar) elTextColorBar.style.background = resolvedText;
+    if (elTextColorTitle) elTextColorTitle.textContent = partialSel ? "Selected text" : "Text color";
+    if (elTextColorHex) {
+      elTextColorHex.textContent = partialSel
+        ? resolvedText.toUpperCase()
+        : ov.color
+        ? ov.color.toUpperCase()
+        : "Auto";
+    }
+    if (elTextColor && resolvedText.startsWith("#")) elTextColor.value = resolvedText;
+    const clearTextBtn = elementInspector?.querySelector('[data-clear-color="color"]');
+    if (clearTextBtn) clearTextBtn.hidden = !(ov.color || partialSel);
+
+    // 2. Background Fill Row
+    const bgVal = ov.bg;
+    const computedBg = rgbToHex(cs?.backgroundColor);
+    const checker = "repeating-conic-gradient(#d1d5db 0% 25%, #fff 0% 50%) 50%/8px 8px";
+    if (elBgColorDot) {
+      if (bgVal === "transparent") elBgColorDot.style.background = checker;
+      else if (bgVal) elBgColorDot.style.background = bgVal;
+      else elBgColorDot.style.background = computedBg || checker;
+    }
+    if (elBgColorHex) {
+      if (!bgVal) elBgColorHex.textContent = "Auto";
+      else if (bgVal === "transparent") elBgColorHex.textContent = "Transparent";
+      else if (bgVal.startsWith("linear-gradient")) elBgColorHex.textContent = "Gradient";
+      else elBgColorHex.textContent = bgVal.toUpperCase();
+    }
+    if (elBgColor) {
+      const hexBg = (bgVal && bgVal.startsWith("#") ? bgVal : null) || computedBg || "#1A1A1A";
+      elBgColor.value = hexBg;
+    }
+    const clearBgBtn = elementInspector?.querySelector('[data-clear-color="bg"]');
+    if (clearBgBtn) clearBgBtn.hidden = !bgVal;
+
+    // 3. Border Color Row
+    const borderVal = ov.border;
+    const hasCssBorder = cs && parseFloat(cs.borderTopWidth || "0") > 0;
+    const computedBorder = hasCssBorder ? rgbToHex(cs?.borderColor) : null;
+    if (elBorderColorRing) {
+      elBorderColorRing.style.borderColor =
+        borderVal && borderVal !== "transparent" ? borderVal : computedBorder || "#CBD5E1";
+    }
+    if (elBorderColorHex) {
+      if (!borderVal || borderVal === "transparent") elBorderColorHex.textContent = ov.borderWidth ? `${ov.borderWidth}px` : "None";
+      else elBorderColorHex.textContent = borderVal.toUpperCase();
+    }
+    if (elBorderColor) {
+      const hexBorder = (borderVal && borderVal.startsWith("#") ? borderVal : null) || computedBorder || "#4F46E5";
+      elBorderColor.value = hexBorder;
+    }
+    const clearBorderBtn = elementInspector?.querySelector('[data-clear-color="border"]');
+    if (clearBorderBtn) clearBorderBtn.hidden = !(borderVal || (ov.borderWidth && ov.borderWidth > 0));
   }
 
   function updateElementInspector() {
@@ -1656,14 +2001,26 @@
     const primaryEl = getElById(primaryId);
     const ov = getOverride(primaryId) || { x: 0, y: 0, rot: 0, scale: 1 };
 
+    // Contextual auto-grouping when switching to a different component
+    if (primaryId !== lastInspPrimaryId) {
+      lastInspPrimaryId = primaryId;
+      if (inspGroupText && primaryEl) {
+        const isIcon = primaryEl.classList.contains("free-el-icon");
+        const isPureMedia =
+          primaryEl.classList.contains("free-el-image") ||
+          (Boolean(findReplaceUploadTarget(primaryEl)) && !primaryEl.querySelector("[data-ce-ready='true']"));
+        inspGroupText.open = !isIcon && !isPureMedia;
+      }
+    }
+
     elInspBadge.textContent =
       selectedEls.length === 1
         ? primaryEl?.dataset.elLabel || "Element"
         : `${selectedEls.length} Elements`;
     elDeviceContext.textContent =
       state.device === "mobile"
-        ? "📱 Editing: Mobile Layout (independent)"
-        : "🖥 Editing: Desktop Layout";
+        ? "📱 Mobile Layout (independent)"
+        : "🖥 Desktop Layout";
 
     elOffsetX.value = Math.round(ov.x || 0);
     elOffsetY.value = Math.round(ov.y || 0);
@@ -1677,12 +2034,24 @@
     if (elFontWeight) elFontWeight.value = ov.fontWeight || "";
     elItalicBtn?.classList.toggle("active", Boolean(ov.italic));
     elUpperBtn?.classList.toggle("active", Boolean(ov.uppercase));
+    document.querySelectorAll("#elAlignGroup [data-el-align]").forEach((b) => {
+      b.classList.toggle("active", Boolean(ov.align && b.dataset.elAlign === ov.align));
+    });
     if (elTracking) {
       elTracking.value = ov.letterSpacing != null ? ov.letterSpacing : 0;
       elTrackingVal.textContent = ov.letterSpacing != null ? `${(ov.letterSpacing / 100).toFixed(2)}em` : "Auto";
     }
 
-    document.getElementById("inspElLockBtn").textContent = ov.locked ? "Unlock" : "Lock";
+    const lockBtn = document.getElementById("inspElLockBtn");
+    const lockLbl = document.getElementById("inspElLockLabel");
+    if (lockLbl) lockLbl.textContent = ov.locked ? "Unlock" : "Lock";
+    if (lockBtn) {
+      lockBtn.classList.toggle("is-active", Boolean(ov.locked));
+      const ico = lockBtn.querySelector(".insp-qa-ico");
+      if (ico) ico.textContent = ov.locked ? "🔒" : "🔓";
+    }
+
+    syncInspectorColorRows(primaryEl, ov);
     syncIconInspector();
     updateRightAnimationPanel(ov);
   }
@@ -1760,6 +2129,150 @@
     if (curAnimEasing) curAnimEasing.value = easing;
   }
 
+  let isDraggingAnim = false;
+
+  function findAnimDropTarget(clientX, clientY) {
+    const hitEls = document.elementsFromPoint(clientX, clientY);
+    for (const hit of hitEls) {
+      if (!pfCanvas.contains(hit)) continue;
+      if (hit.closest(".is-drop-preview, .sec-toolbar, .el-quick-bar, .el-rot-float")) continue;
+      const target = hit.closest("[data-el-id]");
+      if (target && pfCanvas.contains(target) && !target.classList.contains("is-el-hidden")) {
+        return target;
+      }
+    }
+    return null;
+  }
+
+  function bindAnimationPresetDrag(btn, preset) {
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let ghost = null;
+      let ghostText = null;
+      let hoveredTarget = null;
+
+      const restoreHovered = () => {
+        if (!hoveredTarget) return;
+        const prevId = hoveredTarget.dataset.elId;
+        hoveredTarget.classList.remove("is-anim-drop-target");
+        if (prevId) applyOverrideToDom(hoveredTarget, prevId);
+        hoveredTarget = null;
+      };
+
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        isDraggingAnim = false;
+        pfCanvas.classList.remove("is-anim-drag-active");
+        if (ghost) {
+          ghost.remove();
+          ghost = null;
+          ghostText = null;
+        }
+      };
+
+      const onMove = (ev) => {
+        const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+        if (!dragging && dist < 6) return;
+        if (!dragging) {
+          dragging = true;
+          isDraggingAnim = true;
+          if (isPreviewingAnim) {
+            isPreviewingAnim = false;
+            selectedEls.forEach((id) => {
+              const el = getElById(id);
+              if (el) applyOverrideToDom(el, id);
+            });
+          }
+          if (window.innerWidth <= 900 || state.device === "mobile") {
+            leftPanel?.classList.remove("mob-open");
+          }
+          pfCanvas.classList.add("is-anim-drag-active");
+          ghost = document.createElement("div");
+          ghost.className = "comp-drag-ghost anim-drag-ghost";
+          ghost.innerHTML = `<span class="comp-ghost-badge anim-ghost-badge">${escapeHtml(preset.icon)}</span><span class="anim-ghost-label">${escapeHtml(preset.id === "none" ? "Clear Animation" : preset.name)} · Drop on element</span>`;
+          ghostText = ghost.querySelector(".anim-ghost-label");
+          document.body.appendChild(ghost);
+        }
+
+        ghost.style.left = `${ev.clientX}px`;
+        ghost.style.top = `${ev.clientY}px`;
+
+        // Auto-scroll canvas viewport near top/bottom edges
+        const vp = document.getElementById("canvasViewport");
+        if (vp) {
+          const vr = vp.getBoundingClientRect();
+          if (ev.clientX >= vr.left && ev.clientX <= vr.right) {
+            if (ev.clientY < vr.top + 56) vp.scrollTop -= 14;
+            else if (ev.clientY > vr.bottom - 56) vp.scrollTop += 14;
+          }
+        }
+
+        const nextTarget = findAnimDropTarget(ev.clientX, ev.clientY);
+        if (nextTarget !== hoveredTarget) {
+          restoreHovered();
+          hoveredTarget = nextTarget;
+          if (hoveredTarget) {
+            hoveredTarget.classList.add("is-anim-drop-target");
+            if (preset.id === "none") {
+              hoveredTarget.removeAttribute("data-el-anim");
+              hoveredTarget.removeAttribute("data-anim-trigger");
+            } else {
+              hoveredTarget.setAttribute("data-el-anim", preset.id);
+              hoveredTarget.setAttribute("data-anim-trigger", preset.trigger);
+              hoveredTarget.style.setProperty("--el-anim-dur", `${preset.duration}s`);
+              hoveredTarget.style.setProperty("--el-anim-delay", "0s");
+              hoveredTarget.style.setProperty("--el-anim-ease", preset.easing);
+              replayElementAnimation(hoveredTarget);
+            }
+          }
+        }
+
+        if (ghost && ghostText) {
+          ghost.classList.toggle("is-over-target", Boolean(hoveredTarget));
+          if (hoveredTarget) {
+            const lbl = hoveredTarget.dataset.elLabel || "Component";
+            ghostText.textContent =
+              preset.id === "none" ? `Clear animation → ${lbl}` : `${preset.name} → ${lbl}`;
+          } else {
+            ghostText.textContent =
+              preset.id === "none"
+                ? "Clear Animation · Drop on element"
+                : `${preset.name} · Drop on element`;
+          }
+        }
+      };
+
+      const onUp = () => {
+        const wasDragging = dragging;
+        const dropEl = hoveredTarget;
+        restoreHovered();
+        cleanup();
+        if (!wasDragging) return;
+        suppressDrawerClickUntil = Date.now() + 350;
+
+        if (!dropEl || !dropEl.dataset.elId) return;
+        const targetId = dropEl.dataset.elId;
+        const targetIds =
+          selectedEls.includes(targetId) && selectedEls.length > 1
+            ? [...selectedEls]
+            : [targetId];
+        if (!selectedEls.includes(targetId)) {
+          selectSingleEl(targetId);
+        }
+        applyAnimationPresetToIds(targetIds, preset.id);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    });
+  }
+
   function renderAnimationPresets() {
     if (!animPresetsGrid) return;
 
@@ -1767,7 +2280,7 @@
     if (animTargetBanner && animTargetLabel) {
       animTargetBanner.classList.toggle("has-target", hasTarget);
       if (!hasTarget) {
-        animTargetLabel.textContent = "Click any component on the canvas to animate";
+        animTargetLabel.textContent = "Drag any animation onto a component, or click one to select";
       } else if (selectedEls.length === 1) {
         const lbl = getElById(selectedEls[0])?.dataset.elLabel || "Component";
         animTargetLabel.textContent = `Animating: ${lbl}`;
@@ -1788,8 +2301,9 @@
       const btn = document.createElement("button");
       btn.type = "button";
       const isActive = hasTarget && primaryAnimId === preset.id;
-      btn.className = `anim-preset-card${isActive ? " active" : ""}${!hasTarget ? " is-disabled" : ""}`;
+      btn.className = `anim-preset-card${isActive ? " active" : ""}`;
       btn.dataset.animPreset = preset.id;
+      btn.title = `Drag onto any component or click to apply ${preset.name}`;
       btn.innerHTML = `
         <span class="anim-preset-stage">${preset.icon}</span>
         <strong>${escapeHtml(preset.name)}</strong>
@@ -1798,7 +2312,7 @@
 
       // Hover-to-preview live on the selected canvas component
       btn.addEventListener("pointerenter", () => {
-        if (!selectedEls.length || preset.id === "none") return;
+        if (isDraggingAnim || !selectedEls.length || preset.id === "none") return;
         isPreviewingAnim = true;
         selectedEls.forEach((id) => {
           const el = getElById(id);
@@ -1813,7 +2327,7 @@
       });
 
       btn.addEventListener("pointerleave", () => {
-        if (!isPreviewingAnim) return;
+        if (isDraggingAnim || !isPreviewingAnim) return;
         isPreviewingAnim = false;
         selectedEls.forEach((id) => {
           const el = getElById(id);
@@ -1822,12 +2336,13 @@
       });
 
       btn.addEventListener("click", () => {
+        if (Date.now() < suppressDrawerClickUntil) return;
         if (!selectedEls.length) {
           studio.showMeyuToast?.({
             pose: "encouraging",
-            title: "Select a component first",
-            message: "Click any heading, card, button, or photo on the canvas, then pick an animation.",
-            duration: 2600,
+            title: "Drag onto a component or select one",
+            message: "Drag this animation card straight onto any heading, card, button, or photo — or click a component first.",
+            duration: 2800,
           });
           return;
         }
@@ -1835,17 +2350,18 @@
         applyAnimationPresetToSelected(preset.id);
       });
 
+      bindAnimationPresetDrag(btn, preset);
       animPresetsGrid.appendChild(btn);
     });
   }
 
-  function applyAnimationPresetToSelected(presetId) {
-    if (!selectedEls.length) return;
+  function applyAnimationPresetToIds(targetIds, presetId) {
+    if (!targetIds || !targetIds.length) return;
     const preset = getAnimPreset(presetId);
     const activeDev = activeDeviceKey();
     const otherDev = activeDev === "desktop" ? "mobile" : "desktop";
 
-    selectedEls.forEach((id) => {
+    targetIds.forEach((id) => {
       const ov = ensureOverride(id);
       if (!preset || preset.id === "none") {
         delete ov.anim;
@@ -1883,6 +2399,10 @@
     renderAnimationPresets();
     updatePageAnimSummary();
     recordHistory();
+  }
+
+  function applyAnimationPresetToSelected(presetId) {
+    applyAnimationPresetToIds(selectedEls, presetId);
   }
 
   function updateSelectedAnimationProps(patch, shouldReplay = true) {
@@ -1975,21 +2495,604 @@
   });
 
   /* ==========================================================================
-     6. DOUBLE-CLICK INLINE TEXT EDITING
+     6. DOUBLE-CLICK INLINE TEXT EDITING & PARTIAL TEXT SELECTION COLORING
      ========================================================================== */
+
+  function normalizeColorHex(val) {
+    if (!val) return null;
+    const trimmed = String(val).trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toUpperCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+      const r = trimmed[1], g = trimmed[2], b = trimmed[3];
+      return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+    }
+    const hex = rgbToHex(trimmed);
+    return hex ? hex.toUpperCase() : null;
+  }
+
+  function sanitizeRichColorHtml(rawHtml) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = String(rawHtml || "");
+    const out = document.createElement("div");
+
+    const walk = (node, inheritedColor) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const txt = node.nodeValue || "";
+        if (!txt) return;
+        if (inheritedColor) {
+          const span = document.createElement("span");
+          span.className = "pf-inline-color";
+          span.dataset.inlineColor = inheritedColor;
+          span.style.color = inheritedColor;
+          span.style.setProperty("--inline-text-color", inheritedColor);
+          span.textContent = txt;
+          out.appendChild(span);
+        } else {
+          out.appendChild(document.createTextNode(txt));
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.nodeName === "BR") {
+        out.appendChild(document.createElement("br"));
+        return;
+      }
+      const ownColor =
+        normalizeColorHex(node.dataset?.inlineColor) ||
+        normalizeColorHex(node.style?.color) ||
+        normalizeColorHex(node.getAttribute?.("color")) ||
+        inheritedColor;
+      Array.from(node.childNodes).forEach((child) => walk(child, ownColor));
+    };
+
+    Array.from(tmp.childNodes).forEach((child) => walk(child, null));
+    return out.innerHTML;
+  }
+
+  function getRichTextKey(node) {
+    if (!node) return null;
+    const freeEl = node.closest("[data-free-id]");
+    if (freeEl && node.dataset.freeBind) {
+      return `free:${freeEl.dataset.freeId}:${node.dataset.freeBind}`;
+    }
+    const secWrap = node.closest(".pf-section-wrap");
+    const secId = secWrap?.dataset.secId;
+    if (secId) {
+      if (node.dataset.bind) return `sec:${secId}:bind:${node.dataset.bind}`;
+      if (node.dataset.list && node.dataset.idx != null) return `sec:${secId}:list:${node.dataset.list}:${node.dataset.idx}`;
+      if (node.dataset.nestedList && node.dataset.idx != null && node.dataset.field && node.dataset.subIdx != null) {
+        return `sec:${secId}:nlist:${node.dataset.nestedList}:${node.dataset.idx}:${node.dataset.field}:${node.dataset.subIdx}`;
+      }
+      if (node.dataset.nested && node.dataset.idx != null && node.dataset.field) {
+        return `sec:${secId}:nested:${node.dataset.nested}:${node.dataset.idx}:${node.dataset.field}`;
+      }
+      if (node.dataset.navIdx != null) return `sec:${secId}:nav:${node.dataset.navIdx}`;
+    }
+    if (node.dataset.aside) return `aside:${node.dataset.aside}`;
+    if (node.dataset.asideSocial != null) return `aside:social:${node.dataset.asideSocial}`;
+    const hostEl = node.closest("[data-el-id]");
+    if (hostEl) return `el:${hostEl.dataset.elId}`;
+    return null;
+  }
+
+  function syncInlineRichText(node) {
+    if (!node) return;
+    if (!state.richTextMap || typeof state.richTextMap !== "object") {
+      state.richTextMap = {};
+    }
+    const key = getRichTextKey(node);
+    if (!key) return;
+    const hasInlineColor = Boolean(node.querySelector("[data-inline-color]"));
+    if (hasInlineColor) {
+      state.richTextMap[key] = {
+        text: node.textContent.trim(),
+        html: sanitizeRichColorHtml(node.innerHTML),
+      };
+    } else {
+      delete state.richTextMap[key];
+    }
+  }
+
+  function hydrateAllRichText() {
+    if (!state.richTextMap || typeof state.richTextMap !== "object") return;
+    const keys = Object.keys(state.richTextMap);
+    if (!keys.length) return;
+    const selector = "[data-ce-ready='true'], [data-bind], [data-list], [data-nested], [data-nested-list], [data-free-bind], [data-aside], [data-aside-social], .pf-nav-links a[data-nav-idx], [data-el-id]";
+    pfCanvas.querySelectorAll(selector).forEach((node) => {
+      const key = getRichTextKey(node);
+      if (!key || !state.richTextMap[key]) return;
+      if (key.startsWith("el:") && node.querySelector("[data-bind], [data-nested], [data-list], [data-nested-list]")) return;
+      const entry = state.richTextMap[key];
+      if (!entry || !entry.html) return;
+      if (entry.text === node.textContent.trim()) {
+        node.innerHTML = sanitizeRichColorHtml(entry.html);
+      } else {
+        delete state.richTextMap[key];
+      }
+    });
+  }
+
+  function collectEditableSegments(root) {
+    const segs = [];
+    const walk = (node, color) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const val = node.nodeValue || "";
+        if (val.length) segs.push({ type: "text", text: val, color });
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.nodeName === "BR") {
+        segs.push({ type: "br" });
+        return;
+      }
+      const nextColor =
+        normalizeColorHex(node.dataset?.inlineColor) ||
+        normalizeColorHex(node.style?.color) ||
+        color;
+      Array.from(node.childNodes).forEach((child) => walk(child, nextColor));
+    };
+    Array.from(root.childNodes).forEach((child) => walk(child, null));
+    return segs;
+  }
+
+  function measureCharOffset(root, targetNode, targetOffset) {
+    let count = 0;
+    let found = false;
+    const walk = (node) => {
+      if (found) return;
+      if (node === targetNode) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          count += Math.max(0, Math.min(targetOffset, (node.nodeValue || "").length));
+          found = true;
+          return;
+        }
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const children = node.childNodes;
+          const limit = Math.max(0, Math.min(targetOffset, children.length));
+          for (let i = 0; i < limit; i++) {
+            walk(children[i]);
+            if (found) return;
+          }
+          found = true;
+          return;
+        }
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        count += (node.nodeValue || "").length;
+      } else if (node.nodeName === "BR") {
+        count += 1;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        for (let i = 0; i < node.childNodes.length; i++) {
+          walk(node.childNodes[i]);
+          if (found) return;
+        }
+      }
+    };
+    walk(root);
+    return count;
+  }
+
+  function getSelectionCharOffsets(root, range) {
+    const start = measureCharOffset(root, range.startContainer, range.startOffset);
+    const end = measureCharOffset(root, range.endContainer, range.endOffset);
+    return start <= end ? { start, end } : { start: end, end: start };
+  }
+
+  function locateDomPoint(root, charPos) {
+    let acc = 0;
+    let lastText = null;
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const len = (node.nodeValue || "").length;
+        lastText = node;
+        if (charPos <= acc + len) {
+          return { node, offset: Math.max(0, charPos - acc) };
+        }
+        acc += len;
+        return null;
+      }
+      if (node.nodeName === "BR") {
+        const parent = node.parentNode;
+        const idx = Array.prototype.indexOf.call(parent.childNodes, node);
+        if (charPos <= acc) return { node: parent, offset: idx };
+        acc += 1;
+        if (charPos === acc) return { node: parent, offset: idx + 1 };
+        return null;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        for (let i = 0; i < node.childNodes.length; i++) {
+          const res = walk(node.childNodes[i]);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+    const found = walk(root);
+    if (found) return found;
+    if (lastText) return { node: lastText, offset: (lastText.nodeValue || "").length };
+    return { node: root, offset: root.childNodes.length };
+  }
+
+  function restoreSelectionCharOffsets(root, start, end) {
+    try {
+      const sPt = locateDomPoint(root, start);
+      const ePt = locateDomPoint(root, end);
+      const range = document.createRange();
+      range.setStart(sPt.node, sPt.offset);
+      range.setEnd(ePt.node, ePt.offset);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      return range;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasActiveTextSelection() {
+    return Boolean(
+      inlineEditingEl &&
+        activeTextSelection &&
+        activeTextSelection.el === inlineEditingEl &&
+        activeTextSelection.end > activeTextSelection.start
+    );
+  }
+
+  function getSelectionColorHex() {
+    if (!hasActiveTextSelection()) return null;
+    const { el, start } = activeTextSelection;
+    const segs = collectEditableSegments(el);
+    let pos = 0;
+    for (const seg of segs) {
+      if (seg.type === "br") {
+        pos += 1;
+        continue;
+      }
+      const len = seg.text.length;
+      if (start >= pos && start < pos + len) {
+        if (seg.color) return seg.color;
+        break;
+      }
+      pos += len;
+    }
+    const cs = window.getComputedStyle(el);
+    return rgbToHex(cs?.color) || "#E8E8E8";
+  }
+
+  function applyInlineColorToRange(root, start, end, colorHexOrNull) {
+    if (!root || end <= start) return false;
+    const cleanColor = colorHexOrNull && colorHexOrNull !== "transparent" ? normalizeColorHex(colorHexOrNull) : null;
+    const segs = collectEditableSegments(root);
+    const nextSegs = [];
+    let cursor = 0;
+
+    segs.forEach((seg) => {
+      if (seg.type === "br") {
+        nextSegs.push(seg);
+        cursor += 1;
+        return;
+      }
+      const len = seg.text.length;
+      const segStart = cursor;
+      const segEnd = cursor + len;
+      cursor = segEnd;
+
+      if (segEnd <= start || segStart >= end) {
+        nextSegs.push(seg);
+        return;
+      }
+      if (segStart < start) {
+        nextSegs.push({ type: "text", text: seg.text.slice(0, start - segStart), color: seg.color });
+      }
+      const midFrom = Math.max(0, start - segStart);
+      const midTo = Math.min(len, end - segStart);
+      if (midTo > midFrom) {
+        nextSegs.push({ type: "text", text: seg.text.slice(midFrom, midTo), color: cleanColor });
+      }
+      if (segEnd > end) {
+        nextSegs.push({ type: "text", text: seg.text.slice(end - segStart), color: seg.color });
+      }
+    });
+
+    // Merge adjacent text segments sharing the exact same color
+    const merged = [];
+    nextSegs.forEach((seg) => {
+      const prev = merged[merged.length - 1];
+      if (seg.type === "text" && prev && prev.type === "text" && prev.color === seg.color) {
+        prev.text += seg.text;
+      } else {
+        merged.push(seg);
+      }
+    });
+
+    // Rebuild DOM cleanly (zero nested spans)
+    const frag = document.createDocumentFragment();
+    merged.forEach((seg) => {
+      if (seg.type === "br") {
+        frag.appendChild(document.createElement("br"));
+      } else if (seg.color) {
+        const span = document.createElement("span");
+        span.className = "pf-inline-color";
+        span.dataset.inlineColor = seg.color;
+        span.style.color = seg.color;
+        span.style.setProperty("--inline-text-color", seg.color);
+        span.textContent = seg.text;
+        frag.appendChild(span);
+      } else {
+        frag.appendChild(document.createTextNode(seg.text));
+      }
+    });
+
+    root.innerHTML = "";
+    root.appendChild(frag);
+    restoreSelectionCharOffsets(root, start, end);
+    activeTextSelection = { el: root, start, end };
+    syncInlineRichText(root);
+    updateInlineColorBarVisuals(cleanColor);
+    return true;
+  }
+
+  function applyInlineColorToSelection(colorHexOrNull) {
+    if (!inlineEditingEl) return false;
+    // Refresh from live selection if currently inside inlineEditingEl
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const r = sel.getRangeAt(0);
+      if (inlineEditingEl.contains(r.commonAncestorContainer)) {
+        const offs = getSelectionCharOffsets(inlineEditingEl, r);
+        if (offs.end > offs.start) {
+          activeTextSelection = { el: inlineEditingEl, start: offs.start, end: offs.end };
+        }
+      }
+    }
+    if (!hasActiveTextSelection()) return false;
+    return applyInlineColorToRange(
+      activeTextSelection.el,
+      activeTextSelection.start,
+      activeTextSelection.end,
+      colorHexOrNull
+    );
+  }
+
+  function hideInlineColorBar() {
+    if (inlineColorBar) inlineColorBar.hidden = true;
+  }
+
+  function updateInlineColorBarVisuals(overrideHex = null) {
+    if (!inlineColorBar) return;
+    const hex = overrideHex || getSelectionColorHex() || "#DE5F1A";
+    if (inlineSelColorInput && hex.startsWith("#")) {
+      inlineSelColorInput.value = hex;
+    }
+    if (inlineSelColorBarPreview) {
+      inlineSelColorBarPreview.style.background = hex;
+    }
+  }
+
+  function positionInlineColorBar(range) {
+    if (!inlineColorBar || !inlineEditingEl) return;
+    let rect = range?.getBoundingClientRect?.();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      rect = inlineEditingEl.getBoundingClientRect();
+    }
+    inlineColorBar.hidden = false;
+    const barRect = inlineColorBar.getBoundingClientRect();
+    const bw = barRect.width || 300;
+    const bh = barRect.height || 38;
+    const cx = rect.left + rect.width / 2;
+    const left = Math.max(12, Math.min(window.innerWidth - bw - 12, Math.round(cx - bw / 2)));
+    const sfbPill = !selectionFloatBar?.hidden ? selectionFloatBar.querySelector(".sfb-pill") : null;
+    const sfbBottom = sfbPill ? Math.round(sfbPill.getBoundingClientRect().bottom + 8) : 64;
+    const aboveTop = Math.round(rect.top - bh - 10);
+    const top = aboveTop >= Math.max(64, sfbBottom) ? aboveTop : Math.round(rect.bottom + 10);
+    inlineColorBar.style.left = `${left}px`;
+    inlineColorBar.style.top = `${top}px`;
+    updateInlineColorBarVisuals();
+  }
+
+  function refreshActiveTextSelection() {
+    if (!inlineEditingEl) {
+      activeTextSelection = null;
+      hideInlineColorBar();
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (!inlineEditingEl.contains(range.commonAncestorContainer)) {
+      // Selection moved outside inlineEditingEl (e.g. user clicked a color picker input) — keep activeTextSelection intact
+      return;
+    }
+    if (sel.isCollapsed) {
+      activeTextSelection = null;
+      hideInlineColorBar();
+      return;
+    }
+    const { start, end } = getSelectionCharOffsets(inlineEditingEl, range);
+    if (end > start) {
+      activeTextSelection = { el: inlineEditingEl, start, end };
+      positionInlineColorBar(range);
+      if (selectedEls.length) syncInspectorColorRows(getElById(selectedEls[0]), getOverride(selectedEls[0]) || {});
+    } else {
+      activeTextSelection = null;
+      hideInlineColorBar();
+      if (selectedEls.length) syncInspectorColorRows(getElById(selectedEls[0]), getOverride(selectedEls[0]) || {});
+    }
+  }
+
+  document.addEventListener("selectionchange", () => {
+    if (!inlineEditingEl) return;
+    refreshActiveTextSelection();
+  });
+
+  document.getElementById("canvasViewport")?.addEventListener("scroll", () => {
+    if (!hasActiveTextSelection()) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const r = sel.getRangeAt(0);
+      if (inlineEditingEl && inlineEditingEl.contains(r.commonAncestorContainer)) {
+        positionInlineColorBar(r);
+      }
+    }
+  });
+
+  // Prevent clicking inline color bar buttons from collapsing the text selection highlight
+  inlineColorBar?.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (e.target.tagName !== "INPUT") {
+      e.preventDefault();
+    }
+  });
+
+  inlineSelColorInput?.addEventListener("input", (e) => {
+    applyInlineColorToSelection(e.target.value);
+  });
+  inlineSelColorInput?.addEventListener("change", () => {
+    if (hasActiveTextSelection()) recordHistory();
+  });
+
+  document.querySelectorAll("#inlineSelSwatches [data-inline-swatch]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const val = btn.dataset.inlineSwatch;
+      if (applyInlineColorToSelection(val)) {
+        recordHistory();
+      }
+    });
+  });
+
+  inlineSelColorClearBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (applyInlineColorToSelection(null)) {
+      recordHistory();
+    }
+  });
 
   function exitInlineEditing() {
     if (!inlineEditingEl) return;
+    syncInlineRichText(inlineEditingEl);
     inlineEditingEl.setAttribute("contenteditable", "false");
     inlineEditingEl.closest("[data-el-id]")?.classList.remove("is-inline-editing");
     inlineEditingEl = null;
+    activeTextSelection = null;
+    hideInlineColorBar();
+    positionSelectionOverlays();
     recordHistory();
+  }
+
+  function getEditablePlainText(root) {
+    return collectEditableSegments(root)
+      .map((seg) => (seg.type === "br" ? "\n" : seg.text))
+      .join("");
+  }
+
+  function findWordBoundsAt(text, rawIdx) {
+    if (!text) return { start: 0, end: 0 };
+    if (!/\s/.test(text)) return { start: 0, end: text.length };
+
+    let idx = Math.max(0, Math.min(text.length, rawIdx));
+    if (idx === text.length && idx > 0) idx = text.length - 1;
+
+    if (/\s/.test(text[idx])) {
+      if (idx > 0 && !/\s/.test(text[idx - 1])) {
+        idx -= 1;
+      } else {
+        let fwd = idx;
+        while (fwd < text.length && /\s/.test(text[fwd])) fwd++;
+        if (fwd < text.length) {
+          idx = fwd;
+        } else {
+          let bwd = idx;
+          while (bwd > 0 && /\s/.test(text[bwd])) bwd--;
+          idx = bwd;
+        }
+      }
+    }
+
+    let start = idx;
+    let end = idx + 1;
+    while (start > 0 && !/\s/.test(text[start - 1])) start--;
+    while (end < text.length && !/\s/.test(text[end])) end++;
+    return { start, end };
+  }
+
+  function getCharOffsetFromPoint(root, clientX, clientY) {
+    let node = null;
+    let offset = 0;
+    if (typeof document.caretPositionFromPoint === "function") {
+      const pos = document.caretPositionFromPoint(clientX, clientY);
+      if (pos && pos.offsetNode && root.contains(pos.offsetNode)) {
+        node = pos.offsetNode;
+        offset = pos.offset;
+      }
+    }
+    if (!node && typeof document.caretRangeFromPoint === "function") {
+      const range = document.caretRangeFromPoint(clientX, clientY);
+      if (range && range.startContainer && root.contains(range.startContainer)) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      }
+    }
+    if (node) {
+      return measureCharOffset(root, node, offset);
+    }
+    const r = root.getBoundingClientRect();
+    const textLen = getEditablePlainText(root).length;
+    if (r.width > 0) {
+      const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+      return Math.round(ratio * textLen);
+    }
+    return 0;
+  }
+
+  function enterInlineEditMode(editable, host) {
+    const vp = document.getElementById("canvasViewport");
+    const savedVpScroll = vp ? vp.scrollTop : 0;
+    if (inlineEditingEl !== editable) {
+      exitInlineEditing();
+      inlineEditingEl = editable;
+      editable.setAttribute("contenteditable", "true");
+      host?.classList.add("is-inline-editing");
+      positionSelectionOverlays();
+    }
+    editable.focus({ preventScroll: true });
+    if (vp && vp.scrollTop !== savedVpScroll) vp.scrollTop = savedVpScroll;
+  }
+
+  function selectAllInEditable(editable) {
+    const fullText = getEditablePlainText(editable);
+    if (fullText.length > 0) {
+      restoreSelectionCharOffsets(editable, 0, fullText.length);
+    } else {
+      const range = document.createRange();
+      range.selectNodeContents(editable);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+    refreshActiveTextSelection();
+  }
+
+  function selectWordAtPoint(editable, clientX, clientY) {
+    const fullText = getEditablePlainText(editable);
+    if (!fullText.length) return;
+    if (!/\s/.test(fullText)) {
+      selectAllInEditable(editable);
+      return;
+    }
+    const clickIdx = getCharOffsetFromPoint(editable, clientX, clientY);
+    const { start, end } = findWordBoundsAt(fullText, clickIdx);
+    restoreSelectionCharOffsets(editable, start, end);
+    refreshActiveTextSelection();
   }
 
   pfCanvas.addEventListener("dblclick", (e) => {
     if (state.editMode !== "edit") return;
     const host = e.target.closest("[data-el-id]");
     if (!host) return;
+    e.preventDefault();
     e.stopPropagation();
 
     if (host.classList.contains("free-el-icon")) {
@@ -2005,17 +3108,37 @@
     }
     if (!editable) return;
 
-    exitInlineEditing();
-    inlineEditingEl = editable;
-    editable.setAttribute("contenteditable", "true");
-    host.classList.add("is-inline-editing");
-    editable.focus();
+    enterInlineEditMode(editable, host);
+    selectWordAtPoint(editable, e.clientX, e.clientY);
+  });
 
-    const range = document.createRange();
-    range.selectNodeContents(editable);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
+  // Prevent browser's default triple-click from selecting outside editable span
+  pfCanvas.addEventListener("mousedown", (e) => {
+    if (state.editMode !== "edit" || e.detail < 3) return;
+    const host = e.target.closest("[data-el-id]");
+    if (!host) return;
+    const editable =
+      (inlineEditingEl && inlineEditingEl.contains(e.target) ? inlineEditingEl : null) ||
+      e.target.closest("[data-ce-ready='true']") ||
+      host.querySelector("[data-ce-ready='true']");
+    if (!editable) return;
+    e.preventDefault();
+  });
+
+  // Triple-click selects the entire text of the editable element
+  pfCanvas.addEventListener("click", (e) => {
+    if (state.editMode !== "edit" || e.detail < 3) return;
+    const host = e.target.closest("[data-el-id]");
+    if (!host || host.classList.contains("free-el-icon")) return;
+    const editable =
+      (inlineEditingEl && inlineEditingEl.contains(e.target) ? inlineEditingEl : null) ||
+      e.target.closest("[data-ce-ready='true']") ||
+      host.querySelector("[data-ce-ready='true']");
+    if (!editable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    enterInlineEditMode(editable, host);
+    selectAllInEditable(editable);
   });
 
   /* ==========================================================================
@@ -2258,7 +3381,7 @@
         e.stopPropagation();
         return;
       }
-      if (e.target.closest("a[data-el-id], [data-el-id] a")) {
+      if (e.target.closest("a")) {
         e.preventDefault();
       }
     },
@@ -2635,6 +3758,17 @@
           mobile: { x: (freeItem.pos.mobile?.x || 24) + 16, y: (freeItem.pos.mobile?.y || 90) + 24 },
         };
         const created = addFreeElement(freeItem.kind, { data: cloneData, pos: clonePos });
+        if (state.richTextMap) {
+          const oldPrefix = `free:${freeItem.id}:`;
+          const newPrefix = `free:${created.id}:`;
+          Object.keys(state.richTextMap).forEach((k) => {
+            if (k.startsWith(oldPrefix)) {
+              state.richTextMap[newPrefix + k.slice(oldPrefix.length)] = JSON.parse(
+                JSON.stringify(state.richTextMap[k])
+              );
+            }
+          });
+        }
         newIds.push(created.id);
       } else {
         // Clone any section text/card/button as a movable freeform copy right beside it!
@@ -2748,6 +3882,11 @@
 
   // Bind Canva-style Floating Pop-up Toolbar & Popovers
   document.querySelectorAll("[data-pop-trigger]").forEach((btn) => {
+    btn.addEventListener("pointerdown", (e) => {
+      if (btn.dataset.popTrigger === "color-text" && hasActiveTextSelection()) {
+        e.preventDefault();
+      }
+    });
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       openSfbPopover(btn.dataset.popTrigger);
@@ -2769,16 +3908,8 @@
     if (!host) return;
     let editable = host.matches("[data-ce-ready='true']") ? host : host.querySelector("[data-ce-ready='true']");
     if (editable) {
-      exitInlineEditing();
-      inlineEditingEl = editable;
-      editable.setAttribute("contenteditable", "true");
-      host.classList.add("is-inline-editing");
-      editable.focus();
-      const range = document.createRange();
-      range.selectNodeContents(editable);
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(range);
+      enterInlineEditMode(editable, host);
+      selectAllInEditable(editable);
     } else if (window.innerWidth <= 900 || state.device === "mobile") {
       leftPanel?.classList.remove("mob-open");
       rightPanel?.classList.add("mob-open");
@@ -2806,14 +3937,32 @@
   sfbColorInput?.addEventListener("input", (e) => {
     const val = e.target.value;
     sfbColorHex.textContent = val.toUpperCase();
+    if (activePopColorProp === "color" && hasActiveTextSelection()) {
+      applyInlineColorToSelection(val);
+      return;
+    }
     applyColorPropToSelected(activePopColorProp, val);
     syncFloatBarState();
   });
   sfbColorInput?.addEventListener("change", () => recordHistory());
 
   document.querySelectorAll("#sfbPopSwatches [data-pop-swatch]").forEach((btn) => {
+    btn.addEventListener("pointerdown", (e) => {
+      if (activePopColorProp === "color" && hasActiveTextSelection()) e.preventDefault();
+    });
     btn.addEventListener("click", () => {
       const val = btn.dataset.popSwatch;
+      if (activePopColorProp === "color" && hasActiveTextSelection()) {
+        applyInlineColorToSelection(val === "transparent" ? null : val);
+        if (val.startsWith("#")) {
+          sfbColorInput.value = val;
+          sfbColorHex.textContent = val.toUpperCase();
+        } else {
+          sfbColorHex.textContent = "NONE";
+        }
+        recordHistory();
+        return;
+      }
       applyColorPropToSelected(activePopColorProp, val);
       if (val.startsWith("#")) {
         sfbColorInput.value = val;
@@ -2826,7 +3975,15 @@
     });
   });
 
+  sfbColorClearBtn?.addEventListener("pointerdown", (e) => {
+    if (activePopColorProp === "color" && hasActiveTextSelection()) e.preventDefault();
+  });
   sfbColorClearBtn?.addEventListener("click", () => {
+    if (activePopColorProp === "color" && hasActiveTextSelection()) {
+      applyInlineColorToSelection(null);
+      recordHistory();
+      return;
+    }
     selectedEls.forEach((id) => {
       const ov = ensureOverride(id);
       delete ov[activePopColorProp];
@@ -3037,49 +4194,142 @@
     });
   }
 
-  elTextColor.addEventListener("input", (e) => { applyColorPropToSelected("color", e.target.value); syncFloatBarState(); });
-  elTextColor.addEventListener("change", () => recordHistory());
+  elTextColor?.addEventListener("input", (e) => {
+    if (hasActiveTextSelection()) {
+      applyInlineColorToSelection(e.target.value);
+      if (selectedEls.length) syncInspectorColorRows(getElById(selectedEls[0]), getOverride(selectedEls[0]) || {});
+      return;
+    }
+    applyColorPropToSelected("color", e.target.value);
+    syncFloatBarState();
+    updateElementInspector();
+  });
+  elTextColor?.addEventListener("change", () => recordHistory());
 
-  elBgColor.addEventListener("input", (e) => { applyColorPropToSelected("bg", e.target.value); syncFloatBarState(); });
-  elBgColor.addEventListener("change", () => recordHistory());
+  elBgColor?.addEventListener("input", (e) => {
+    applyColorPropToSelected("bg", e.target.value);
+    syncFloatBarState();
+    updateElementInspector();
+  });
+  elBgColor?.addEventListener("change", () => recordHistory());
 
-  elBorderColor?.addEventListener("input", (e) => { applyColorPropToSelected("border", e.target.value); syncFloatBarState(); });
+  elBorderColor?.addEventListener("input", (e) => {
+    applyColorPropToSelected("border", e.target.value);
+    syncFloatBarState();
+    updateElementInspector();
+  });
   elBorderColor?.addEventListener("change", () => recordHistory());
 
-  // Swatch Target Switcher (Fill | Text | Border)
-  document.querySelectorAll("#swatchTargetGroup .seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#swatchTargetGroup .seg-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeSwatchTarget = btn.dataset.swTarget;
+  // Canva-style Direct Color Row Accordion Toggles (Text color | Background | Border)
+  function toggleInspectorColorDrawer(propKey) {
+    const allDrawers = elementInspector?.querySelectorAll("[data-color-drawer]") || [];
+    const allRows = elementInspector?.querySelectorAll("[data-color-toggle]") || [];
+    const targetDrawer = elementInspector?.querySelector(`[data-color-drawer="${propKey}"]`);
+    const shouldOpen = targetDrawer ? targetDrawer.hidden : false;
+
+    allDrawers.forEach((d) => {
+      d.hidden = d !== targetDrawer || !shouldOpen;
+    });
+    allRows.forEach((r) => {
+      const open = r.dataset.colorToggle === propKey && shouldOpen;
+      r.classList.toggle("is-open", open);
+      r.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  elementInspector?.querySelectorAll("[data-color-toggle]").forEach((row) => {
+    const propKey = row.dataset.colorToggle;
+    row.addEventListener("pointerdown", (e) => {
+      if (propKey === "color" && hasActiveTextSelection()) e.preventDefault();
+    });
+    row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-clear-color]")) return;
+      toggleInspectorColorDrawer(propKey);
+    });
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleInspectorColorDrawer(propKey);
+      }
     });
   });
 
-  // 1-Click Quick Color Swatches
-  document.querySelectorAll("#elQuickSwatches .q-swatch").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const val = btn.dataset.swatch;
-      applyColorPropToSelected(activeSwatchTarget, val);
-      if (val.startsWith("#")) {
-        if (activeSwatchTarget === "color") elTextColor.value = val;
-        if (activeSwatchTarget === "bg") elBgColor.value = val;
-        if (activeSwatchTarget === "border" && elBorderColor) elBorderColor.value = val;
+  // Per-property Color Clear Buttons (Text | Background | Border)
+  elementInspector?.querySelectorAll("[data-clear-color]").forEach((btn) => {
+    const propKey = btn.dataset.clearColor;
+    btn.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (propKey === "color" && hasActiveTextSelection()) e.preventDefault();
+    });
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (propKey === "color" && hasActiveTextSelection()) {
+        applyInlineColorToSelection(null);
+        if (selectedEls.length) syncInspectorColorRows(getElById(selectedEls[0]), getOverride(selectedEls[0]) || {});
+        recordHistory();
+        return;
       }
+      selectedEls.forEach((id) => {
+        const ov = ensureOverride(id);
+        delete ov[propKey];
+        if (propKey === "border") {
+          delete ov.borderWidth;
+          delete ov.borderStyle;
+        }
+        const domEl = getElById(id);
+        if (domEl) applyOverrideToDom(domEl, id);
+      });
       syncFloatBarState();
+      updateElementInspector();
       recordHistory();
     });
   });
 
-  // 1-Click Gradient Fill Swatches
+  // Direct Per-Property Quick Swatches (zero target-switching!)
+  elementInspector?.querySelectorAll(".c-swatch[data-color-prop]").forEach((btn) => {
+    const propKey = btn.dataset.colorProp;
+    btn.addEventListener("pointerdown", (e) => {
+      if (propKey === "color" && hasActiveTextSelection()) e.preventDefault();
+    });
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.swatch;
+      if (propKey === "color" && hasActiveTextSelection()) {
+        applyInlineColorToSelection(val === "transparent" ? null : val);
+        if (selectedEls.length) syncInspectorColorRows(getElById(selectedEls[0]), getOverride(selectedEls[0]) || {});
+        recordHistory();
+        return;
+      }
+      if (propKey === "border" && val === "transparent") {
+        selectedEls.forEach((id) => {
+          const ov = ensureOverride(id);
+          delete ov.border;
+          delete ov.borderWidth;
+          delete ov.borderStyle;
+          const domEl = getElById(id);
+          if (domEl) applyOverrideToDom(domEl, id);
+        });
+      } else {
+        applyColorPropToSelected(propKey, val);
+      }
+      syncFloatBarState();
+      updateElementInspector();
+      recordHistory();
+    });
+  });
+
+  // 1-Click Gradient Fill Swatches (inside Background drawer)
   document.querySelectorAll("#elGradSwatches .g-swatch").forEach((btn) => {
     btn.addEventListener("click", () => {
       applyColorPropToSelected("bg", btn.dataset.grad);
       syncFloatBarState();
+      updateElementInspector();
       recordHistory();
     });
   });
 
-  document.getElementById("elClearColorsBtn").addEventListener("click", () => {
+  document.getElementById("elClearColorsBtn")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     selectedEls.forEach((id) => {
       const ov = ensureOverride(id);
       delete ov.color;
@@ -3171,6 +4421,7 @@
         const domEl = getElById(id);
         if (domEl) applyOverrideToDom(domEl, id);
       });
+      updateElementInspector();
       recordHistory();
     });
   });
@@ -3422,6 +4673,7 @@
   studio.recordHistory = recordHistory;
   studio.buildExportOverridesCss = buildExportOverridesCss;
   studio.addFreeElement = addFreeElement;
+  studio.syncInlineRichText = syncInlineRichText;
   studio.replayAllAnimations = replayAllAnimations;
   studio.undo = () => {
     if (historyIndex > 0) {
