@@ -7,6 +7,7 @@ import {
   type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
+import { ComponentHierarchyTree } from "@/features/editor/ComponentHierarchyTree";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
 import { useEditorStore } from "@/stores/editorStore";
@@ -89,6 +90,9 @@ export function StudioInspector() {
   return (
     <aside className="right-panel" id="rightPanel" aria-label="Inspector">
       <div className="right-panel-scroll">
+        {/* Live Section -> Component Hierarchy Tree */}
+        <ComponentHierarchyTree />
+
         {/* 1. Element / Multi-Selection Inspector (Matches Image 10) */}
         {selectedElementIds.length > 0 && primaryElId ? (
           <div id="elementInspector">
@@ -188,14 +192,22 @@ export function StudioInspector() {
                 </label>
 
                 <div className="segmented-row" style={{ marginBottom: 8 }}>
-                  {(["circle", "rounded", "pill", "bare"] as IconShape[]).map((sh) => (
+                  {(
+                    [
+                      { id: "circle", label: "Circle" },
+                      { id: "rounded", label: "Square" },
+                      { id: "pill", label: "Pill" },
+                      { id: "bare", label: "Bare" },
+                    ] as { id: IconShape; label: string }[]
+                  ).map((sh) => (
                     <button
-                      key={sh}
+                      key={sh.id}
                       type="button"
-                      className={`seg-btn ${(selectedIcon.iconShape || "circle") === sh ? "active" : ""}`}
-                      onClick={() => updateFreeElement(selectedIcon.id, { iconShape: sh }, true)}
+                      className={`seg-btn ${(selectedIcon.iconShape || "circle") === sh.id ? "active" : ""}`}
+                      style={{ padding: "6px 2px", fontSize: "0.7rem" }}
+                      onClick={() => updateFreeElement(selectedIcon.id, { iconShape: sh.id }, true)}
                     >
-                      {sh}
+                      {sh.label}
                     </button>
                   ))}
                 </div>

@@ -9664,7 +9664,7 @@ html[data-embed="true"] .meyu-toast {
   width: 18px;
   height: 18px;
   display: block;
-  color: #FFFFFF;
+  color: inherit;
 }
 
 .icon-pick-btn > span:not(.icon-pick-glyph) {

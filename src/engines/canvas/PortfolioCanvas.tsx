@@ -12,11 +12,13 @@ import {
   applyOverrideToDom,
   getAppIconMeta,
   normalizeUserUrl,
+  resolveAppIconVisual,
+  type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import {
   renderSectionContent,
-  renderStickySidebarHtml,
+  renderStickySidebarInnerHtml,
   type RenderContext,
 } from "@/engines/canvas/sectionRenderer";
 import { computeCanvasCssVars } from "@/features/editor/themeUtils";
@@ -615,14 +617,16 @@ export function PortfolioCanvas({
     if (el.kind === "icon") {
       const meta = getAppIconMeta(String(el.appKey || "website"));
       const shape = (el.iconShape as IconShape) || "circle";
-      const colorMode = String(el.iconColorMode || "brand");
+      const colorMode = (String(el.iconColorMode || "brand") as IconColorMode);
       const size = Math.max(24, Math.min(96, Number(el.iconSize) || 48));
       const showLabel = Boolean(el.showLabel) || shape === "pill";
       const labelText = String(el.label || meta.name).trim();
-      const monoBg = "#1E2226";
-      const bg = String(el.iconBg || (colorMode === "mono" ? monoBg : meta.brand));
-      const fg = String(
-        el.iconFg || (shape === "bare" ? (colorMode === "mono" ? monoBg : meta.brand) : "#FFFFFF")
+      const vis = resolveAppIconVisual(
+        meta,
+        shape,
+        colorMode,
+        el.iconBg ? String(el.iconBg) : undefined,
+        el.iconFg ? String(el.iconFg) : undefined
       );
       const safeUrl = normalizeUserUrl(el.href, meta.key);
       const classes = ["pf-app-icon-link"];
@@ -636,7 +640,11 @@ export function PortfolioCanvas({
           key={el.id}
           className="free-el free-el-icon"
           data-el-id={el.id}
-          style={{ ...baseStyle, cursor: isEdit ? "move" : "pointer" }}
+          style={{
+            ...baseStyle,
+            width: "auto",
+            cursor: isEdit ? "move" : "pointer",
+          }}
         >
           <a
             className={classes.join(" ")}
@@ -654,14 +662,20 @@ export function PortfolioCanvas({
             style={
               {
                 "--icon-box-size": `${size}px`,
-                "--icon-bg": bg,
-                "--icon-fg": fg,
+                "--icon-bg": vis.bg,
+                "--icon-fg": vis.fg,
+                ...(vis.border ? { border: vis.border } : {}),
               } as CSSProperties
             }
           >
             <span
-              style={{ display: "inline-flex", width: "54%", height: "54%" }}
-              dangerouslySetInnerHTML={{ __html: meta.svg }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                lineHeight: 0,
+              }}
+              dangerouslySetInnerHTML={{ __html: vis.svg }}
             />
             {showLabel && labelText && <span className="pf-app-icon-label">{labelText}</span>}
           </a>
@@ -871,8 +885,10 @@ export function PortfolioCanvas({
         props?: Record<string, unknown>;
       };
       const cRect = canvasRef.current.getBoundingClientRect();
-      const x = Math.max(16, Math.round(e.clientX - cRect.left + canvasRef.current.scrollLeft - 36));
-      const y = Math.max(16, Math.round(e.clientY - cRect.top + canvasRef.current.scrollTop - 24));
+      const dropHalfW = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 36;
+      const dropHalfH = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 24;
+      const x = Math.max(12, Math.round(e.clientX - cRect.left + canvasRef.current.scrollLeft - dropHalfW));
+      const y = Math.max(12, Math.round(e.clientY - cRect.top + canvasRef.current.scrollTop - dropHalfH));
 
       if (payload.dropType === "free" && payload.kind) {
         addFreeElement({
@@ -969,11 +985,14 @@ export function PortfolioCanvas({
           </div>
         </div>
       ) : theme.shell === "sidebar" ? (
-        <div className="pf-sidebar-shell">
-          <div
-            dangerouslySetInnerHTML={{ __html: renderStickySidebarHtml(renderCtx) }}
+        <div className="pf-shell-layout">
+          <aside
+            className="pf-sticky-aside"
+            dangerouslySetInnerHTML={{ __html: renderStickySidebarInnerHtml(renderCtx) }}
           />
-          <div className="pf-main-scroll">{renderRows()}</div>
+          <div className="pf-main-scroll" id="sectionsRoot" style={{ minWidth: 0 }}>
+            {renderRows()}
+          </div>
         </div>
       ) : (
         <div id="sectionsRoot">{renderRows()}</div>
@@ -1073,13 +1092,14 @@ export function PortfolioCanvas({
             )}
           </div>
 
-          {/* Crisp White Quick Actions Pill (Lock / Duplicate / Delete) above selected element */}
+          {/* Crisp White Quick Actions Pill (Lock / Duplicate / Delete) centered above selected element */}
           <div
             className="el-quick-bar"
             style={{
               position: "absolute",
-              left: Math.max(8, selRect.left + selRect.width - 104),
+              left: Math.max(58, selRect.left + selRect.width / 2),
               top: Math.max(6, selRect.top - 42),
+              transform: "translateX(-50%)",
               zIndex: 95,
             }}
           >

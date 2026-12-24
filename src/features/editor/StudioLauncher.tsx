@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
+import { buildTemplateMiniGraphic } from "@/features/editor/templatePreviewGraphic";
 import { PALETTES } from "@/features/portfolios/palettes";
 import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type SurpriseInput } from "@/stores/editorStore";
@@ -290,77 +291,56 @@ export function StudioLauncher() {
               </div>
             </div>
 
-            <div
-              className="templates-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-                gap: 14,
-                marginTop: 14,
-              }}
-            >
+            <div className="modal-templates-grid" id="modalTemplateGrid">
               {filteredTemplates.map((tpl) => {
                 const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
                 return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="tpl-card"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      borderRadius: 14,
-                      overflow: "hidden",
-                      border: "1px solid rgba(30,34,38,0.12)",
-                      background: "#FFFFFF",
-                      padding: 0,
-                      cursor: "pointer",
-                      textAlign: "left",
-                    }}
-                    onClick={() => applyTemplate(tpl.id)}
-                  >
-                    <div
-                      style={{
-                        background: pal.bg,
-                        color: pal.text,
-                        borderBottom: `2px solid ${pal.accent}`,
-                        padding: 16,
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        minHeight: 112,
-                        width: "100%",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            fontFamily: "var(--font-mono)",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.06em",
-                            color: pal.accent,
-                          }}
-                        >
-                          {tpl.styleBadge}
-                        </span>
-                        <span className="mini-pal-dots">
-                          <i style={{ background: pal.bg }} />
-                          <i style={{ background: pal.text }} />
-                          <i style={{ background: pal.accent }} />
-                        </span>
+                  <div key={tpl.id} className="modal-tpl-card">
+                    <div>
+                      <div
+                        className="mtpl-preview"
+                        style={{ background: pal.bg, color: pal.text }}
+                      >
+                        <div className="mtpl-meta">
+                          <span>{tpl.styleBadge}</span>
+                          <span>{pal.isDark ? "DARK" : "LIGHT"}</span>
+                        </div>
+                        <div
+                          style={{ display: "flex", flexDirection: "column", flex: 1 }}
+                          dangerouslySetInnerHTML={{ __html: buildTemplateMiniGraphic(tpl, pal) }}
+                        />
                       </div>
-                      <strong style={{ fontSize: "1rem", marginTop: 10 }}>{tpl.name}</strong>
                     </div>
-                    <div style={{ padding: "12px 14px", width: "100%" }}>
-                      <strong style={{ display: "block", fontSize: "0.9rem", color: "#1E2226" }}>
-                        {tpl.persona.firstName} {tpl.persona.lastName}
-                      </strong>
-                      <small style={{ color: "#6b7280", fontSize: "0.78rem" }}>
-                        {tpl.persona.roleTitle} · {tpl.persona.location}
-                      </small>
+                    <div className="mtpl-foot">
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        {tpl.persona.portrait && (
+                          <img
+                            src={tpl.persona.portrait}
+                            alt={tpl.persona.firstName}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: "50%",
+                              objectFit: "cover",
+                              flexShrink: 0,
+                              border: "1px solid rgba(128,128,128,.3)",
+                            }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <h4>{tpl.name}</h4>
+                          <p>{tpl.persona.roleTitle}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-use-tpl"
+                        onClick={() => applyTemplate(tpl.id)}
+                      >
+                        Use →
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

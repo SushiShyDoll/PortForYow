@@ -1,6 +1,12 @@
 import type { ElementOverride, ResponsiveElementOverrides } from "@/types/editor";
-export { APP_ICONS, APP_ICON_LIST, getAppIconMeta, normalizeUserUrl } from "./appIcons";
-export type { AppIconDef, IconCategory, IconColorMode, IconShape } from "./appIcons";
+export {
+  APP_ICONS,
+  APP_ICON_LIST,
+  getAppIconMeta,
+  normalizeUserUrl,
+  resolveAppIconVisual,
+} from "./appIcons";
+export type { AppIconMeta as AppIconDef, IconCategory, IconColorMode, IconShape } from "./appIcons";
 
 export interface AnimationPreset {
   id: string;

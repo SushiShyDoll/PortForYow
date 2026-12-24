@@ -1689,7 +1689,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
   }
 }
 
-export function renderStickySidebarHtml(ctx: RenderContext): string {
+export function renderStickySidebarInnerHtml(ctx: RenderContext): string {
   const s = ctx.sidebarData;
   const isEdit = ctx.isEdit;
   const ce = isEdit ? `contenteditable="true" spellcheck="false"` : "";
@@ -1697,7 +1697,6 @@ export function renderStickySidebarHtml(ctx: RenderContext): string {
   const navLinks = getNavLinksFromSections(ctx);
 
   return `
-    <aside class="pf-sticky-aside">
       <div class="pf-aside-top">
         <div class="pf-aside-head">
           ${
@@ -1723,6 +1722,9 @@ export function renderStickySidebarHtml(ctx: RenderContext): string {
           ${(s.socials || ["GH", "IN", "DR", "✉"]).map((ic: any, idx: number) => `<span class="pf-social-circle" ${ce} data-aside-social="${idx}">${escapeHtml(ic)}</span>`).join("")}
         </div>
       </div>
-    </aside>
   `;
+}
+
+export function renderStickySidebarHtml(ctx: RenderContext): string {
+  return `<aside class="pf-sticky-aside">${renderStickySidebarInnerHtml(ctx)}</aside>`;
 }

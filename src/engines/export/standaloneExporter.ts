@@ -2,6 +2,8 @@ import {
   buildExportOverridesCss,
   getAppIconMeta,
   normalizeUserUrl,
+  resolveAppIconVisual,
+  type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import {
@@ -88,13 +90,19 @@ function renderFreeElementHtml(el: FreeElement): string {
   if (el.kind === "icon") {
     const meta = getAppIconMeta(String(el.appKey || "website"));
     const shape = (el.iconShape as IconShape) || "circle";
-    const colorMode = String(el.iconColorMode || "brand");
+    const colorMode = (String(el.iconColorMode || "brand") as IconColorMode);
     const size = Math.max(24, Math.min(96, Number(el.iconSize) || 48));
-    const bg = String(el.iconBg || (colorMode === "mono" ? "#1E2226" : meta.brand));
-    const fg = String(el.iconFg || (shape === "bare" ? bg : "#FFFFFF"));
+    const vis = resolveAppIconVisual(
+      meta,
+      shape,
+      colorMode,
+      el.iconBg ? String(el.iconBg) : undefined,
+      el.iconFg ? String(el.iconFg) : undefined
+    );
     const href = escapeHtml(normalizeUserUrl(el.href, meta.key) || meta.placeholder);
     const shapeCls = shape !== "circle" ? ` shape-${shape}` : "";
-    return `<div class="free-el free-el-icon" data-el-id="${escapeHtml(el.id)}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(bg)};--icon-fg:${escapeHtml(fg)}">${meta.svg}</a></div>`;
+    const borderCss = vis.border ? `;border:${escapeHtml(vis.border)}` : "";
+    return `<div class="free-el free-el-icon" data-el-id="${escapeHtml(el.id)}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(vis.bg)};--icon-fg:${escapeHtml(vis.fg)}${borderCss}">${vis.svg}</a></div>`;
   }
   if (el.kind === "image" && el.src) {
     return `<div class="free-el free-el-image" data-el-id="${escapeHtml(el.id)}" style="${pos}width:${el.width ?? 220}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border)"><img src="${escapeHtml(el.src)}" alt="${escapeHtml(el.title || "Portfolio image")}" style="width:100%;display:block" /></div>`;
@@ -148,7 +156,7 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
 
   const bodyInner =
     t.shell === "sidebar"
-      ? `<div class="pf-sidebar-shell">${renderStickySidebarHtml(ctx)}<div class="pf-main-scroll">${sectionsHtml}</div></div>`
+      ? `<div class="pf-shell-layout">${renderStickySidebarHtml(ctx)}<div class="pf-main-scroll">${sectionsHtml}</div></div>`
       : sectionsHtml;
 
   const freeHtml =

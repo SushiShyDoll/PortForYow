@@ -3,13 +3,15 @@ import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   ANIMATION_PRESETS,
   APP_ICON_LIST,
+  resolveAppIconVisual,
   type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
+import { buildTemplateMiniGraphic } from "@/features/editor/templatePreviewGraphic";
 import { FONT_CATALOG, PALETTES } from "@/features/portfolios/palettes";
 import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
-import type { PaletteKey } from "@/types/template";
+import type { PaletteKey, PortfolioTemplate } from "@/types/template";
 
 interface SectionCatalogItem {
   type: string;
@@ -243,6 +245,16 @@ export function StudioLeftDrawer() {
 
   const [iconQuery, setIconQuery] = useState("");
   const [iconShape, setIconShape] = useState<IconShape>("circle");
+  const [hoverPreview, setHoverPreview] = useState<
+    | { kind: "palette"; key: PaletteKey; top: number }
+    | { kind: "template"; tpl: PortfolioTemplate; top: number }
+    | null
+  >(null);
+
+  const calcPreviewTop = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    return Math.max(70, Math.min(window.innerHeight - 250, Math.round(rect.top - 16)));
+  };
   const [iconColorMode, setIconColorMode] = useState<IconColorMode>("brand");
   const [iconCat, setIconCat] = useState<string>("all");
 
@@ -286,7 +298,10 @@ export function StudioLeftDrawer() {
             key={item.id}
             type="button"
             className={`rail-btn ${activePanel === item.id ? "active" : ""}`}
-            onClick={() => setActivePanel(item.id)}
+            onClick={() => {
+              setHoverPreview(null);
+              setActivePanel(item.id);
+            }}
           >
             <RailIcon id={item.id} />
             <span>{item.label}</span>
@@ -471,7 +486,7 @@ export function StudioLeftDrawer() {
 
             <div className="icon-catalog-grid">
               {filteredIcons.map((ic) => {
-                const badgeBg = iconColorMode === "mono" ? "#1E2226" : ic.brand;
+                const vis = resolveAppIconVisual(ic, iconShape, iconColorMode);
                 const dropProps = {
                   appKey: ic.key,
                   href: ic.placeholder,
@@ -495,11 +510,12 @@ export function StudioLeftDrawer() {
                     <span
                       className="icon-pick-glyph"
                       style={{
-                        background: iconShape === "bare" ? "transparent" : badgeBg,
-                        color: iconShape === "bare" ? badgeBg : "#FFFFFF",
+                        background: iconShape === "bare" ? "transparent" : vis.bg,
+                        color: vis.fg,
+                        border: iconShape === "bare" ? "none" : vis.border,
                         borderRadius: iconShape === "circle" ? "50%" : "10px",
                       }}
-                      dangerouslySetInnerHTML={{ __html: ic.svg }}
+                      dangerouslySetInnerHTML={{ __html: vis.svg }}
                     />
                     <span>{ic.name}</span>
                   </button>
@@ -515,14 +531,6 @@ export function StudioLeftDrawer() {
             <div className="drawer-header">
               <h3>Animations</h3>
               <p>Select a component on the canvas and click any motion preset to apply it.</p>
-            </div>
-            <div className="anim-target-banner">
-              <span className="anim-target-dot" />
-              <span>
-                {selectedElementIds.length > 0
-                  ? `${selectedElementIds.length} component(s) selected`
-                  : "Select a component on the canvas"}
-              </span>
             </div>
             <div className="sec-cat-items">
               {ANIMATION_PRESETS.map((preset) => (
@@ -590,7 +598,10 @@ export function StudioLeftDrawer() {
 
             <div className="control-group">
               <label className="control-label">Color Palette Presets</label>
-              <div className="mini-swatches">
+              <div
+                className="mini-swatches"
+                onMouseLeave={() => setHoverPreview(null)}
+              >
                 {(Object.keys(PALETTES) as PaletteKey[]).map((key) => {
                   const pal = PALETTES[key];
                   return (
@@ -598,6 +609,13 @@ export function StudioLeftDrawer() {
                       key={key}
                       type="button"
                       className={`mini-pal-btn ${paletteKey === key ? "active" : ""}`}
+                      onMouseEnter={(e) =>
+                        setHoverPreview({ kind: "palette", key, top: calcPreviewTop(e.currentTarget) })
+                      }
+                      onFocus={(e) =>
+                        setHoverPreview({ kind: "palette", key, top: calcPreviewTop(e.currentTarget) })
+                      }
+                      onBlur={() => setHoverPreview(null)}
                       onClick={() => applyPalette(key)}
                     >
                       <span className="mini-pal-dots">
@@ -768,7 +786,10 @@ export function StudioLeftDrawer() {
                 <strong>Meyu&apos;s Picks:</strong> Every starter is fully editable once loaded.
               </span>
             </div>
-            <div className="sidebar-templates">
+            <div
+              className="sidebar-templates"
+              onMouseLeave={() => setHoverPreview(null)}
+            >
               {TEMPLATE_CATALOG.map((tpl) => {
                 const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
                 return (
@@ -776,6 +797,13 @@ export function StudioLeftDrawer() {
                     key={tpl.id}
                     type="button"
                     className="side-tpl-card"
+                    onMouseEnter={(e) =>
+                      setHoverPreview({ kind: "template", tpl, top: calcPreviewTop(e.currentTarget) })
+                    }
+                    onFocus={(e) =>
+                      setHoverPreview({ kind: "template", tpl, top: calcPreviewTop(e.currentTarget) })
+                    }
+                    onBlur={() => setHoverPreview(null)}
                     onClick={() => applyTemplate(tpl.id)}
                   >
                     <div className="side-tpl-top">
@@ -834,6 +862,171 @@ export function StudioLeftDrawer() {
           </section>
         )}
       </div>
+
+      {/* Floating Hover Preview Box for Theme Presets & Templates */}
+      {hoverPreview && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            left: 344,
+            top: hoverPreview.top,
+            width: 268,
+            background: "#FFFFFF",
+            border: "1px solid rgba(30, 34, 38, 0.14)",
+            borderRadius: 12,
+            padding: 12,
+            boxShadow: "0 20px 44px -14px rgba(15, 23, 42, 0.28)",
+            pointerEvents: "none",
+            zIndex: 260,
+          }}
+        >
+          {hoverPreview.kind === "palette" ? (() => {
+            const pal = PALETTES[hoverPreview.key];
+            return (
+              <div>
+                <div
+                  style={{
+                    background: pal.bg,
+                    color: pal.text,
+                    borderRadius: 8,
+                    padding: 12,
+                    border: "1px solid rgba(128,128,128,0.2)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 9,
+                        fontWeight: 700,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        opacity: 0.72,
+                      }}
+                    >
+                      {pal.isDark ? "DARK PALETTE" : "LIGHT PALETTE"}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 9,
+                        fontWeight: 700,
+                        padding: "2px 7px",
+                        borderRadius: 999,
+                        background: pal.accent,
+                        color: pal.isDark && pal.accent === "#E5E2DF" ? "#111" : "#FFF",
+                      }}
+                    >
+                      CTA
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 15,
+                      fontWeight: 800,
+                      lineHeight: 1.15,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <span style={{ color: pal.firstName }}>Alex</span> Rivera
+                  </div>
+                  <div style={{ fontSize: 10, color: pal.muted, marginBottom: 10 }}>
+                    Visual portfolio color preview
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                    <div
+                      style={{
+                        background: pal.surface,
+                        borderRadius: 6,
+                        padding: 8,
+                        border: "1px solid rgba(128,128,128,0.22)",
+                      }}
+                    >
+                      <div style={{ height: 5, width: "68%", borderRadius: 3, background: pal.text, opacity: 0.85, marginBottom: 4 }} />
+                      <div style={{ height: 4, width: "45%", borderRadius: 3, background: pal.muted, opacity: 0.6 }} />
+                    </div>
+                    <div
+                      style={{
+                        background: pal.surface,
+                        borderRadius: 6,
+                        padding: 8,
+                        border: "1px solid rgba(128,128,128,0.22)",
+                      }}
+                    >
+                      <div style={{ height: 5, width: "55%", borderRadius: 3, background: pal.accent, marginBottom: 4 }} />
+                      <div style={{ height: 4, width: "75%", borderRadius: 3, background: pal.muted, opacity: 0.55 }} />
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginTop: 9,
+                  }}
+                >
+                  <strong style={{ fontSize: 12, color: "#1E2226" }}>{pal.name}</strong>
+                  <span style={{ display: "inline-flex", gap: 4 }}>
+                    {[pal.bg, pal.surface, pal.text, pal.accent].map((hex, i) => (
+                      <i
+                        key={i}
+                        style={{
+                          width: 12,
+                          height: 12,
+                          borderRadius: "50%",
+                          background: hex,
+                          border: "1px solid rgba(30,34,38,0.22)",
+                          display: "inline-block",
+                        }}
+                      />
+                    ))}
+                  </span>
+                </div>
+              </div>
+            );
+          })() : (() => {
+            const { tpl } = hoverPreview;
+            const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
+            return (
+              <div>
+                <div
+                  className="mtpl-preview"
+                  style={{
+                    background: pal.bg,
+                    color: pal.text,
+                    height: 132,
+                    marginBottom: 10,
+                  }}
+                >
+                  <div className="mtpl-meta">
+                    <span>{tpl.styleBadge}</span>
+                    <span>{pal.isDark ? "DARK" : "LIGHT"}</span>
+                  </div>
+                  <div
+                    style={{ display: "flex", flexDirection: "column", flex: 1 }}
+                    dangerouslySetInnerHTML={{ __html: buildTemplateMiniGraphic(tpl, pal) }}
+                  />
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <div>
+                    <strong style={{ display: "block", fontSize: 12.5, color: "#1E2226" }}>{tpl.name}</strong>
+                    <small style={{ fontSize: 11, color: "#64748B" }}>
+                      {tpl.persona.firstName} {tpl.persona.lastName} · {tpl.persona.roleTitle}
+                    </small>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
     </aside>
   );
 }
