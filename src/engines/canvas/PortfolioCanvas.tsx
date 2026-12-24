@@ -267,9 +267,9 @@ export function PortfolioCanvas({
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      const faqBtn = target.closest<HTMLElement>(".pf-faq-q");
+      const faqBtn = target.closest<HTMLElement>(".pf-faq-q, .faq-q-btn");
       if (faqBtn) {
-        const item = faqBtn.closest(".pf-faq-item");
+        const item = faqBtn.closest(".pf-faq-item, .faq-item");
         item?.classList.toggle("is-open");
       }
 
@@ -415,7 +415,14 @@ export function PortfolioCanvas({
       }
     };
 
+    let finished = false;
     const onMove = (ev: PointerEvent) => {
+      if (finished) return;
+      // Never move if primary mouse button is no longer held (prevents stuck drag!)
+      if (ev.pointerType === "mouse" && (ev.buttons & 1) === 0) {
+        onUp();
+        return;
+      }
       pendingClientX = ev.clientX;
       pendingClientY = ev.clientY;
       if (rafId === null) {
@@ -424,10 +431,15 @@ export function PortfolioCanvas({
     };
 
     const onUp = () => {
+      if (finished) return;
+      finished = true;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
+        rafId = null;
         flushFrame();
       }
       if (guideXRef.current) guideXRef.current.style.display = "none";
@@ -461,6 +473,8 @@ export function PortfolioCanvas({
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
   };
 
   // Pointer down on canvas: select element, start drag, or start marquee selection
@@ -486,6 +500,10 @@ export function PortfolioCanvas({
     }
 
     if (elNode?.dataset.elId) {
+      // Prevent browser native text-selection highlight & HTML5 ghost drag on Shift/Ctrl-click + drag
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+
       const clickedId = elNode.dataset.elId;
       const expanded = expandWithGroups(clickedId);
       const additive = e.ctrlKey || e.metaKey || e.shiftKey || touchSelectMode;
@@ -508,6 +526,8 @@ export function PortfolioCanvas({
     }
 
     // Clicked empty canvas background -> Marquee drag or clear selection
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     const canvasEl = canvasRef.current;
     if (!canvasEl) return;
     const cRect = canvasEl.getBoundingClientRect();
@@ -1032,7 +1052,7 @@ export function PortfolioCanvas({
     ...(desktopWidth
       ? {
           width: desktopWidth,
-          transform: scale < 1 ? `scale(${scale})` : undefined,
+          transform: scale !== 1 ? `scale(${scale})` : undefined,
           transformOrigin: "top left",
         }
       : {}),
@@ -1051,6 +1071,9 @@ export function PortfolioCanvas({
       style={scaledCanvasStyle}
       onPointerDown={handleCanvasPointerDown}
       onDoubleClick={handleCanvasDoubleClick}
+      onDragStart={(e) => {
+        if (isEdit) e.preventDefault();
+      }}
       onDragOver={handleCanvasDragOver}
       onDrop={handleCanvasDrop}
     >

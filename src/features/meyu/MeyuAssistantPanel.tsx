@@ -76,9 +76,22 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
   const [mood, setMood] = useState<MeyuPose>("working");
   const [status, setStatus] = useState("Ready to design on live canvas");
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createGreeting()]);
+  const [compactMeyu, setCompactMeyu] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.innerHeight <= 800 || window.innerWidth <= 1460
+      : false
+  );
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const moodTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const checkCompact = () => {
+      setCompactMeyu(window.innerHeight <= 800 || window.innerWidth <= 1460);
+    };
+    window.addEventListener("resize", checkCompact);
+    return () => window.removeEventListener("resize", checkCompact);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -149,29 +162,58 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
 
   return (
     <>
-      <div className="right-panel-meyu">
-        <button
-          type="button"
-          className="meyu-fab"
-          id="meyuFab"
-          aria-expanded={open}
-          aria-controls="meyuPanel"
-          title="Chat with Meyu AI"
-          onClick={() => setOpen((v) => !v)}
-        >
-          <MeyuMascot
-            id="meyuSprite"
-            className="meyu-cutout-img"
-            pose={mood}
-            width="100%"
-            animation={MOOD_ANIMATIONS[mood]}
-            alt="Meyu AI Studio Assistant working alongside you"
-          />
-          <span className="meyu-cutout-pill">
-            <i aria-hidden="true" /> Meyu · AI
-          </span>
-          <span className="meyu-cutout-hint">Click to design, edit, or delete</span>
-        </button>
+      <div className={`right-panel-meyu${compactMeyu ? " is-compact" : ""}`}>
+        {compactMeyu ? (
+          <button
+            type="button"
+            className="meyu-compact-btn"
+            id="meyuFab"
+            aria-expanded={open}
+            aria-controls="meyuPanel"
+            title="Chat with Meyu AI"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span className="meyu-compact-avatar" aria-hidden="true">
+              <MeyuMascot
+                id="meyuSprite"
+                pose={mood}
+                width={38}
+                height={38}
+                animation="none"
+                decorative
+              />
+            </span>
+            <span className="meyu-compact-copy">
+              <strong className="meyu-compact-title">
+                <i aria-hidden="true" /> Meyu AI
+              </strong>
+              <small className="meyu-compact-sub">Click to design, edit, or delete</small>
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="meyu-fab"
+            id="meyuFab"
+            aria-expanded={open}
+            aria-controls="meyuPanel"
+            title="Chat with Meyu AI"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <MeyuMascot
+              id="meyuSprite"
+              className="meyu-cutout-img"
+              pose={mood}
+              width="100%"
+              animation={MOOD_ANIMATIONS[mood]}
+              alt="Meyu AI Studio Assistant working alongside you"
+            />
+            <span className="meyu-cutout-pill">
+              <i aria-hidden="true" /> Meyu · AI
+            </span>
+            <span className="meyu-cutout-hint">Click to design, edit, or delete</span>
+          </button>
+        )}
       </div>
 
       {open && (

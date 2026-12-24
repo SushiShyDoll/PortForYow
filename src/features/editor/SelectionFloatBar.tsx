@@ -6,14 +6,6 @@ import { useEditorStore, type SubPartKind } from "@/stores/editorStore";
 type PopoverKind = null | "border" | "radius" | "opacity" | "effects" | "position";
 type ToolbarMode = "text" | "visual";
 
-interface TargetOption {
-  id: string;
-  part: SubPartKind | "parent";
-  label: string;
-  nodeId: string;
-  targetElId: string;
-}
-
 const ALL_CATALOG_FONTS = FONT_CATALOG.flatMap((g) => g.fonts);
 
 const EFFECT_PRESETS = [
@@ -31,8 +23,6 @@ function detectSelectionInfo(
   fallbackBodyFont: string
 ): {
   mode: ToolbarMode;
-  targets: TargetOption[];
-  activeTargetPart: SubPartKind | "self";
   computedFontValue: string;
   computedFontName: string;
   computedFontSize: number;
@@ -60,22 +50,6 @@ function detectSelectionInfo(
       : "#E8E2D5";
   const computedColor = cs?.color || "#1E2226";
 
-  // Detect element archetype: pure text vs composite (button/link/card/logo) vs pure visual (img/svg/webp/icon/divider)
-  const isPureImageOrSvg =
-    freeKind === "image" ||
-    freeKind === "divider" ||
-    tag === "img" ||
-    tag === "svg" ||
-    tag === "picture" ||
-    tag === "figure" ||
-    cls.includes("pf-portrait-box") ||
-    cls.includes("pf-about-photo") ||
-    cls.includes("pf-aside-avatar") ||
-    Boolean(node?.querySelector("img[src$='.webp'], img, svg") && !(node?.textContent || "").trim());
-
-  const isIconEl =
-    freeKind === "icon" || cls.includes("pf-monogram") || cls.includes("pf-pill-brand");
-
   const isPureText =
     freeKind === "text" ||
     /^h[1-6]$/.test(tag) ||
@@ -86,74 +60,6 @@ function detectSelectionInfo(
     cls.includes("pf-hero-quote") ||
     cls.includes("pf-sec-title");
 
-  const isCompositeButtonOrCard =
-    !isPureImageOrSvg &&
-    !isIconEl &&
-    !isPureText &&
-    (freeKind === "button" ||
-      freeKind === "card" ||
-      freeKind === "badge" ||
-      tag === "button" ||
-      tag === "a" ||
-      cls.includes("btn") ||
-      cls.includes("cta") ||
-      cls.includes("pill") ||
-      cls.includes("card") ||
-      cls.includes("tile") ||
-      cls.includes("badge") ||
-      cls.includes("social-circle"));
-
-  const targets: TargetOption[] = [];
-
-  if (isIconEl) {
-    targets.push(
-      {
-        id: "icon",
-        part: "icon",
-        label: "Icon",
-        nodeId: freeKind === "icon" ? `${elId}__part-glyph` : `${elId}__part-icon`,
-        targetElId: elId,
-      },
-      {
-        id: "container",
-        part: "container",
-        label: "Container",
-        nodeId: freeKind === "icon" ? `${elId}__part-badge` : `${elId}__part-box`,
-        targetElId: elId,
-      }
-    );
-  } else if (isCompositeButtonOrCard) {
-    targets.push(
-      {
-        id: "text",
-        part: "text",
-        label: "Text",
-        nodeId: freeKind === "card" ? `${elId}__part-title` : `${elId}__part-text`,
-        targetElId: elId,
-      },
-      {
-        id: "container",
-        part: "container",
-        label: "Container",
-        nodeId: `${elId}__part-box`,
-        targetElId: elId,
-      }
-    );
-  }
-
-  // If nested inside another clickable component, allow 1-click jump to parent component
-  const parentComp = node?.parentElement?.closest<HTMLElement>("[data-el-id]");
-  if (parentComp?.dataset.elId && parentComp.dataset.elId !== elId) {
-    targets.push({
-      id: "parent",
-      part: "parent",
-      label: parentComp.dataset.elLabel || "Parent",
-      nodeId: parentComp.dataset.elId,
-      targetElId: parentComp.dataset.elId,
-    });
-  }
-
-  // Decide Text vs Visual (Container/SVG/WebP) toolbar mode
   let mode: ToolbarMode = "visual";
   if (selectedSubPart) {
     mode =
@@ -164,14 +70,10 @@ function detectSelectionInfo(
         : "visual";
   } else if (isPureText) {
     mode = "text";
-  } else {
-    mode = "visual";
   }
 
   return {
     mode,
-    targets,
-    activeTargetPart: selectedSubPart?.part ?? "self",
     computedFontValue: matchedFont?.value ?? "",
     computedFontName: matchedFont?.name ?? primaryFontName,
     computedFontSize,
@@ -192,8 +94,8 @@ export function SelectionFloatBar() {
 
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
-  const selectElements = useEditorStore((s) => s.selectElements);
-  const selectSubPart = useEditorStore((s) => s.selectSubPart);
+  const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
+  const setInlineText = useEditorStore((s) => s.setInlineText);
   const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
   const duplicateSelectedElements = useEditorStore((s) => s.duplicateSelectedElements);
   const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
@@ -286,6 +188,57 @@ export function SelectionFloatBar() {
     applyPatch({ align: order[(curIdx + 1) % order.length] });
   };
 
+  const handleDirectEdit = () => {
+    setPop(null);
+    if (primaryFree?.kind === "icon") {
+      focusInspectorSection("icon");
+      return;
+    }
+    const canvas =
+      document.getElementById("portfolioCanvas") ?? document.querySelector<HTMLElement>(".pf-canvas");
+    const node = canvas?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(primaryId)}"]`);
+    if (!node) {
+      focusInspectorSection("colors");
+      return;
+    }
+    // Prefer editing an inner editable text node (preserves button/card/dropdown structure & interactivity)
+    const editableTarget =
+      node.querySelector<HTMLElement>("[data-ce-ready='true'], h1, h2, h3, h4, strong, p") ??
+      (node.tagName !== "IMG" && node.tagName !== "SVG" ? node : null);
+
+    if (!editableTarget || editableTarget.tagName === "IMG") {
+      focusInspectorSection("colors");
+      return;
+    }
+
+    editableTarget.setAttribute("contenteditable", "true");
+    editableTarget.classList.add("is-inline-editing");
+    editableTarget.focus();
+
+    const finish = () => {
+      editableTarget.setAttribute("contenteditable", "false");
+      editableTarget.classList.remove("is-inline-editing");
+      editableTarget.removeEventListener("blur", finish);
+      editableTarget.removeEventListener("keydown", onKey);
+      if (primaryFree && editableTarget === node) {
+        updateFreeElement(primaryFree.id, { text: editableTarget.textContent ?? "" }, true);
+      } else {
+        const targetId = editableTarget.dataset.elId || primaryId;
+        if (editableTarget.childElementCount === 0) {
+          setInlineText(targetId, editableTarget.textContent ?? "", false);
+        }
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        editableTarget.blur();
+      }
+    };
+    editableTarget.addEventListener("blur", finish);
+    editableTarget.addEventListener("keydown", onKey);
+  };
+
   const currentFontSize = primaryOv.fontSize ?? info.computedFontSize;
 
   return (
@@ -342,67 +295,7 @@ export function SelectionFloatBar() {
           </>
         )}
 
-        {/* Target Switcher: Select Text vs Container vs Icon vs Parent Component */}
-        {selectedElementIds.length === 1 && info.targets.length > 0 && (
-          <>
-            <div
-              role="group"
-              aria-label="Select target part"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 2,
-                padding: 2,
-                borderRadius: 999,
-                background: "#F1F5F9",
-              }}
-            >
-              {info.targets.map((t) => {
-                const isActive =
-                  t.part !== "parent" &&
-                  (info.activeTargetPart === t.part ||
-                    (info.activeTargetPart === "self" &&
-                      ((info.mode === "text" && t.part === "text") ||
-                        (info.mode === "visual" && t.part === "container"))));
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setPop(null);
-                      if (t.part === "parent") {
-                        selectElements([t.targetElId]);
-                      } else {
-                        selectSubPart({
-                          nodeId: t.nodeId,
-                          elId: t.targetElId,
-                          part: t.part,
-                          label: t.label,
-                        });
-                      }
-                    }}
-                    style={{
-                      border: "none",
-                      borderRadius: 999,
-                      padding: "3px 8px",
-                      fontSize: "0.69rem",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      background: isActive ? "#1E2226" : "transparent",
-                      color: isActive ? "#FFFFFF" : "#475569",
-                      transition: "all 0.12s ease",
-                    }}
-                  >
-                    {t.part === "parent" ? `↑ ${t.label}` : t.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="sfb-sep" style={{ height: 16, margin: "0 2px" }} />
-          </>
-        )}
-
-        {/* MODE A: TEXT TOOLBAR (when Text or Text sub-component is selected) */}
+        {/* MODE A: TEXT TOOLBAR (when Text is selected) */}
         {info.mode === "text" ? (
           <>
             <select
@@ -587,12 +480,9 @@ export function SelectionFloatBar() {
             <button
               type="button"
               className="sfb-btn sfb-text-btn"
-              title="Edit component properties"
+              title="Edit text or component properties"
               style={{ height: 28, padding: "0 8px", fontSize: "0.75rem", fontWeight: 600 }}
-              onClick={() => {
-                setPop(null);
-                focusInspectorSection(primaryFree?.kind === "icon" ? "icon" : "colors");
-              }}
+              onClick={handleDirectEdit}
             >
               Edit
             </button>

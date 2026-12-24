@@ -19,10 +19,9 @@ export function StudioPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadCbRef = useRef<((dataUrl: string) => void) | null>(null);
   const [vpWidth, setVpWidth] = useState<number>(1080);
-  const [winWidth, setWinWidth] = useState<number>(() =>
-    typeof window !== "undefined" ? window.innerWidth : 1440
-  );
-  const [canvasNaturalH, setCanvasNaturalH] = useState<number>(820);
+  const [canvasNaturalH, setCanvasNaturalH] = useState<number>(760);
+  const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
+  const [customZoom, setCustomZoom] = useState<number>(0.68);
 
   const title = useEditorStore((s) => s.title);
   const handle = useEditorStore((s) => s.handle);
@@ -308,12 +307,6 @@ export function StudioPage() {
   };
 
   useEffect(() => {
-    const onResize = () => setWinWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  useEffect(() => {
     const vp = viewportRef.current;
     if (!vp || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
@@ -334,22 +327,79 @@ export function StudioPage() {
     return () => ro.disconnect();
   }, [sections.length, freeElements.length, editMode, device]);
 
-  const isDesktopEditScale = !isEmbed && editMode === "edit" && device === "desktop";
-  const fullDesktopWidth = Math.max(1280, winWidth);
-  const availableVpWidth = Math.max(320, vpWidth - 28);
-  const canvasScale = isDesktopEditScale
-    ? Math.min(1, Number((availableVpWidth / fullDesktopWidth).toFixed(4)))
+  const isEditZoomable = !isEmbed && editMode === "edit";
+  const isDesktopEditScale = isEditZoomable && device === "desktop";
+  const fullDesktopWidth = 1440;
+  // Comfortable Canva-style default fit with generous visual margin around the artboard
+  const fitScale = isDesktopEditScale
+    ? Math.min(0.82, Math.max(0.32, Number(((Math.max(320, vpWidth - 76)) / fullDesktopWidth).toFixed(4))))
     : 1;
+  const canvasScale = isEditZoomable
+    ? zoomMode === "fit"
+      ? fitScale
+      : Math.min(2, Math.max(0.25, customZoom))
+    : 1;
+
+  // Independent Canva-style canvas zoom via Ctrl/Cmd + Wheel (or Trackpad pinch) without changing browser zoom!
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp || !isEditZoomable) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const base = zoomMode === "fit" ? fitScale : customZoom;
+      const step = -e.deltaY * 0.0016;
+      const next = Math.min(2, Math.max(0.25, Number((base + step).toFixed(3))));
+      setZoomMode("custom");
+      setCustomZoom(next);
+    };
+    vp.addEventListener("wheel", onWheel, { passive: false });
+    return () => vp.removeEventListener("wheel", onWheel);
+  }, [isEditZoomable, zoomMode, fitScale, customZoom]);
+
+  // Keyboard Ctrl/Cmd + / - / 0 for independent canvas zoom
+  useEffect(() => {
+    if (!isEditZoomable) return;
+    const onZoomKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        const cur = zoomMode === "fit" ? fitScale : customZoom;
+        setZoomMode("custom");
+        setCustomZoom(Math.min(2, Number((cur + 0.1).toFixed(2))));
+      } else if (e.key === "-") {
+        e.preventDefault();
+        const cur = zoomMode === "fit" ? fitScale : customZoom;
+        setZoomMode("custom");
+        setCustomZoom(Math.max(0.25, Number((cur - 0.1).toFixed(2))));
+      } else if (e.key === "0") {
+        e.preventDefault();
+        setZoomMode("fit");
+      }
+    };
+    window.addEventListener("keydown", onZoomKey);
+    return () => window.removeEventListener("keydown", onZoomKey);
+  }, [isEditZoomable, zoomMode, fitScale, customZoom]);
+
+  const activeArtboardW = isDesktopEditScale ? fullDesktopWidth : 396;
+  const scaledArtboardW = Math.round(activeArtboardW * canvasScale);
+  const overflowsHorizontally = isEditZoomable && scaledArtboardW > vpWidth - 36;
 
   const siteShellStyle: CSSProperties | undefined = isDesktopEditScale
     ? {
-        width: Math.round(fullDesktopWidth * canvasScale),
-        height: Math.max(520, Math.round(canvasNaturalH * canvasScale)),
-        marginTop: 54,
+        width: scaledArtboardW,
+        height: Math.max(460, Math.round(canvasNaturalH * canvasScale)),
+        marginTop: 52,
         position: "relative",
         flexShrink: 0,
       }
-    : undefined;
+    : isEditZoomable && zoomMode === "custom"
+      ? {
+          transform: `scale(${canvasScale})`,
+          transformOrigin: "top center",
+          marginTop: 52,
+        }
+      : undefined;
 
   const publishedUrl = `https://portforyow.com/${slugifyHandle(handle, "your-name")}`;
 
@@ -387,36 +437,137 @@ export function StudioPage() {
           className="canvas-viewport"
           id="canvasViewport"
           aria-label="Portfolio Canvas"
-          style={isDesktopEditScale ? { padding: "10px 14px 48px" } : undefined}
+          style={
+            isEditZoomable
+              ? {
+                  padding: "10px 24px 72px",
+                  overflowX: overflowsHorizontally ? "auto" : "hidden",
+                  alignItems: overflowsHorizontally ? "flex-start" : "center",
+                }
+              : undefined
+          }
         >
           {!isEmbed && <SelectionFloatBar />}
           <div className="site-shell" id="siteShell" style={siteShellStyle}>
             <PortfolioCanvas
               canvasRef={canvasRef}
               onRequestImageUpload={requestImageUpload}
-              canvasScale={canvasScale}
+              canvasScale={isDesktopEditScale ? canvasScale : 1}
               desktopWidth={isDesktopEditScale ? fullDesktopWidth : undefined}
             />
           </div>
-          {isDesktopEditScale && canvasScale < 0.99 && (
+
+          {/* Canva-style Independent Canvas Zoom Bar (Does Not Affect Browser Zoom) */}
+          {isEditZoomable && (
             <div
-              aria-hidden="true"
+              className="canvas-zoom-dock"
+              role="group"
+              aria-label="Canvas zoom controls"
               style={{
-                position: "fixed",
-                left: 338,
-                bottom: 14,
-                padding: "4px 10px",
+                position: "sticky",
+                bottom: 12,
+                marginTop: "auto",
+                alignSelf: "center",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 10px",
                 borderRadius: 999,
-                background: "rgba(30, 34, 38, 0.82)",
-                color: "#FFFFFF",
-                fontSize: "0.7rem",
-                fontWeight: 600,
-                letterSpacing: "0.02em",
-                pointerEvents: "none",
-                zIndex: 60,
+                background: "rgba(255, 255, 255, 0.94)",
+                backdropFilter: "blur(10px)",
+                border: "1px solid rgba(30, 34, 38, 0.14)",
+                boxShadow: "0 6px 20px -6px rgba(15, 23, 42, 0.18)",
+                zIndex: 75,
+                flexShrink: 0,
               }}
             >
-              Full Screen · {Math.round(canvasScale * 100)}%
+              <button
+                type="button"
+                title="Zoom out canvas (Ctrl -)"
+                onClick={() => {
+                  const next = Math.max(0.25, Number((canvasScale - 0.1).toFixed(2)));
+                  setZoomMode("custom");
+                  setCustomZoom(next);
+                }}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  color: "#1E2226",
+                  display: "grid",
+                  placeItems: "center",
+                }}
+              >
+                −
+              </button>
+              <input
+                type="range"
+                aria-label="Canvas zoom percentage"
+                min={25}
+                max={200}
+                step={5}
+                value={Math.round(canvasScale * 100)}
+                onChange={(e) => {
+                  setZoomMode("custom");
+                  setCustomZoom(Number(e.target.value) / 100);
+                }}
+                style={{ width: 88, accentColor: "#1E2226", cursor: "pointer" }}
+              />
+              <button
+                type="button"
+                title="Zoom in canvas (Ctrl +)"
+                onClick={() => {
+                  const next = Math.min(2, Number((canvasScale + 0.1).toFixed(2)));
+                  setZoomMode("custom");
+                  setCustomZoom(next);
+                }}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  color: "#1E2226",
+                  display: "grid",
+                  placeItems: "center",
+                }}
+              >
+                +
+              </button>
+              <span
+                style={{
+                  minWidth: 38,
+                  textAlign: "center",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  color: "#1E2226",
+                }}
+              >
+                {Math.round(canvasScale * 100)}%
+              </span>
+              <button
+                type="button"
+                title="Reset zoom to Fit (Ctrl 0)"
+                onClick={() => setZoomMode("fit")}
+                style={{
+                  border: "1px solid rgba(30,34,38,0.16)",
+                  background: zoomMode === "fit" ? "#1E2226" : "#F8FAFC",
+                  color: zoomMode === "fit" ? "#FFFFFF" : "#1E2226",
+                  borderRadius: 999,
+                  padding: "2px 9px",
+                  fontSize: "0.69rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Fit
+              </button>
             </div>
           )}
         </main>

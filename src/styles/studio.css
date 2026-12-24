@@ -10936,3 +10936,176 @@ html[data-embed="true"] .meyu-toast {
   display: grid;
   place-items: center;
 }
+
+/* ==========================================================================
+   18. MULTI-DRAG TEXT-SELECT GUARD, COMPACT MEYU & ZOOM-RESILIENT LAYOUT
+   ========================================================================== */
+
+/* Prevent browser native blue text selection & HTML5 ghost drag while editing */
+.studio-app[data-mode="edit"] .pf-canvas {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.studio-app[data-mode="edit"] .pf-canvas .is-inline-editing,
+.studio-app[data-mode="edit"] .pf-canvas input,
+.studio-app[data-mode="edit"] .pf-canvas textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Fluid 3-pane workspace so 125%-175% browser zoom stays balanced & clean */
+.workspace {
+  grid-template-columns: clamp(228px, 20.5vw, 300px) minmax(0, 1fr) clamp(228px, 19.5vw, 268px);
+}
+
+.left-panel {
+  grid-template-columns: clamp(54px, 4.4vw, 66px) minmax(0, 1fr);
+}
+
+/* Compact Meyu horizontal button (auto-enabled at 130%+ zoom or shorter viewports) */
+.right-panel-meyu.is-compact {
+  padding: 8px 10px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  background: var(--ui-panel);
+  border-top: 1px solid var(--ui-border);
+}
+
+.meyu-compact-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-panel-alt);
+  color: var(--ui-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.meyu-compact-btn:hover {
+  border-color: var(--brand-accent);
+  background: #FFFFFF;
+  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.16);
+}
+
+.meyu-compact-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: #FFFFFF;
+  border: 1px solid var(--ui-border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.meyu-compact-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.meyu-compact-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ui-ink);
+  line-height: 1.15;
+}
+
+.meyu-compact-title i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10B981;
+  flex-shrink: 0;
+}
+
+.meyu-compact-sub {
+  font-size: 0.68rem;
+  color: var(--ui-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Zoom-resilient Topbar: never overlaps or clips buttons at 125% / 130% / 150% / 175% zoom */
+@media (max-width: 1520px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .topbar-left,
+  .topbar-center,
+  .topbar-right {
+    gap: 5px;
+  }
+
+  .btn-topbar,
+  .btn-deploy {
+    padding: 6px 9px;
+    font-size: 0.74rem;
+  }
+
+  .vp-tab {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+
+  .topbar-portfolios-link {
+    padding: 5px 8px;
+    font-size: 0.71rem;
+  }
+
+  .mode-indicator {
+    display: none;
+  }
+}
+
+@media (max-width: 1320px) {
+  .brand-text,
+  .url-prefix {
+    display: none;
+  }
+
+  .url-pill {
+    max-width: 112px;
+  }
+
+  .url-pill input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .topbar-portfolios-link {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn-topbar,
+  .btn-deploy {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 1080px) {
+  .url-pill {
+    display: none;
+  }
+
+  .topbar-portfolios-link {
+    display: none;
+  }
+}
