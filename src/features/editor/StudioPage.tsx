@@ -6,6 +6,7 @@ import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
+import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { slugifyHandle } from "@/services/supabase/auth";
 import { useEditorStore } from "@/stores/editorStore";
 import "@/styles/studio.css";
@@ -216,6 +217,7 @@ export function StudioPage() {
       </div>
 
       <StudioLauncher />
+      {!isEmbed && <MeyuAssistantPanel />}
 
       {publishModalOpen && (
         <div
