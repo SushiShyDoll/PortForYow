@@ -1,0 +1,234 @@
+/* ==========================================================================
+   MEYU — Reusable Mascot Component Stylesheet
+   Official PortForYow Mascot ("Me and You")
+   Preserves original 1:1 (2048x2048) artwork aspect ratio without cropping.
+   ========================================================================== */
+
+meyu-mascot {
+  --meyu-width: auto;
+  --meyu-height: auto;
+  --meyu-max-width: 100%;
+  --meyu-max-height: none;
+  --meyu-fit: contain;
+  --meyu-shadow: none;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: var(--meyu-width);
+  height: var(--meyu-height);
+  max-width: var(--meyu-max-width);
+  max-height: var(--meyu-max-height);
+  line-height: 0;
+  vertical-align: middle;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Display / Positioning Modes */
+meyu-mascot[position="block"] {
+  display: flex;
+}
+
+meyu-mascot[position="corner-br"] {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+}
+
+meyu-mascot[position="corner-bl"] {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+}
+
+/* Horizontal Alignment */
+meyu-mascot[align="left"] {
+  justify-content: flex-start;
+  margin-right: auto;
+}
+
+meyu-mascot[align="center"] {
+  justify-content: center;
+  margin-inline: auto;
+}
+
+meyu-mascot[align="right"] {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* Vertical Alignment */
+meyu-mascot[valign="top"] {
+  align-items: flex-start;
+}
+
+meyu-mascot[valign="center"] {
+  align-items: center;
+}
+
+meyu-mascot[valign="bottom"] {
+  align-items: flex-end;
+}
+
+/* Artwork Image — Always preserves original aspect ratio without distortion */
+meyu-mascot .meyu-mascot-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: var(--meyu-fit);
+  object-position: center bottom;
+  filter: var(--meyu-shadow);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* When an explicit height is set on the host, fit cleanly within both bounds */
+meyu-mascot[height]:not([height="auto"]) .meyu-mascot-img {
+  height: 100%;
+  width: auto;
+}
+
+meyu-mascot[width]:not([width="auto"])[height]:not([height="auto"]) .meyu-mascot-img {
+  width: 100%;
+  height: 100%;
+}
+
+/* Opaque card artwork treatment (e.g. Meyu_default.jpeg with solid black backdrop) */
+meyu-mascot[data-opaque="true"] .meyu-mascot-img {
+  border-radius: 10px;
+  object-position: center center;
+}
+
+/* Pose swap transition state */
+meyu-mascot.is-swapping .meyu-mascot-img {
+  opacity: 0.45;
+  transform: scale(0.96);
+}
+
+/* Shadow Presets */
+meyu-mascot[shadow="soft"] {
+  --meyu-shadow: drop-shadow(0 14px 18px rgba(30, 34, 38, 0.14));
+}
+
+meyu-mascot[shadow="subtle"] {
+  --meyu-shadow: drop-shadow(0 6px 10px rgba(30, 34, 38, 0.12));
+}
+
+meyu-mascot[shadow="dark"] {
+  --meyu-shadow: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.38));
+}
+
+/* ==========================================================================
+   Subtle Optional Animations
+   ========================================================================== */
+
+meyu-mascot[animation="float"] .meyu-mascot-img {
+  animation: meyuFloat 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+meyu-mascot[animation="breathe"] .meyu-mascot-img {
+  animation: meyuBreathe 4.2s ease-in-out infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+meyu-mascot[animation="nod"] .meyu-mascot-img {
+  animation: meyuNod 2.6s ease-in-out infinite;
+  transform-origin: center 70%;
+}
+
+meyu-mascot[animation="celebrate"] .meyu-mascot-img {
+  animation: meyuCelebrate 1.8s cubic-bezier(0.22, 1, 0.36, 1) 1, meyuFloat 5.5s ease-in-out 1.8s infinite;
+  transform-origin: center bottom;
+}
+
+meyu-mascot[animation="tilt"] .meyu-mascot-img {
+  animation: meyuTilt 3.2s ease-in-out infinite;
+  transform-origin: center 75%;
+}
+
+meyu-mascot[animation="pop"] .meyu-mascot-img {
+  animation: meyuPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes meyuFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes meyuBreathe {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.018);
+  }
+}
+
+@keyframes meyuNod {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  35% {
+    transform: rotate(-2.5deg) translateY(-2px);
+  }
+  70% {
+    transform: rotate(2deg) translateY(0px);
+  }
+}
+
+@keyframes meyuCelebrate {
+  0% {
+    transform: translateY(6px) scale(0.92);
+  }
+  40% {
+    transform: translateY(-8px) scale(1.04);
+  }
+  68% {
+    transform: translateY(0px) scale(0.99);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes meyuTilt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-3.5deg);
+  }
+}
+
+@keyframes meyuPop {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Respect Reduced Motion Preferences */
+@media (prefers-reduced-motion: reduce) {
+  meyu-mascot .meyu-mascot-img {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,2028 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PortForYow Web Studio — Build Your Personal Portfolio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Bricolage+Grotesque:wght@400;600;700;800&family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=DM+Serif+Display:ital@0;1&family=Dancing+Script:wght@500;700&family=Fira+Code:wght@400;600;700&family=Fraunces:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@300;400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800&family=Righteous&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@600;700;800&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="meyu-mascot.css" />
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <!-- Hidden file input for photo uploads (Hero portrait, About photo, Project covers) -->
+  <input type="file" id="imageUploadInput" accept="image/*" hidden />
+
+  <!-- =====================================================================
+       WEB STUDIO WORKSPACE
+       ===================================================================== -->
+  <div class="studio-app" id="studioApp" data-device="desktop" data-mode="edit" data-viewport="edit">
+    <!-- Top Studio Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="index.html" class="brand-link" title="Back to PortForYow Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="2" width="20" height="20" rx="4" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M7.5 8.5H16.5M12 8.5V16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+              <circle cx="15.8" cy="15.5" r="1.4" fill="#4E7276"/>
+            </svg>
+          </span>
+          <span class="brand-text">PortForYow</span>
+        </a>
+
+        <a href="portfolios.html" class="topbar-portfolios-link" id="studioPortfoliosLink" title="Back to Your PortForYows">
+          <span>← Your PortForYows</span>
+        </a>
+
+        <button class="btn-topbar" id="openLauncherBtn" title="Switch between Blank, Templates, or Surprise Me">
+          <span>+ New</span>
+        </button>
+
+        <div class="history-btns" role="group" aria-label="Undo and Redo">
+          <button class="icon-tb-btn" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶</button>
+          <button class="icon-tb-btn" id="redoBtn" title="Redo (Ctrl+Y)" disabled>↷</button>
+        </div>
+
+        <span class="mode-indicator" id="activeModeBadge">Blank Page</span>
+
+        <button class="btn-reroll" id="rerollSurpriseBtn" hidden title="Remix layout and style with your preferences">
+          ✦ Remix
+        </button>
+      </div>
+
+      <div class="topbar-center">
+        <div class="url-pill">
+          <span class="url-prefix">portforyow.com/</span>
+          <input type="text" id="studioHandle" value="your-name" maxlength="24" aria-label="Portfolio URL handle" />
+        </div>
+
+        <div class="viewport-tabs" role="group" aria-label="Device canvas">
+          <button class="vp-tab active" data-dev="desktop" title="Edit Desktop Layout">Desktop</button>
+          <button class="vp-tab" data-dev="mobile" title="Edit Mobile Layout (independent positions)">Mobile</button>
+        </div>
+
+        <div class="viewport-tabs" role="group" aria-label="Edit or Preview">
+          <button class="vp-tab active" data-editmode="edit">Edit</button>
+          <button class="vp-tab" data-editmode="preview">Preview</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="icon-tb-btn" id="touchSelectToggleBtn" title="Toggle Multi-Select Mode (same as holding Ctrl)">☑</button>
+        <button class="icon-tb-btn" id="shortcutsBtn" title="Keyboard &amp; Touch Controls">?</button>
+        <button class="btn-topbar btn-cloud-save" id="saveCloudBtn" data-sync="idle" title="Save to Your PortForYows (Ctrl+S)">
+          <span class="save-dot" aria-hidden="true"></span>
+          <span id="saveCloudLabel">Save</span>
+        </button>
+        <button class="btn-topbar" id="exportHtmlBtn" title="Download working standalone HTML portfolio">Export</button>
+        <button class="btn-deploy" id="publishStudioBtn">
+          <span class="live-dot"></span>
+          <span>Publish</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane Editor Body -->
+    <div class="workspace" id="workspace">
+      <!-- Left Rail + Expandable Tool Drawer -->
+      <aside class="left-panel" id="leftPanel" aria-label="Studio tools">
+        <nav class="tool-rail" aria-label="Tool categories">
+          <button class="rail-btn active" data-panel="sections">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="6" rx="1.5"/><rect x="3" y="12" width="18" height="9" rx="1.5"/></svg>
+            <span>Sections</span>
+          </button>
+          <button class="rail-btn" data-panel="elements">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M14 17.5h7M17.5 14v7"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Elements</span>
+          </button>
+          <button class="rail-btn" data-panel="icons">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            <span>Icons</span>
+          </button>
+          <button class="rail-btn" data-panel="animate">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="12" r="5"/><path d="M3 12h4"/><path d="M5 7h3"/><path d="M5 17h3"/></svg>
+            <span>Animate</span>
+          </button>
+          <button class="rail-btn" data-panel="style">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.5" fill="currentColor"/><circle cx="15" cy="10" r="1.5" fill="currentColor"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></svg>
+            <span>Theme</span>
+          </button>
+          <button class="rail-btn" data-panel="templates">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M9 21V9"/></svg>
+            <span>Templates</span>
+          </button>
+          <button class="rail-btn" data-panel="surprise">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z"/></svg>
+            <span>Surprise</span>
+          </button>
+        </nav>
+
+        <div class="tool-drawer">
+          <!-- Drawer 1: Add Portfolio Sections -->
+          <section class="drawer-section active" id="panel-sections">
+            <div class="drawer-header">
+              <h3>Add Sections</h3>
+              <p>Expand a category and click any section to add it to your portfolio.</p>
+            </div>
+            <div class="section-categories">
+              <!-- Category 1: Navbar -->
+              <details class="sec-cat-group" open>
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">☰</span><span>Navbar</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">3</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="navbar">
+                    <span class="cat-icon">☰</span>
+                    <div>
+                      <strong>Box Navbar</strong>
+                      <small>Full-width bar, monogram, links &amp; theme switch</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="pill-nav">
+                    <span class="cat-icon">⬭</span>
+                    <div>
+                      <strong>Floating Pill Navbar</strong>
+                      <small>Centered avatar pill nav &amp; raised contact CTA</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-navbar">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Navbar</strong>
+                      <small>Minimal empty top bar — customize brand, links &amp; CTA</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 2: Heroes & Headers -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">✦</span><span>Heroes &amp; Headers</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">10</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="blank-hero">
+                    <span class="cat-icon">□</span>
+                    <div>
+                      <strong>Blank Hero Canvas</strong>
+                      <small>Empty tall hero wireframe — add text, photos &amp; buttons</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="terminal-hero">
+                    <span class="cat-icon">&gt;_</span>
+                    <div>
+                      <strong>Terminal CLI Shell</strong>
+                      <small>Interactive Unix prompt, phosphor tabs &amp; bio</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="brutal-hero">
+                    <span class="cat-icon">■</span>
+                    <div>
+                      <strong>Neo-Brutalist Zine Hero</strong>
+                      <small>Chunky sticker ribbon, bold offset cards &amp; portrait</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="zen-hero">
+                    <span class="cat-icon">間</span>
+                    <div>
+                      <strong>Wabi-Sabi Zen Spread</strong>
+                      <small>Vertical marginalia, hanko stamp &amp; light studies</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="cyber-hero">
+                    <span class="cat-icon">◈</span>
+                    <div>
+                      <strong>Cyber-Grid Telemetry HUD</strong>
+                      <small>Coordinate brackets, vector specs &amp; dossier</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="deck-hero">
+                    <span class="cat-icon">⧉</span>
+                    <div>
+                      <strong>Card-Deck Gallery Hero</strong>
+                      <small>Split intro, tilted photo deck &amp; logo strip</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="bento">
+                    <span class="cat-icon">⊞</span>
+                    <div>
+                      <strong>Bento Grid Dashboard</strong>
+                      <small>Modular asymmetric profile &amp; stat tiles</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="dual-hero">
+                    <span class="cat-icon">◧</span>
+                    <div>
+                      <strong>50/50 Dual Split Hero</strong>
+                      <small>Contrast two crafts (e.g. Design + Code)</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="broadsheet-hero">
+                    <span class="cat-icon">📰</span>
+                    <div>
+                      <strong>Broadsheet Masthead</strong>
+                      <small>Newspaper masthead &amp; editorial columns</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="hero">
+                    <span class="cat-icon">✦</span>
+                    <div>
+                      <strong>Portrait Hero</strong>
+                      <small>Centered/split portrait &amp; typewriter pill</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 3: Projects & Galleries -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">▣</span><span>Projects &amp; Galleries</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">5</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="polaroid-board">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Polaroid Scrapbook Desk</strong>
+                      <small>Tilted photo prints, masking tape &amp; handwritten notes</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="projects">
+                    <span class="cat-icon">▣</span>
+                    <div>
+                      <strong>Project Showcase Cards</strong>
+                      <small>Case study grid with status badges &amp; tags</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="masonry">
+                    <span class="cat-icon">▥</span>
+                    <div>
+                      <strong>Masonry Visual Wall</strong>
+                      <small>Staggered multi-ratio gallery for shots &amp; art</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="index-table">
+                    <span class="cat-icon">≡</span>
+                    <div>
+                      <strong>Swiss Project Index</strong>
+                      <small>Filterable archive table (Year, Work, Stack)</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="os-desktop">
+                    <span class="cat-icon">🗔</span>
+                    <div>
+                      <strong>Retro OS Windows</strong>
+                      <small>Classic menu bar &amp; draggable desktop windows</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 4: About, Services & Experience -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">👤</span><span>About &amp; Experience</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">3</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="about">
+                    <span class="cat-icon">👤</span>
+                    <div>
+                      <strong>About Me &amp; Story</strong>
+                      <small>Photo, serif pull-quote &amp; expandable stories</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="experience">
+                    <span class="cat-icon">⏱</span>
+                    <div>
+                      <strong>Experience Timeline</strong>
+                      <small>Chronological roles, dates &amp; highlights</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="services">
+                    <span class="cat-icon">❖</span>
+                    <div>
+                      <strong>Services &amp; Toolbox</strong>
+                      <small>Capability rows with glossy badges &amp; tools</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 5: Skills & Credentials -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">★</span><span>Skills &amp; Credentials</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">3</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="skills">
+                    <span class="cat-icon">+</span>
+                    <div>
+                      <strong>Skills Index</strong>
+                      <small>Editorial hairline list with + markers</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="technologies">
+                    <span class="cat-icon">⌘</span>
+                    <div>
+                      <strong>Technologies Grid</strong>
+                      <small>Monochrome square icon &amp; stack cards</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="certifications">
+                    <span class="cat-icon">★</span>
+                    <div>
+                      <strong>Certifications</strong>
+                      <small>Filterable credential cards by category</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 6: Contact, FAQ & Footers -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">✉</span><span>Contact, FAQ &amp; Footers</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">4</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="contact">
+                    <span class="cat-icon">✉</span>
+                    <div>
+                      <strong>Contact Me</strong>
+                      <small>Copyable email, availability &amp; message form</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="faq-split">
+                    <span class="cat-icon">?</span>
+                    <div>
+                      <strong>FAQ Accordion + CTA</strong>
+                      <small>Expandable numbered Q&amp;As + direct email card</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="statement-footer">
+                    <span class="cat-icon">▬</span>
+                    <div>
+                      <strong>Statement Footer</strong>
+                      <small>Full-bleed dark CTA footer &amp; giant wordmark</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-footer">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Footer</strong>
+                      <small>Clean minimal footer bar with brand, links &amp; email</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 7: Blank Canvas & Wireframes -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">□</span><span>Blank Sections</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">7</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-section="blank-navbar">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Navbar</strong>
+                      <small>Empty top navigation bar ready to customize</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-hero">
+                    <span class="cat-icon">▢</span>
+                    <div>
+                      <strong>Blank Hero Canvas</strong>
+                      <small>Full-width tall hero box with inline block adder</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-full">
+                    <span class="cat-icon">▬</span>
+                    <div>
+                      <strong>Blank Full Section (12/12)</strong>
+                      <small>Full-width empty section — add text, photo, button or card</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-half">
+                    <span class="cat-icon">◧</span>
+                    <div>
+                      <strong>Blank Half Section (6/12)</strong>
+                      <small>Half-width blank block with an open slot beside it</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-third">
+                    <span class="cat-icon">⫼</span>
+                    <div>
+                      <strong>Blank Third Section (4/12)</strong>
+                      <small>One-third blank block for 3-column bento layouts</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-divider">
+                    <span class="cat-icon">—</span>
+                    <div>
+                      <strong>Blank Spacer / Divider</strong>
+                      <small>Adjustable breathing room or architectural hairline rule</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-section="blank-footer">
+                    <span class="cat-icon">▭</span>
+                    <div>
+                      <strong>Blank Footer</strong>
+                      <small>Minimal empty bottom bar with copyright &amp; links</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+
+              <!-- Category 8: Side-by-Side Split Rows -->
+              <details class="sec-cat-group">
+                <summary class="sec-cat-summary">
+                  <span class="sec-cat-left"><span class="sec-cat-dot">◫</span><span>Split Rows (Side-by-Side)</span></span>
+                  <span class="sec-cat-right"><span class="sec-cat-count">4</span><span class="sec-cat-chev">▾</span></span>
+                </summary>
+                <div class="sec-cat-items">
+                  <button class="catalog-item" data-add-split="work-about">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Work + About (60 / 40)</strong>
+                      <small>Projects on the left, About bio on the right</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="about-skills">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>About + Skills (50 / 50)</strong>
+                      <small>Balanced bio story beside skills index</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="exp-certs">
+                    <span class="cat-icon">◫</span>
+                    <div>
+                      <strong>Experience + Certs (60 / 40)</strong>
+                      <small>Role timeline paired with credentials</small>
+                    </div>
+                  </button>
+                  <button class="catalog-item" data-add-split="blank-pair">
+                    <span class="cat-icon">⊞</span>
+                    <div>
+                      <strong>Blank 50 / 50 Split Row</strong>
+                      <small>Two blank half sections side-by-side</small>
+                    </div>
+                  </button>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- Drawer 1B: Freeform Draggable Elements -->
+          <section class="drawer-section" id="panel-elements">
+            <div class="drawer-header">
+              <h3>Draggable Elements</h3>
+              <p>Drop freeform texts, buttons, cards, badges, or images anywhere — or drag ANY existing element on your page!</p>
+            </div>
+            <div class="section-catalog">
+              <button class="catalog-item" data-add-free="text">
+                <span class="cat-icon">𝐓</span>
+                <div>
+                  <strong>Freeform Heading / Text</strong>
+                  <small>Drag anywhere, double-click to rewrite</small>
+                </div>
+              </button>
+              <button class="catalog-item" data-add-free="button">
+                <span class="cat-icon">⬭</span>
+                <div>
+                  <strong>Action Button</strong>
+                  <small>Pill CTA button with custom fill</small>
+                </div>
+              </button>
+              <button class="catalog-item" data-add-free="card">
+                <span class="cat-icon">▢</span>
+                <div>
+                  <strong>Custom Floating Card</strong>
+                  <small>Title, body text &amp; tag card</small>
+                </div>
+              </button>
+              <button class="catalog-item" data-add-free="badge">
+                <span class="cat-icon">●</span>
+                <div>
+                  <strong>Live Status Sticker</strong>
+                  <small>Pulsing badge or award pill</small>
+                </div>
+              </button>
+              <button class="catalog-item" data-add-free="image">
+                <span class="cat-icon">🖼</span>
+                <div>
+                  <strong>Draggable Photo Frame</strong>
+                  <small>Upload &amp; position any image</small>
+                </div>
+              </button>
+              <button class="catalog-item" data-add-free="divider">
+                <span class="cat-icon">—</span>
+                <div>
+                  <strong>Accent Divider / Note</strong>
+                  <small>Minimal editorial label bar</small>
+                </div>
+              </button>
+            </div>
+
+            <div class="inspector-tip">
+              <strong>Pro Controls:</strong><br />
+              • <strong>Drag</strong> any text, card, or button<br />
+              • <strong>Double-click</strong> text to edit<br />
+              • <strong>Ctrl+Click</strong> toggle multi-select<br />
+              • <strong>Shift+Click</strong> range select<br />
+              • <strong>Drag empty area</strong> marquee box
+            </div>
+          </section>
+
+          <!-- Drawer 1B-2: App & Social Icons Library -->
+          <section class="drawer-section" id="panel-icons">
+            <div class="drawer-header">
+              <h3>App &amp; Social Icons</h3>
+              <p>Click any icon to drop it on your portfolio. <strong>Double-click</strong> an icon on the canvas to add or edit its link.</p>
+            </div>
+
+            <div class="control-group" style="margin-bottom:10px">
+              <input type="search" class="text-input" id="iconSearchInput" placeholder="Search Facebook, GitHub, Gmail..." aria-label="Search app icons" />
+            </div>
+
+            <div class="control-group" style="margin-bottom:10px">
+              <label class="control-label">Default Style</label>
+              <div class="segmented-row" id="iconDefaultStyleGroup">
+                <button type="button" class="seg-btn active" data-icon-style="circle">Circle</button>
+                <button type="button" class="seg-btn" data-icon-style="rounded">Square</button>
+                <button type="button" class="seg-btn" data-icon-style="pill">Pill</button>
+                <button type="button" class="seg-btn" data-icon-style="bare">Bare</button>
+              </div>
+            </div>
+
+            <div class="icon-cat-tabs" id="iconCatTabs">
+              <button type="button" class="icon-cat-chip active" data-icon-cat="all">All</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="social">Social</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="dev">Dev</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="creative">Creative</button>
+              <button type="button" class="icon-cat-chip" data-icon-cat="contact">Contact</button>
+            </div>
+
+            <div class="icon-catalog-grid" id="iconCatalogGrid"></div>
+
+            <div class="inspector-tip" style="margin-top:12px">
+              <strong>Tip:</strong> Double-click any dropped icon to enter your link URL, or customize its link, size, shape, and color in the right <strong>Inspector</strong>.
+            </div>
+          </section>
+
+          <!-- Drawer 1C: Component Animations (Left Tab) -->
+          <section class="drawer-section" id="panel-animate">
+            <div class="drawer-header">
+              <h3>Animations</h3>
+              <p>Drag any animation directly onto a canvas component, or click to apply it to the selected component.</p>
+            </div>
+
+            <div class="anim-target-banner" id="animTargetBanner">
+              <span class="anim-target-dot"></span>
+              <span id="animTargetLabel">Select a component on the canvas</span>
+            </div>
+
+            <div class="segmented-row anim-cat-tabs" id="animCategoryTabs">
+              <button type="button" class="seg-btn active" data-anim-cat="all">All</button>
+              <button type="button" class="seg-btn" data-anim-cat="entrance">Entrance</button>
+              <button type="button" class="seg-btn" data-anim-cat="motion">Motion</button>
+            </div>
+
+            <div class="anim-presets-grid" id="animPresetsGrid"></div>
+
+            <div class="anim-drawer-foot">
+              <button type="button" class="btn-secondary-full" id="playAllAnimsLeftBtn">▶ Replay All Page Animations</button>
+            </div>
+          </section>
+
+          <!-- Drawer 2: Theme & Design Controls -->
+          <section class="drawer-section" id="panel-style">
+            <div class="drawer-header">
+              <h3>Theme &amp; Styling</h3>
+              <p>Shape the visual mood, palette, typography, and card finish of your portfolio.</p>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Page Architecture</label>
+              <div class="segmented-row" id="pageShellSelector">
+                <button class="seg-btn active" data-shell="standard">Top-Down</button>
+                <button class="seg-btn" data-shell="sidebar">Sticky Sidebar</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Color Palette Presets</label>
+              <div class="mini-swatches" id="sidebarPalettes"></div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Custom Palette</label>
+              <div class="color-pickers-row">
+                <label class="color-field">
+                  <span>Page</span>
+                  <input type="color" id="inputPageBg" value="#111111" />
+                </label>
+                <label class="color-field">
+                  <span>Card</span>
+                  <input type="color" id="inputCardBg" value="#1A1A1A" />
+                </label>
+                <label class="color-field">
+                  <span>Text</span>
+                  <input type="color" id="inputInkColor" value="#E8E8E8" />
+                </label>
+                <label class="color-field">
+                  <span>Accent</span>
+                  <input type="color" id="inputAccentColor" value="#E5E2DF" />
+                </label>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Typography Pairing</label>
+              <div class="segmented-col" id="fontSelector">
+                <button class="seg-btn active" data-font="editorial">Montserrat + Playfair Serif</button>
+                <button class="seg-btn" data-font="atelier">Instrument Serif + Jakarta</button>
+                <button class="seg-btn" data-font="tech">JetBrains Mono + Modern</button>
+                <button class="seg-btn" data-font="expressive">Syne Display + Inter</button>
+                <button class="seg-btn" data-font="warm">Fraunces Serif + Space Grotesk</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Custom Site Fonts</label>
+              <div class="font-select-stack">
+                <label class="select-field">
+                  <span>Heading Font</span>
+                  <select class="studio-select" id="globalHeadingFont" aria-label="Global heading font">
+                    <option value="'Montserrat', sans-serif">Montserrat</option>
+                    <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+                    <option value="'Inter', sans-serif">Inter</option>
+                    <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+                    <option value="'Syne', sans-serif">Syne (Display)</option>
+                    <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
+                    <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
+                    <option value="'Fraunces', Georgia, serif">Fraunces</option>
+                    <option value="'Lora', Georgia, serif">Lora</option>
+                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                    <option value="'Space Mono', monospace">Space Mono</option>
+                    <option value="'Caveat', cursive">Caveat (Handwritten)</option>
+                  </select>
+                </label>
+                <label class="select-field">
+                  <span>Body Font</span>
+                  <select class="studio-select" id="globalBodyFont" aria-label="Global body font">
+                    <option value="'Montserrat', sans-serif">Montserrat</option>
+                    <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+                    <option value="'Inter', sans-serif">Inter</option>
+                    <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+                    <option value="'Syne', sans-serif">Syne (Display)</option>
+                    <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
+                    <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
+                    <option value="'Fraunces', Georgia, serif">Fraunces</option>
+                    <option value="'Lora', Georgia, serif">Lora</option>
+                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                    <option value="'Space Mono', monospace">Space Mono</option>
+                    <option value="'Caveat', cursive">Caveat (Handwritten)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Card Surface Style</label>
+              <div class="segmented-col" id="surfaceSelector">
+                <button class="seg-btn active" data-surface="hairline">Editorial Hairline Borders</button>
+                <button class="seg-btn" data-surface="elevated">Soft Elevated Cards</button>
+                <button class="seg-btn" data-surface="glass">Liquid Glass Aurora</button>
+                <button class="seg-btn" data-surface="brutal">Neo-Brutalist Hard Offset</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Section Heading Style</label>
+              <div class="segmented-row" id="headingStyleSelector">
+                <button class="seg-btn active" data-hstyle="clean">Clean</button>
+                <button class="seg-btn" data-hstyle="gallery">Gallery</button>
+                <button class="seg-btn" data-hstyle="ruled">Ruled</button>
+                <button class="seg-btn" data-hstyle="split-tone">Split</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label class="control-label">Corner Roundness</label>
+              <div class="segmented-row" id="radiusSelector">
+                <button class="seg-btn" data-radius="6px">Sharp</button>
+                <button class="seg-btn active" data-radius="20px">Smooth</button>
+                <button class="seg-btn" data-radius="32px">Soft</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Drawer 3: Ready-Made Templates -->
+          <section class="drawer-section" id="panel-templates">
+            <div class="drawer-header">
+              <h3>Ready-Made Templates</h3>
+              <p>Load a complete full-page personal portfolio layout in one click.</p>
+            </div>
+            <div class="drawer-mascot-banner">
+              <meyu-mascot pose="presenting" width="52px" height="52px" shadow="subtle" decorative></meyu-mascot>
+              <span><strong>Meyu's Picks:</strong> Every starter is fully editable once loaded.</span>
+            </div>
+            <div class="sidebar-templates" id="sidebarTemplateList"></div>
+          </section>
+
+          <!-- Drawer 4: Surprise Me Shortcut -->
+          <section class="drawer-section" id="panel-surprise">
+            <div class="drawer-header">
+              <h3>Surprise Me ✦</h3>
+              <p>Generate a tailored multi-section portfolio from your style preferences.</p>
+            </div>
+            <div class="surprise-side-card">
+              <div class="surprise-side-mascot">
+                <meyu-mascot pose="encouraging" width="76px" height="76px" animation="breathe" shadow="subtle" decorative></meyu-mascot>
+              </div>
+              <p>Pick your preferred color mood, layout style, theme, and typography — or trigger an instant creative remix.</p>
+              <button class="btn-primary-full" id="openSurpriseWizardBtn">Open Preference Wizard ✦</button>
+              <button class="btn-secondary-full" id="instantRandomBtn">Instant Wildcard Portfolio</button>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Center Portfolio Website Canvas -->
+      <main class="canvas-viewport" id="canvasViewport">
+        <!-- Canva-style Floating Contextual Component Pop-up Bar -->
+        <div class="selection-float-bar" id="selectionFloatBar" hidden role="toolbar" aria-label="Selected component options">
+          <div class="sfb-pill">
+            <span class="sel-count-pill" id="selCountLabel" hidden>2 selected</span>
+
+            <button type="button" class="sfb-btn sfb-text-btn" id="barEditBtn" title="Edit selected component">
+              <span>Edit</span>
+            </button>
+
+            <span class="sfb-sep"></span>
+
+            <button type="button" class="sfb-btn sfb-text-btn" id="barReplaceBtn" hidden title="Replace photo / image">
+              <span>Replace</span>
+            </button>
+
+            <!-- Color Swatch Dots (Fill, Text, Border) -->
+            <div class="sfb-colors" role="group" aria-label="Component colors">
+              <button type="button" class="sfb-color-dot" id="barColorBgBtn" data-pop-trigger="color-bg" title="Background fill color">
+                <span class="sfb-dot-swatch" id="barColorBgSwatch" style="background:#3B6E72"></span>
+              </button>
+              <button type="button" class="sfb-color-dot sfb-color-text-btn" id="barColorTextBtn" data-pop-trigger="color-text" title="Text color">
+                <span class="sfb-text-a">A</span>
+                <span class="sfb-text-bar" id="barColorTextSwatch" style="background:#9A5226"></span>
+              </button>
+              <button type="button" class="sfb-color-dot sfb-color-border-btn" id="barColorBorderBtn" data-pop-trigger="color-border" title="Border color">
+                <span class="sfb-border-ring" id="barColorBorderSwatch" style="border-color:#DE5F1A"></span>
+              </button>
+            </div>
+
+            <!-- Border / Stroke Weight -->
+            <button type="button" class="sfb-btn sfb-icon-btn" id="barBorderBtn" data-pop-trigger="border" title="Border style &amp; weight" aria-label="Border style">
+              <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
+                <rect x="2" y="3" width="14" height="1.5" rx="0.75" fill="currentColor"/>
+                <rect x="2" y="7.2" width="14" height="2.6" rx="1" fill="currentColor"/>
+                <rect x="2" y="12.2" width="14" height="3.8" rx="1" fill="currentColor"/>
+              </svg>
+            </button>
+
+            <!-- Corner Rounding -->
+            <button type="button" class="sfb-btn sfb-icon-btn" id="barRadiusBtn" data-pop-trigger="radius" title="Corner rounding" aria-label="Corner rounding">
+              <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M4 14V10a6 6 0 0 1 6-6h4"/>
+              </svg>
+            </button>
+
+            <!-- Flip -->
+            <button type="button" class="sfb-btn sfb-text-btn" id="barFlipBtn" data-pop-trigger="flip" title="Flip horizontally or vertically">
+              <span>Flip</span>
+            </button>
+
+            <!-- Transparency / Opacity -->
+            <button type="button" class="sfb-btn sfb-icon-btn" id="barOpacityBtn" data-pop-trigger="opacity" title="Transparency" aria-label="Transparency">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1" y="1" width="3.5" height="3.5" rx="0.5"/>
+                <rect x="8" y="1" width="3.5" height="3.5" rx="0.5" opacity="0.5"/>
+                <rect x="4.5" y="4.5" width="3.5" height="3.5" rx="0.5" opacity="0.75"/>
+                <rect x="11.5" y="4.5" width="3.5" height="3.5" rx="0.5" opacity="0.25"/>
+                <rect x="1" y="8" width="3.5" height="3.5" rx="0.5" opacity="0.75"/>
+                <rect x="8" y="8" width="3.5" height="3.5" rx="0.5" opacity="0.35"/>
+                <rect x="4.5" y="11.5" width="3.5" height="3.5" rx="0.5" opacity="0.5"/>
+                <rect x="11.5" y="11.5" width="3.5" height="3.5" rx="0.5" opacity="0.15"/>
+              </svg>
+            </button>
+
+            <span class="sfb-sep"></span>
+
+            <!-- Animate -->
+            <button type="button" class="sfb-btn sfb-text-btn sfb-animate-btn" id="barAnimateBtn" title="Add or change animation">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="15" cy="12" r="5"/>
+                <path d="M3 12h4"/><path d="M5 7h3"/><path d="M5 17h3"/>
+              </svg>
+              <span id="barAnimateLabel">Animate</span>
+            </button>
+
+            <!-- Position & Layering -->
+            <button type="button" class="sfb-btn sfb-text-btn" id="barPositionBtn" data-pop-trigger="position" title="Position, layer order &amp; alignment">
+              <span>Position</span>
+            </button>
+          </div>
+
+          <!-- Popover Panels anchored cleanly under the floating pill -->
+          <div class="sfb-popover" id="sfbPopover" hidden>
+            <!-- Color Picker Popover -->
+            <div class="sfb-pop-body" data-pop-panel="color" hidden>
+              <div class="sfb-pop-head">
+                <strong id="sfbColorPopTitle">Fill Color</strong>
+                <button type="button" class="btn-tiny" id="sfbColorClearBtn">Clear</button>
+              </div>
+              <div class="sfb-pop-color-picker">
+                <input type="color" id="sfbColorInput" value="#4E7276" />
+                <span id="sfbColorHex">#4E7276</span>
+              </div>
+              <div class="sfb-pop-swatches" id="sfbPopSwatches">
+                <button type="button" class="q-swatch" data-pop-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#111111" style="background:#111111" title="Black"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#FAF8F4" style="background:#FAF8F4" title="Warm Paper"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#3B6E72" style="background:#3B6E72" title="Teal"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#9A5226" style="background:#9A5226" title="Terracotta"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                <button type="button" class="q-swatch" data-pop-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                <button type="button" class="q-swatch q-transparent" data-pop-swatch="transparent" title="Transparent">∅</button>
+              </div>
+            </div>
+
+            <!-- Border / Stroke Popover -->
+            <div class="sfb-pop-body" data-pop-panel="border" hidden>
+              <div class="sfb-pop-head">
+                <strong>Border Style</strong>
+                <button type="button" class="btn-tiny" id="sfbBorderClearBtn">None</button>
+              </div>
+              <div class="segmented-row" style="margin-bottom:10px" id="sfbBorderStyleRow">
+                <button type="button" class="seg-btn active" data-bstyle="solid">Solid</button>
+                <button type="button" class="seg-btn" data-bstyle="dashed">Dashed</button>
+                <button type="button" class="seg-btn" data-bstyle="dotted">Dotted</button>
+              </div>
+              <label class="range-field">
+                <span>Border Weight: <strong id="sfbBorderWidthVal">0px</strong></span>
+                <input type="range" id="sfbBorderWidth" min="0" max="10" value="0" />
+              </label>
+            </div>
+
+            <!-- Corner Rounding Popover -->
+            <div class="sfb-pop-body" data-pop-panel="radius" hidden>
+              <div class="sfb-pop-head">
+                <strong>Corner Rounding</strong>
+                <button type="button" class="btn-tiny" id="sfbRadiusResetBtn">Auto</button>
+              </div>
+              <label class="range-field" style="margin-bottom:10px">
+                <span>Radius: <strong id="sfbRadiusVal">Auto</strong></span>
+                <input type="range" id="sfbRadiusSlider" min="0" max="64" value="12" />
+              </label>
+              <div class="segmented-row">
+                <button type="button" class="seg-btn" data-pop-rad="0">Sharp</button>
+                <button type="button" class="seg-btn" data-pop-rad="16">Smooth</button>
+                <button type="button" class="seg-btn" data-pop-rad="999">Pill</button>
+              </div>
+            </div>
+
+            <!-- Flip Popover -->
+            <div class="sfb-pop-body" data-pop-panel="flip" hidden>
+              <div class="sfb-pop-head">
+                <strong>Flip Component</strong>
+              </div>
+              <div class="segmented-col">
+                <button type="button" class="seg-btn" id="sfbFlipHBtn">⇄ Flip Horizontal</button>
+                <button type="button" class="seg-btn" id="sfbFlipVBtn">⇅ Flip Vertical</button>
+              </div>
+            </div>
+
+            <!-- Transparency Popover -->
+            <div class="sfb-pop-body" data-pop-panel="opacity" hidden>
+              <div class="sfb-pop-head">
+                <strong>Transparency</strong>
+                <strong id="sfbOpacityVal">100%</strong>
+              </div>
+              <label class="range-field">
+                <input type="range" id="sfbOpacitySlider" min="15" max="100" value="100" />
+              </label>
+            </div>
+
+            <!-- Position / Layers / Multi-Align Popover -->
+            <div class="sfb-pop-body" data-pop-panel="position" hidden>
+              <div class="sfb-pop-head">
+                <strong>Position &amp; Layers</strong>
+              </div>
+              <div class="sfb-pos-grid" style="margin-bottom:8px">
+                <button type="button" class="seg-btn" id="barLayerUpBtn">↑ Forward</button>
+                <button type="button" class="seg-btn" id="barLayerDownBtn">↓ Backward</button>
+                <button type="button" class="seg-btn" id="barDuplicateBtn">⧉ Duplicate</button>
+                <button type="button" class="seg-btn" id="barLockBtn">🔓 Lock</button>
+              </div>
+              <div class="sfb-multi-block" id="multiAlignGroup" hidden>
+                <span class="control-label" style="margin-bottom:5px">Align &amp; Distribute</span>
+                <div class="sfb-align-grid">
+                  <button type="button" class="seg-btn" data-align="left" title="Align Left">⫦</button>
+                  <button type="button" class="seg-btn" data-align="center-h" title="Align Center">⫶</button>
+                  <button type="button" class="seg-btn" data-align="right" title="Align Right">⫥</button>
+                  <button type="button" class="seg-btn" data-align="top" title="Align Top">⊤</button>
+                  <button type="button" class="seg-btn" data-align="center-v" title="Align Middle">╂</button>
+                  <button type="button" class="seg-btn" data-align="bottom" title="Align Bottom">⊥</button>
+                  <button type="button" class="seg-btn" data-align="dist-h" title="Distribute Horizontally">⇔</button>
+                  <button type="button" class="seg-btn" data-align="dist-v" title="Distribute Vertically">⇕</button>
+                </div>
+                <button type="button" class="seg-btn" id="barGroupBtn" style="width:100%;margin-top:6px;text-align:center">⊞ Group Selection</button>
+              </div>
+              <div class="segmented-row" style="margin-top:8px">
+                <button type="button" class="seg-btn" id="barResetPosBtn">↺ Reset</button>
+                <button type="button" class="seg-btn danger-text" id="barDeleteElBtn">✕ Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="site-shell" id="siteShell">
+          <div class="pf-canvas" id="pfCanvas" data-font="editorial" data-surface="hairline">
+            <!-- Magnetic Snap Alignment Guides & Live Pixel Distance Measurements -->
+            <div class="el-snap-guide guide-v" id="elGuideV" hidden></div>
+            <div class="el-snap-guide guide-h" id="elGuideH" hidden></div>
+            <div class="pf-measure-layer" id="measureLayer" aria-hidden="true"></div>
+            <!-- Rubber-band Marquee Selection Box -->
+            <div class="marquee-box" id="marqueeBox" hidden></div>
+
+            <!-- Floating Selected Component Quick Actions (unclipped, upright above top-right of selected element) -->
+            <div class="el-quick-bar" id="elQuickBar" hidden>
+              <button type="button" class="el-quick-btn" id="quickLockBtn" title="Lock / Unlock (Ctrl+L)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path id="quickLockShackle" d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+              </button>
+              <button type="button" class="el-quick-btn" id="quickDupBtn" title="Duplicate (Ctrl+D)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button type="button" class="el-quick-btn danger" id="quickDelBtn" title="Delete / Hide (Del)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>
+            </div>
+            <button type="button" class="el-rot-float" id="elRotFloat" hidden title="Drag to rotate (Shift snaps 15°)" aria-label="Rotate component">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+
+            <!-- Blank Page Empty Prompt (visible ONLY when 0 sections & 0 free elements exist) -->
+            <div class="blank-state" id="blankState" hidden>
+              <div class="blank-mascot-wrap">
+                <meyu-mascot
+                  id="blankStateMeyu"
+                  pose="encouraging"
+                  width="136px"
+                  height="136px"
+                  animation="breathe"
+                  shadow="soft"
+                  alt="Meyu encouraging you to start building your portfolio"
+                ></meyu-mascot>
+              </div>
+              <div class="blank-badge">Blank Portfolio Page</div>
+              <h2>Start building from a <em>blank canvas.</em></h2>
+              <p>Add full sections from <strong>Sections</strong>, drop freeform blocks from <strong>Elements</strong>, or ask <strong>Meyu</strong> in the bottom right to design your portfolio for you.</p>
+              <div class="blank-quick-actions">
+                <button class="btn-blank-action" data-quick-section="bento">+ Add Bento Grid</button>
+                <button class="btn-blank-action" data-quick-section="hero">+ Add Editorial Hero</button>
+                <button class="btn-blank-action" data-quick-free="card">+ Drop Free Card</button>
+                <button class="btn-blank-action" id="blankToChoicesBtn">Switch Start Mode</button>
+              </div>
+            </div>
+
+            <!-- Live Portfolio Sections Render Here -->
+            <div class="pf-sections-root" id="sectionsRoot"></div>
+
+            <!-- Standalone Freeform Draggable Elements Layer -->
+            <div class="pf-free-layer" id="freeLayer"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Contextual Inspector Panel + Pinned Bottom Meyu AI Stage -->
+      <aside class="right-panel" id="rightPanel" aria-label="Inspector">
+        <div class="right-panel-scroll">
+        <!-- Element / Multi-Selection Inspector (Canva-inspired Simple Grouped Settings) -->
+        <div id="elementInspector" hidden>
+          <div class="inspector-header">
+            <span class="insp-badge" id="elInspBadge">Element</span>
+            <button class="btn-tiny" id="backToSectionInspBtn">Section ↗</button>
+          </div>
+
+          <div class="device-context-pill" id="elDeviceContext">Editing: Desktop Layout</div>
+
+          <!-- Compact Top Quick Actions Strip -->
+          <div class="insp-quick-actions" role="group" aria-label="Quick element actions">
+            <button type="button" class="insp-qa-btn" id="inspElDupBtn" title="Duplicate (Ctrl+D)">
+              <span class="insp-qa-ico">⧉</span>
+              <span>Duplicate</span>
+            </button>
+            <button type="button" class="insp-qa-btn" id="inspElLockBtn" title="Lock / Unlock">
+              <span class="insp-qa-ico">🔓</span>
+              <span id="inspElLockLabel">Lock</span>
+            </button>
+            <button type="button" class="insp-qa-btn" id="inspElResetBtn" title="Reset position & transform">
+              <span class="insp-qa-ico">↺</span>
+              <span>Reset</span>
+            </button>
+            <button type="button" class="insp-qa-btn danger" id="inspElDeleteBtn" title="Delete / Hide">
+              <span class="insp-qa-ico">✕</span>
+              <span>Delete</span>
+            </button>
+          </div>
+
+          <!-- Icon Properties Inspector (Shown only when an App/Social Icon is selected) -->
+          <div class="control-group icon-props-card" id="elIconSection" hidden>
+            <div class="icon-props-head">
+              <label class="control-label" style="margin:0">Icon Properties</label>
+              <button type="button" class="btn-tiny" id="inspIconOpenLinkModalBtn">🔗 Edit Link</button>
+            </div>
+
+            <label class="select-field" style="margin-bottom:8px">
+              <span>App Icon</span>
+              <select class="studio-select" id="inspIconAppSelect" aria-label="Change app icon"></select>
+            </label>
+
+            <div style="margin-bottom:8px">
+              <label class="select-field" style="margin-bottom:5px">
+                <span>Link URL (or double-click icon)</span>
+                <div class="icon-url-row">
+                  <input type="text" class="text-input" id="inspIconUrl" placeholder="https://github.com/username" />
+                  <a class="btn-tiny icon-test-link" id="inspIconTestLink" href="#" target="_blank" rel="noopener noreferrer" title="Open link in new tab">↗</a>
+                </div>
+              </label>
+              <label class="toggle-line" style="padding:6px 9px;font-size:0.74rem">
+                <span>Open in new tab</span>
+                <input type="checkbox" id="inspIconNewTab" checked />
+              </label>
+            </div>
+
+            <div style="margin-bottom:8px">
+              <label class="control-label" style="margin-bottom:5px">Shape &amp; Style</label>
+              <div class="segmented-row" id="inspIconShapeGroup">
+                <button type="button" class="seg-btn active" data-ishape="circle">Circle</button>
+                <button type="button" class="seg-btn" data-ishape="rounded">Box</button>
+                <button type="button" class="seg-btn" data-ishape="pill">Pill</button>
+                <button type="button" class="seg-btn" data-ishape="bare">Bare</button>
+              </div>
+            </div>
+
+            <label class="range-field" style="margin-bottom:9px">
+              <span>Icon Size: <strong id="inspIconSizeVal">48px</strong></span>
+              <input type="range" id="inspIconSize" min="24" max="96" step="2" value="48" />
+            </label>
+
+            <div style="margin-bottom:8px">
+              <label class="control-label" style="margin-bottom:5px">Color Preset</label>
+              <div class="segmented-row" style="margin-bottom:7px">
+                <button type="button" class="seg-btn" id="inspIconBrandColorBtn">Brand Color</button>
+                <button type="button" class="seg-btn" id="inspIconMonoColorBtn">Monochrome</button>
+              </div>
+              <div class="color-pickers-row" style="grid-template-columns:1fr 1fr">
+                <label class="color-field"><span>Icon</span><input type="color" id="inspIconColor" value="#FFFFFF" /></label>
+                <label class="color-field"><span>Badge Fill</span><input type="color" id="inspIconBg" value="#1877F2" /></label>
+              </div>
+            </div>
+
+            <div>
+              <label class="toggle-line" style="padding:6px 9px;font-size:0.74rem;margin-bottom:6px">
+                <span>Show App Label</span>
+                <input type="checkbox" id="inspIconShowLabel" />
+              </label>
+              <input type="text" class="text-input" id="inspIconLabelInput" placeholder="Custom label (e.g. Follow me)" />
+            </div>
+          </div>
+
+          <!-- GROUP 1: TEXT (Font, Color, Size, Alignment & Spacing — Canva-style) -->
+          <details class="insp-card" id="inspGroupText" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Text</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <!-- Direct Text Color Row (no mode switcher!) -->
+              <div class="canva-color-item" data-color-group="color">
+                <div class="canva-color-row" data-color-toggle="color" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-icon is-text-icon">
+                    <span>A</span>
+                    <i id="elTextColorBar" style="background:#E8E8E8"></i>
+                  </span>
+                  <div class="canva-color-meta">
+                    <strong id="elTextColorTitle">Text color</strong>
+                    <small id="elTextColorHex">Auto</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="color" title="Reset text color" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="color" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom text color">
+                      <input type="color" id="elTextColor" value="#E8E8E8" aria-label="Custom text color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#111111" style="background:#111111" title="Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#94A3B8" style="background:#94A3B8" title="Slate"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#38BDF8" style="background:#38BDF8" title="Sky"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="color" data-swatch="#D4FF3F" style="background:#D4FF3F" title="Lime"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="font-select-stack" style="margin-top:8px">
+                <select class="studio-select" id="elFontFamily" aria-label="Selected element font family">
+                  <option value="">Theme Default (Inherit)</option>
+                  <option value="'Montserrat', sans-serif">Montserrat</option>
+                  <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+                  <option value="'Inter', sans-serif">Inter</option>
+                  <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+                  <option value="'Syne', sans-serif">Syne (Display)</option>
+                  <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
+                  <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
+                  <option value="'Fraunces', Georgia, serif">Fraunces</option>
+                  <option value="'Lora', Georgia, serif">Lora</option>
+                  <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                  <option value="'Space Mono', monospace">Space Mono</option>
+                  <option value="'Caveat', cursive">Caveat (Handwritten)</option>
+                </select>
+                <div class="font-weight-row">
+                  <select class="studio-select" id="elFontWeight" aria-label="Selected element font weight">
+                    <option value="">Weight: Auto</option>
+                    <option value="300">Light (300)</option>
+                    <option value="400">Regular (400)</option>
+                    <option value="500">Medium (500)</option>
+                    <option value="600">SemiBold (600)</option>
+                    <option value="700">Bold (700)</option>
+                    <option value="800">ExtraBold (800)</option>
+                    <option value="900">Black (900)</option>
+                  </select>
+                  <button type="button" class="seg-btn font-style-btn" id="elItalicBtn" title="Toggle Italic"><em>I</em></button>
+                  <button type="button" class="seg-btn font-style-btn" id="elUpperBtn" title="Toggle Uppercase">AA</button>
+                </div>
+              </div>
+
+              <div class="segmented-row" id="elAlignGroup" style="margin-top:8px;margin-bottom:9px">
+                <button type="button" class="seg-btn" data-el-align="left" title="Align Left">Left</button>
+                <button type="button" class="seg-btn" data-el-align="center" title="Align Center">Center</button>
+                <button type="button" class="seg-btn" data-el-align="right" title="Align Right">Right</button>
+              </div>
+
+              <label class="range-field">
+                <span>Size: <strong id="elFontSizeVal">Auto</strong></span>
+                <input type="range" id="elFontSize" min="11" max="84" value="16" />
+              </label>
+              <label class="range-field" style="margin-top:8px">
+                <span>Letter Spacing: <strong id="elTrackingVal">Auto</strong></span>
+                <input type="range" id="elTracking" min="-6" max="24" value="0" />
+              </label>
+            </div>
+          </details>
+
+          <!-- GROUP 2: STYLE (Background, Border & Transparency — Canva-style) -->
+          <details class="insp-card" id="inspGroupStyle" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Style</span>
+              <span class="insp-card-head-right">
+                <button type="button" class="btn-tiny" id="elClearColorsBtn" title="Reset all styling on this component">Reset</button>
+                <span class="insp-card-chevron" aria-hidden="true">▾</span>
+              </span>
+            </summary>
+            <div class="insp-card-body">
+              <!-- Direct Background Fill Row -->
+              <div class="canva-color-item" data-color-group="bg">
+                <div class="canva-color-row" data-color-toggle="bg" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-dot" id="elBgColorDot" style="background:#1A1A1A"></span>
+                  <div class="canva-color-meta">
+                    <strong>Background</strong>
+                    <small id="elBgColorHex">Auto</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="bg" title="Reset background" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="bg" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom background color">
+                      <input type="color" id="elBgColor" value="#1A1A1A" aria-label="Custom background color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch c-transparent" data-color-prop="bg" data-swatch="transparent" title="Transparent">∅</button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#111111" style="background:#111111" title="Noir Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FAF8F4" style="background:#FAF8F4" title="Warm Paper"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#06B6D4" style="background:#06B6D4" title="Cyan"></button>
+                    <button type="button" class="c-swatch" data-color-prop="bg" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                  </div>
+                  <div class="grad-swatch-row" id="elGradSwatches" style="margin-top:8px">
+                    <span class="swatch-target-label">Gradients</span>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#FF4D2E,#4F46E5)" style="background:linear-gradient(135deg,#FF4D2E,#4F46E5)" title="Sunset Cobalt"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#0B0F19,#4F46E5)" style="background:linear-gradient(135deg,#0B0F19,#4F46E5)" title="Midnight"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#059669,#D4FF3F)" style="background:linear-gradient(135deg,#059669,#D4FF3F)" title="Botanical Volt"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#EC4899,#F59E0B)" style="background:linear-gradient(135deg,#EC4899,#F59E0B)" title="Peach Rose"></button>
+                    <button type="button" class="g-swatch" data-grad="linear-gradient(135deg,#1E1B4B,#06B6D4)" style="background:linear-gradient(135deg,#1E1B4B,#06B6D4)" title="Cyber Ocean"></button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Direct Border Color Row -->
+              <div class="canva-color-item" data-color-group="border" style="margin-top:6px">
+                <div class="canva-color-row" data-color-toggle="border" role="button" tabindex="0" aria-expanded="false">
+                  <span class="canva-color-ring" id="elBorderColorRing" style="border-color:#4F46E5"></span>
+                  <div class="canva-color-meta">
+                    <strong>Border</strong>
+                    <small id="elBorderColorHex">None</small>
+                  </div>
+                  <button type="button" class="canva-color-clear" data-clear-color="border" title="Clear border" hidden>✕</button>
+                  <span class="canva-row-caret" aria-hidden="true">▾</span>
+                </div>
+                <div class="canva-color-drawer" data-color-drawer="border" hidden>
+                  <div class="canva-swatch-grid">
+                    <label class="canva-custom-wheel" title="Pick custom border color">
+                      <input type="color" id="elBorderColor" value="#4F46E5" aria-label="Custom border color" />
+                      <span>+</span>
+                    </label>
+                    <button type="button" class="c-swatch c-transparent" data-color-prop="border" data-swatch="transparent" title="None">∅</button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#111111" style="background:#111111" title="Black"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#94A3B8" style="background:#94A3B8" title="Slate"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#4F46E5" style="background:#4F46E5" title="Indigo"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#06B6D4" style="background:#06B6D4" title="Cyan"></button>
+                    <button type="button" class="c-swatch" data-color-prop="border" data-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="range-field" style="margin-top:10px">
+                <span>Transparency: <strong id="elOpacityVal">100%</strong></span>
+                <input type="range" id="elOpacity" min="15" max="100" value="100" />
+              </label>
+            </div>
+          </details>
+
+          <!-- GROUP 3: ANIMATION -->
+          <details class="insp-card" id="elAnimationSection" open>
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Animation</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <div class="current-anim-empty" id="curAnimEmpty">
+                <div class="cur-anim-empty-copy">
+                  <strong>None</strong>
+                  <small>Drag from Animate or click Browse</small>
+                </div>
+                <button type="button" class="btn-tiny" id="openAnimTabBtn">Browse ←</button>
+              </div>
+
+              <div class="current-anim-card" id="curAnimActive" hidden>
+                <div class="cur-anim-top">
+                  <div class="cur-anim-meta">
+                    <span class="cur-anim-icon" id="curAnimIcon">✦</span>
+                    <div>
+                      <strong id="curAnimName">Rise</strong>
+                      <small id="curAnimCategory">Entrance</small>
+                    </div>
+                  </div>
+                  <div class="cur-anim-actions">
+                    <button type="button" class="insp-mini-btn" id="curAnimReplayBtn" title="Replay animation">▶</button>
+                    <button type="button" class="btn-tiny" id="curAnimChangeBtn" title="Change animation in left tab">Change</button>
+                    <button type="button" class="insp-mini-btn danger-mini" id="curAnimRemoveBtn" title="Remove animation">✕</button>
+                  </div>
+                </div>
+
+                <div class="cur-anim-controls">
+                  <div class="segmented-row" id="curAnimTriggerGroup" style="margin-bottom:8px">
+                    <button type="button" class="seg-btn active" data-anim-trigger="load">On Load</button>
+                    <button type="button" class="seg-btn" data-anim-trigger="hover">On Hover</button>
+                    <button type="button" class="seg-btn" data-anim-trigger="loop">Loop</button>
+                  </div>
+                  <label class="range-field" style="margin-bottom:7px">
+                    <span>Duration: <strong id="curAnimDurVal">0.7s</strong></span>
+                    <input type="range" id="curAnimDuration" min="0.2" max="3.0" step="0.1" value="0.7" />
+                  </label>
+                  <label class="range-field" style="margin-bottom:7px">
+                    <span>Delay: <strong id="curAnimDelayVal">0.0s</strong></span>
+                    <input type="range" id="curAnimDelay" min="0" max="2.5" step="0.1" value="0" />
+                  </label>
+                  <label class="select-field">
+                    <span>Easing</span>
+                    <select class="studio-select" id="curAnimEasing" aria-label="Animation easing">
+                      <option value="cubic-bezier(0.22, 1, 0.36, 1)">Smooth Editorial</option>
+                      <option value="ease-out">Ease Out</option>
+                      <option value="cubic-bezier(0.34, 1.56, 0.64, 1)">Spring Pop</option>
+                      <option value="ease-in-out">Ease In-Out</option>
+                      <option value="linear">Linear</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- GROUP 4: POSITION & ARRANGE (Collapsed by default to keep settings clean) -->
+          <details class="insp-card" id="inspGroupPosition">
+            <summary class="insp-card-head">
+              <span class="insp-card-title">Position &amp; Arrange</span>
+              <span class="insp-card-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="insp-card-body">
+              <div class="xyz-grid-2" style="margin-bottom:8px">
+                <label><span>X</span><input type="number" id="elOffsetX" step="4" /></label>
+                <label><span>Y</span><input type="number" id="elOffsetY" step="4" /></label>
+                <label><span>Rot°</span><input type="number" id="elRotate" step="5" min="-180" max="180" /></label>
+                <label><span>Scale%</span><input type="number" id="elScale" step="5" min="40" max="200" /></label>
+              </div>
+              <div class="nudge-pad">
+                <button type="button" class="nudge-btn" data-nudge="0,-8" title="Nudge Up">↑</button>
+                <button type="button" class="nudge-btn" data-nudge="-8,0" title="Nudge Left">←</button>
+                <button type="button" class="nudge-btn" data-nudge="0,8" title="Nudge Down">↓</button>
+                <button type="button" class="nudge-btn" data-nudge="8,0" title="Nudge Right">→</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="sectionInspector" hidden>
+          <div class="inspector-header">
+            <span class="insp-badge" id="inspSectionTitle">Section</span>
+            <div class="insp-order-btns">
+              <button class="insp-mini-btn" id="inspMoveUpBtn" title="Move section up">↑</button>
+              <button class="insp-mini-btn" id="inspMoveDownBtn" title="Move section down">↓</button>
+              <button class="insp-delete" id="inspDeleteBtn" title="Remove section">Delete</button>
+            </div>
+          </div>
+
+          <!-- Dynamic per-section controls injected here -->
+          <div id="inspDynamicControls"></div>
+        </div>
+
+        <div id="pageInspector">
+          <div class="inspector-header">
+            <span class="insp-badge">Portfolio Overview</span>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="pageTitleInput">Site Title</label>
+            <input type="text" class="text-input" id="pageTitleInput" value="My Personal Portfolio" />
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Active Sections (<span id="sectionCountLabel">0</span>)</label>
+            <div class="layers-list" id="layersList"></div>
+          </div>
+
+          <div class="control-group" id="pageAnimSummaryGroup" hidden>
+            <label class="control-label">Page Animations (<span id="pageAnimCount">0</span>)</label>
+            <button type="button" class="btn-secondary-full" id="playAllAnimsRightBtn">▶ Replay All Animations</button>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Layout Controls</label>
+            <div class="segmented-col">
+              <button class="seg-btn" id="resetAllOffsetsBtn">↺ Reset All Dragged Positions</button>
+              <button class="seg-btn" id="clearCanvasBtn">Clear Page to Blank</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Start Over</label>
+            <div class="segmented-col">
+              <button class="seg-btn" id="sideStartBlankBtn">Start from Blank Page</button>
+              <button class="seg-btn" id="sideBrowseTemplatesBtn">Browse Ready-Made Templates</button>
+              <button class="seg-btn" id="sideSurpriseMeBtn">Run "Surprise Me" Wizard ✦</button>
+            </div>
+          </div>
+
+          <p class="inspector-tip">Drag any text, card, button, or photo to reshape your layout on Desktop &amp; Mobile independently.</p>
+        </div>
+        </div>
+
+        <!-- Pinned Bottom-Right Meyu Cutout Stage (Never overlaps inspector at any zoom) -->
+        <div class="right-panel-meyu">
+          <button type="button" class="meyu-fab" id="meyuFab" aria-expanded="false" aria-controls="meyuPanel" title="Chat with Meyu AI">
+            <meyu-mascot id="meyuSprite" class="meyu-cutout-img" pose="working" animation="breathe" loading="eager" alt="Meyu AI Studio Assistant working alongside you"></meyu-mascot>
+            <span class="meyu-cutout-pill"><i aria-hidden="true"></i> Meyu · AI</span>
+            <span class="meyu-cutout-hint">Click to design, edit, or delete</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Mobile / Touch Bottom Studio Dock (visible on mobile screens & Mobile Edit mode) -->
+    <nav class="mobile-studio-dock" id="mobileStudioDock" aria-label="Mobile studio touch controls">
+      <button class="mob-dock-btn" data-mob-drawer="sections"><span>☰</span><small>Sections</small></button>
+      <button class="mob-dock-btn" data-mob-drawer="elements"><span>＋</span><small>Elements</small></button>
+      <button class="mob-dock-btn" data-mob-drawer="icons"><span>☺</span><small>Icons</small></button>
+      <button class="mob-dock-btn" data-mob-drawer="animate"><span>✦</span><small>Animate</small></button>
+      <button class="mob-dock-btn" data-mob-drawer="style"><span>◐</span><small>Theme</small></button>
+      <button class="mob-dock-btn" id="mobMultiBtn"><span>☑</span><small>Multi</small></button>
+      <button class="mob-dock-btn" id="mobRangeBtn"><span>⇧</span><small>Range</small></button>
+      <button class="mob-dock-btn" id="mobInspectorBtn"><span>⚙</span><small>Edit</small></button>
+      <button class="mob-dock-btn" id="mobUndoBtn"><span>↶</span><small>Undo</small></button>
+    </nav>
+  </div>
+
+  <!-- Double-Click App Icon Link Editor Modal -->
+  <div class="modal-backdrop" id="iconLinkModal" hidden role="dialog" aria-modal="true" aria-labelledby="iconLinkModalTitle">
+    <div class="publish-dialog icon-link-dialog">
+      <button class="modal-close" id="closeIconLinkModalBtn" aria-label="Close link editor">✕</button>
+      <div class="icon-link-head">
+        <span class="icon-link-preview" id="iconLinkPreviewGlyph"></span>
+        <div>
+          <span class="eyebrow-pill" style="margin-bottom:4px">Icon Destination Link</span>
+          <h2 id="iconLinkModalTitle" style="margin:0;font-size:1.3rem">Link App Icon</h2>
+        </div>
+      </div>
+
+      <form id="iconLinkForm">
+        <div class="control-group" style="text-align:left">
+          <label class="control-label" for="iconLinkUrlInput">Link URL or Email</label>
+          <input type="text" class="text-input" id="iconLinkUrlInput" placeholder="https://github.com/yourhandle" autocomplete="off" />
+          <small class="icon-link-hint" id="iconLinkHint">Tip: Paste a full URL or username link (for Gmail, you can enter an email address directly).</small>
+        </div>
+
+        <div class="control-group" style="text-align:left">
+          <label class="control-label" for="iconLinkLabelInput">Label / Tooltip (Optional)</label>
+          <input type="text" class="text-input" id="iconLinkLabelInput" placeholder="e.g. GitHub" />
+        </div>
+
+        <div class="control-group" style="text-align:left">
+          <label class="toggle-line">
+            <span>Open link in new tab</span>
+            <input type="checkbox" id="iconLinkNewTabInput" checked />
+          </label>
+        </div>
+
+        <div class="icon-link-actions">
+          <button type="button" class="btn-secondary-full" id="clearIconLinkBtn">Remove Link</button>
+          <button type="submit" class="btn-primary-full">Save Link ✓</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Keyboard & Touch Controls Cheat Sheet Modal -->
+  <div class="modal-backdrop" id="shortcutsModal" hidden role="dialog" aria-modal="true" aria-label="Studio controls guide">
+    <div class="publish-dialog" style="text-align:left;max-width:520px">
+      <button class="modal-close" id="closeShortcutsBtn" aria-label="Close controls guide">✕</button>
+      <span class="eyebrow-pill">Studio Controls</span>
+      <h2 style="margin-bottom:14px">Desktop &amp; Mobile Controls</h2>
+      <div class="shortcuts-grid">
+        <div><strong>Drag Element</strong><span>Move any text, card, button, or photo</span></div>
+        <div><strong>Double-Click / Double-Tap</strong><span>Edit text inline</span></div>
+        <div><strong>Ctrl / Cmd + Click</strong><span>Toggle multi-select elements</span></div>
+        <div><strong>Shift + Click</strong><span>Select range of elements</span></div>
+        <div><strong>Shift + Drag</strong><span>Lock horizontal or vertical axis</span></div>
+        <div><strong>Drag Empty Canvas</strong><span>Marquee box multi-select</span></div>
+        <div><strong>Arrow Keys (+ Shift)</strong><span>Nudge 2px (or 16px)</span></div>
+        <div><strong>Ctrl + G / Shift+G</strong><span>Group / Ungroup selection</span></div>
+        <div><strong>Ctrl + D</strong><span>Duplicate selected elements</span></div>
+        <div><strong>Ctrl + C / Ctrl + V</strong><span>Copy &amp; Paste elements</span></div>
+        <div><strong>Ctrl + Z / Ctrl + Y</strong><span>Undo &amp; Redo history</span></div>
+        <div><strong>Ctrl + L / Delete</strong><span>Lock or Hide/Delete element</span></div>
+        <div><strong>Mobile Tab / Touch</strong><span>Independent mobile layout + ☑ Multi &amp; ⇧ Range toggles</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       ONBOARDING / 3-CHOICE CREATION LAUNCHER MODAL
+       ===================================================================== -->
+  <div class="modal-backdrop" id="launcherModal" role="dialog" aria-modal="true" aria-labelledby="launcherTitle">
+    <div class="launcher-card">
+      <button class="modal-close" id="closeLauncherBtn" aria-label="Close launcher" title="Return to studio">✕</button>
+
+      <!-- SCREEN 1: THE THREE CHOICES -->
+      <div class="launcher-screen" id="screenChoices">
+        <div class="launcher-head launcher-head-editorial">
+          <div class="launcher-head-copy">
+            <span class="eyebrow-pill">✦ PortForYow Studio · Your Work. Your Way.</span>
+            <h1 id="launcherTitle">How do you want to shape your <em>personal portfolio?</em></h1>
+            <p>Start with an empty canvas, choose a curated architecture, or let the studio tailor a layout to your preferences.</p>
+          </div>
+          <div class="launcher-mascot-stage" aria-hidden="true">
+            <meyu-mascot
+              pose="welcome"
+              width="144px"
+              height="144px"
+              animation="float"
+              shadow="soft"
+              loading="eager"
+              decorative
+            ></meyu-mascot>
+          </div>
+        </div>
+
+        <div class="choices-grid">
+          <!-- Choice 1: Start from Blank -->
+          <button class="choice-card" id="chooseBlankBtn">
+            <div class="choice-art art-blank" aria-hidden="true">
+              <div class="art-grid-box">
+                <span class="art-plus">+</span>
+                <span class="art-caption">Blank Page</span>
+              </div>
+            </div>
+            <div class="choice-body">
+              <span class="choice-num">01 • Build From Scratch</span>
+              <h2>Start from Blank</h2>
+              <p>Begin with a clean, empty page and stack your own Hero, About, Skills, Projects, Certifications, and Contact sections.</p>
+              <span class="choice-cta">Open Blank Page →</span>
+            </div>
+          </button>
+
+          <!-- Choice 2: Ready-Made Templates -->
+          <button class="choice-card" id="chooseTemplatesBtn">
+            <div class="choice-art art-templates" aria-hidden="true">
+              <div class="multi-arch-preview">
+                <div class="map-tile t-bento"><span></span><i></i><i></i></div>
+                <div class="map-tile t-side"><b></b><div><i></i><i></i></div></div>
+                <div class="map-tile t-split"><span></span><em></em></div>
+              </div>
+            </div>
+            <div class="choice-body">
+              <span class="choice-num">02 • 15 Distinct Portfolio Styles</span>
+              <h2>Use a Template</h2>
+              <p>Choose from 15 open-source-inspired portfolio architectures — Terminal CLI, Neo-Brutalist Zine, Wabi-Sabi Zen, Polaroid Desk, Cyber HUD, Bento Grid, Retro OS, Broadsheet, and more.</p>
+              <span class="choice-cta">Browse All 15 Styles →</span>
+            </div>
+          </button>
+
+          <!-- Choice 3: Surprise Me -->
+          <button class="choice-card choice-featured" id="chooseSurpriseBtn">
+            <div class="choice-art art-surprise" aria-hidden="true">
+              <div class="surprise-orbs">
+                <span class="s-swatch s1"></span>
+                <span class="s-swatch s2"></span>
+                <span class="s-swatch s3"></span>
+                <span class="s-spark">✦</span>
+              </div>
+              <div class="surprise-chips">
+                <span>Color</span>
+                <span>Layout</span>
+                <span>Design</span>
+                <span>Theme</span>
+                <span>Style</span>
+              </div>
+            </div>
+            <div class="choice-body">
+              <span class="choice-num">03 • Custom Tailored</span>
+              <h2>Surprise Me ✦</h2>
+              <p>Tell us your preferences for color, layout, design, theme, and style — we'll assemble your personalized portfolio instantly.</p>
+              <span class="choice-cta">Personalize &amp; Generate →</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: READY-MADE TEMPLATES PICKER -->
+      <div class="launcher-screen" id="screenTemplates" hidden>
+        <div class="subscreen-top">
+          <button class="btn-back" data-back-choices>← Back to 3 Choices</button>
+          <div class="tpl-filters" id="modalTplFilters">
+            <button class="filter-chip active" data-tpl-filter="all">All Templates</button>
+            <button class="filter-chip" data-tpl-filter="editorial">Editorial &amp; Minimal</button>
+            <button class="filter-chip" data-tpl-filter="dev">Engineering &amp; Tech</button>
+            <button class="filter-chip" data-tpl-filter="creative">Creative &amp; Bold</button>
+          </div>
+        </div>
+
+        <div class="subscreen-head has-mascot">
+          <div class="subscreen-head-copy">
+            <h2>Choose a Ready-Made Portfolio Template</h2>
+            <p>Every template gives you a full, editable multi-section personal portfolio website — swap photos, edit any line, or rearrange sections.</p>
+          </div>
+          <div class="subscreen-mascot-stage" aria-hidden="true">
+            <meyu-mascot
+              pose="presenting"
+              width="98px"
+              height="98px"
+              animation="breathe"
+              shadow="soft"
+              decorative
+            ></meyu-mascot>
+          </div>
+        </div>
+
+        <div class="modal-templates-grid" id="modalTemplateGrid"></div>
+      </div>
+
+      <!-- SCREEN 3: "SURPRISE ME" PREFERENCE WIZARD -->
+      <div class="launcher-screen" id="screenSurprise" hidden>
+        <div class="subscreen-top">
+          <button class="btn-back" data-back-choices>← Back to 3 Choices</button>
+          <button class="btn-dice" id="randomizePrefsBtn" type="button">✦ Randomize Preferences</button>
+        </div>
+
+        <div class="subscreen-head has-mascot">
+          <div class="subscreen-head-copy">
+            <h2>Surprise Me — Tell us your preferences ✦</h2>
+            <p>Choose your color mood, layout structure, design theme, and visual style. Meyu will build a tailored personal portfolio ready for you to edit.</p>
+          </div>
+          <div class="subscreen-mascot-stage" aria-hidden="true">
+            <meyu-mascot
+              id="surpriseWizardMeyu"
+              pose="encouraging"
+              width="98px"
+              height="98px"
+              animation="breathe"
+              shadow="soft"
+              decorative
+            ></meyu-mascot>
+          </div>
+        </div>
+
+        <form class="prefs-form" id="surpriseForm">
+          <!-- Identity -->
+          <div class="pref-block">
+            <div class="pref-title">
+              <span class="pref-step">Your Identity</span>
+              <h3>Who is this personal portfolio for?</h3>
+            </div>
+            <div class="identity-grid">
+              <input type="text" id="prefFirstName" class="text-input" placeholder="First name (e.g. Alex)" value="Alex" />
+              <input type="text" id="prefLastName" class="text-input" placeholder="Last name (e.g. Rivera)" value="Rivera" />
+            </div>
+            <div class="chip-group" id="prefRoleGroup" style="margin-top:10px">
+              <button type="button" class="pref-chip active" data-role="engineer">Software Engineer</button>
+              <button type="button" class="pref-chip" data-role="designer">Product / UI Designer</button>
+              <button type="button" class="pref-chip" data-role="creative">Video / Photo Creator</button>
+              <button type="button" class="pref-chip" data-role="data">Data &amp; Cloud Analyst</button>
+              <button type="button" class="pref-chip" data-role="founder">Builder &amp; Strategist</button>
+            </div>
+          </div>
+
+          <!-- 1. Color & Theme Mode -->
+          <div class="pref-block">
+            <div class="pref-title">
+              <span class="pref-step">01 • Color &amp; Theme</span>
+              <h3>Pick your color mood</h3>
+            </div>
+            <div class="palette-choices" id="prefColorGroup">
+              <button type="button" class="pal-card active" data-color="noir">
+                <span class="pal-dots"><i style="background:#111111"></i><i style="background:#1A1A1A"></i><i style="background:#E5E2DF"></i></span>
+                <strong>Noir Editorial</strong>
+                <small>Dark charcoal &amp; warm off-white</small>
+              </button>
+              <button type="button" class="pal-card" data-color="ivory">
+                <span class="pal-dots"><i style="background:#FFFFFF"></i><i style="background:#F4F1EE"></i><i style="background:#302D2B"></i></span>
+                <strong>Ivory Gallery</strong>
+                <small>Clean white &amp; espresso ink</small>
+              </button>
+              <button type="button" class="pal-card" data-color="midnight">
+                <span class="pal-dots"><i style="background:#0B0F19"></i><i style="background:#141B2D"></i><i style="background:#818CF8"></i></span>
+                <strong>Midnight Indigo</strong>
+                <small>Deep slate &amp; electric violet</small>
+              </button>
+              <button type="button" class="pal-card" data-color="atelier">
+                <span class="pal-dots"><i style="background:#FAF8F4"></i><i style="background:#FFFFFF"></i><i style="background:#FF4D2E"></i></span>
+                <strong>Warm Atelier</strong>
+                <small>Studio paper &amp; vermilion</small>
+              </button>
+              <button type="button" class="pal-card" data-color="botanical">
+                <span class="pal-dots"><i style="background:#EDF3EF"></i><i style="background:#FFFFFF"></i><i style="background:#10B981"></i></span>
+                <strong>Botanical Sage</strong>
+                <small>Soft sage &amp; forest emerald</small>
+              </button>
+              <button type="button" class="pal-card" data-color="crimson">
+                <span class="pal-dots"><i style="background:#130D10"></i><i style="background:#1F151A"></i><i style="background:#FB7185"></i></span>
+                <strong>Velvet Rose</strong>
+                <small>Dark plum &amp; soft crimson</small>
+              </button>
+              <button type="button" class="pal-card" data-color="terminal">
+                <span class="pal-dots"><i style="background:#070C0A"></i><i style="background:#0E1713"></i><i style="background:#22C55E"></i></span>
+                <strong>Phosphor CLI</strong>
+                <small>Obsidian terminal &amp; emerald green</small>
+              </button>
+              <button type="button" class="pal-card" data-color="brutal">
+                <span class="pal-dots"><i style="background:#F6F2E9"></i><i style="background:#FFE500"></i><i style="background:#111111"></i></span>
+                <strong>Acid Brutalist</strong>
+                <small>Raw poster paper &amp; volt yellow</small>
+              </button>
+              <button type="button" class="pal-card" data-color="wabi">
+                <span class="pal-dots"><i style="background:#F6F3EC"></i><i style="background:#1F1D1A"></i><i style="background:#B83B2A"></i></span>
+                <strong>Wabi-Sabi Washi</strong>
+                <small>Rice paper, sumi ink &amp; cinnabar</small>
+              </button>
+              <button type="button" class="pal-card" data-color="cyber">
+                <span class="pal-dots"><i style="background:#06080F"></i><i style="background:#0D1220"></i><i style="background:#00F0B5"></i></span>
+                <strong>Cyber-Grid HUD</strong>
+                <small>Carbon void &amp; telemetry cyan</small>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Layout Structure -->
+          <div class="pref-block">
+            <div class="pref-title">
+              <span class="pref-step">02 • Layout Architecture</span>
+              <h3>Which portfolio layout fits you best?</h3>
+            </div>
+            <div class="option-cards-3" id="prefLayoutGroup">
+              <button type="button" class="opt-card active" data-layout="terminal-cli">
+                <div class="wireframe wf-term"><span></span><i></i><b></b></div>
+                <strong>Terminal CLI Shell</strong>
+                <small>Interactive Unix prompt, phosphor tabs &amp; dev log</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="brutal-zine">
+                <div class="wireframe wf-brutal"><span></span><i></i></div>
+                <strong>Neo-Brutalist Zine</strong>
+                <small>Thick black borders, sticker tags &amp; offset cards</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="zen-minimal">
+                <div class="wireframe wf-zen"><span></span><div><i></i><b></b></div></div>
+                <strong>Wabi-Sabi Zen</strong>
+                <small>Japanese architectural calm &amp; vertical marginalia</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="polaroid-board">
+                <div class="wireframe wf-polaroid"><span></span><i></i><b></b></div>
+                <strong>Polaroid Scrapbook</strong>
+                <small>Tilted photo prints, masking tape &amp; script notes</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="cyber-hud">
+                <div class="wireframe wf-cyber"><span></span><div><i></i><i></i></div></div>
+                <strong>Cyber-Grid HUD</strong>
+                <small>Industrial telemetry brackets &amp; GPU spec modules</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="gallery-deck">
+                <div class="wireframe wf-deck"><span></span><i></i></div>
+                <strong>Kinetic Gallery</strong>
+                <small>Floating pill nav, tilted card deck, services &amp; FAQ</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="bento">
+                <div class="wireframe wf-bento"><span></span><i></i><b></b><u></u></div>
+                <strong>Bento Grid</strong>
+                <small>Modular asymmetric dashboard tiles (Apple / Bento.me)</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="retro-os">
+                <div class="wireframe wf-os"><span></span><div><i></i><i></i></div></div>
+                <strong>Retro Desktop OS</strong>
+                <small>Classic OS menu bar &amp; draggable windowed apps</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="broadsheet">
+                <div class="wireframe wf-news"><span></span><div><i></i><i></i></div></div>
+                <strong>Editorial Broadsheet</strong>
+                <small>Print newspaper masthead, serif columns &amp; rules</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="liquid-glass">
+                <div class="wireframe wf-glass"><span></span><i></i></div>
+                <strong>Liquid Glass Aurora</strong>
+                <small>Frosted translucent glass panels over ambient glow</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="sidebar">
+                <div class="wireframe wf-sidebar"><span></span><div><i></i><i></i><i></i></div></div>
+                <strong>Sticky Sidebar</strong>
+                <small>Fixed left bio &amp; nav with scrolling timeline &amp; work</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="swiss-index">
+                <div class="wireframe wf-index"><span></span><i></i><i></i><i></i></div>
+                <strong>Swiss Index</strong>
+                <small>Clean typographic directory table with live filters</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="masonry">
+                <div class="wireframe wf-masonry"><div><span></span><i></i></div><div><i></i><span></span></div></div>
+                <strong>Masonry Visual Wall</strong>
+                <small>Staggered multi-ratio gallery for art, UI &amp; photo</small>
+              </button>
+              <button type="button" class="opt-card" data-layout="dual-split">
+                <div class="wireframe wf-dual"><span></span><em></em></div>
+                <strong>Dual 50/50 Split</strong>
+                <small>Two-discipline contrast hero (e.g. Design × Code)</small>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Design Vibe -->
+          <div class="pref-block">
+            <div class="pref-title">
+              <span class="pref-step">03 • Design Surface</span>
+              <h3>Choose card &amp; border treatment</h3>
+            </div>
+            <div class="option-cards-3" id="prefDesignGroup">
+              <button type="button" class="opt-card active" data-design="hairline">
+                <strong>Editorial Hairlines</strong>
+                <small>Crisp 1px borders, glass pills &amp; refined restraint</small>
+              </button>
+              <button type="button" class="opt-card" data-design="elevated">
+                <strong>Soft Elevated Cards</strong>
+                <small>Gentle shadows &amp; tactile floating surfaces</small>
+              </button>
+              <button type="button" class="opt-card" data-design="brutal">
+                <strong>Neo-Brutalist Bold</strong>
+                <small>Thick borders &amp; punchy hard offset shadows</small>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. Typography & Corner Style -->
+          <div class="pref-block">
+            <div class="pref-title">
+              <span class="pref-step">04 • Typography &amp; Style</span>
+              <h3>Font pairing &amp; corner finish</h3>
+            </div>
+            <div class="option-cards-3" id="prefStyleGroup">
+              <button type="button" class="opt-card active" data-style="editorial">
+                <span class="style-sample mont-sample">Aa</span>
+                <strong>Montserrat + Playfair</strong>
+                <small>Bold uppercase headings &amp; italic serif quotes</small>
+              </button>
+              <button type="button" class="opt-card" data-style="atelier">
+                <span class="style-sample serif-sample">Aa</span>
+                <strong>Instrument Serif + Sans</strong>
+                <small>High-fashion studio serif &amp; soft rounded corners</small>
+              </button>
+              <button type="button" class="opt-card" data-style="tech">
+                <span class="style-sample mono-sample">Aa</span>
+                <strong>JetBrains Mono + Clean</strong>
+                <small>Sharp architectural corners &amp; technical precision</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="surprise-footer">
+            <div class="surprise-summary" id="surpriseSummary">
+              Ready: <strong>Noir Editorial</strong> • <strong>Centered Portrait</strong> • <strong>Editorial Hairlines</strong>
+            </div>
+            <button type="submit" class="btn-generate">
+              <span>Generate My Portfolio ✦</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       PUBLISH LIVE MODAL
+       ===================================================================== -->
+  <div class="modal-backdrop" id="publishModal" hidden role="dialog" aria-modal="true" aria-labelledby="publishTitle">
+    <div class="publish-dialog">
+      <button class="modal-close" id="closePublishBtn" aria-label="Close publish modal">✕</button>
+      <div class="pub-mascot-badge">
+        <meyu-mascot
+          id="publishMeyu"
+          pose="celebrating"
+          width="96px"
+          height="96px"
+          animation="celebrate"
+          shadow="soft"
+          alt="Meyu celebrating your published portfolio"
+        ></meyu-mascot>
+      </div>
+      <span class="eyebrow-pill">Portfolio Ready to Share</span>
+      <h2 id="publishTitle">Your portfolio is <em>live.</em></h2>
+      <p>Share your link or download the standalone HTML file to host anywhere (Vercel, Netlify, GitHub Pages).</p>
+
+      <div class="pub-url-box">
+        <span id="publishedUrlText">https://portforyow.com/your-name</span>
+        <button class="btn-copy-url" id="copyUrlBtn">Copy Link</button>
+      </div>
+
+      <div class="pub-actions">
+        <button class="btn-secondary-full" id="downloadFromModalBtn">Download Standalone HTML</button>
+        <button class="btn-primary-full" id="previewLiveFromModalBtn">Open Full Desktop Preview</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MEYU — INTERACTABLE GENERATIVE AI COMPANION (BOTTOM RIGHT)
+       ===================================================================== -->
+  <aside class="meyu-dock" id="meyuDock" aria-label="Meyu AI Studio Assistant">
+    <!-- Expanded Chat & Generative Design Panel -->
+    <section class="meyu-panel" id="meyuPanel" hidden aria-label="Chat with Meyu">
+      <header class="meyu-panel-head">
+        <div class="meyu-head-id">
+          <div class="meyu-head-avatar">
+            <meyu-mascot id="meyuHeadSprite" pose="welcome" width="44px" height="44px" shadow="subtle" loading="eager" alt="Meyu"></meyu-mascot>
+          </div>
+          <div>
+            <div class="meyu-head-name">
+              <strong>Meyu</strong>
+              <span class="meyu-ai-tag">AI Studio</span>
+            </div>
+            <span class="meyu-head-status" id="meyuStatus">Ready to design on live canvas</span>
+          </div>
+        </div>
+        <div class="meyu-head-actions">
+          <button type="button" class="meyu-icon-btn" id="meyuClearChatBtn" title="Reset conversation">↺</button>
+          <button type="button" class="meyu-icon-btn" id="meyuCloseBtn" aria-label="Minimize Meyu">✕</button>
+        </div>
+      </header>
+
+      <div class="meyu-messages" id="meyuMessages" role="log" aria-live="polite"></div>
+
+      <div class="meyu-suggestions" id="meyuSuggestions" aria-label="Quick prompts">
+        <button type="button" class="meyu-chip" data-meyu-prompt="Design a dark editorial portfolio for a software engineer">Design dark editorial</button>
+        <button type="button" class="meyu-chip" data-meyu-prompt="Switch to Meyu icy teal aesthetic">Meyu palette</button>
+        <button type="button" class="meyu-chip" data-meyu-prompt="Add a projects section and contact section">Add projects &amp; contact</button>
+        <button type="button" class="meyu-chip" data-meyu-prompt="Delete the last section">Delete last section</button>
+      </div>
+
+      <form class="meyu-composer" id="meyuForm">
+        <label class="sr-only" for="meyuInput">Ask Meyu to design, modify, or delete</label>
+        <textarea
+          id="meyuInput"
+          class="meyu-input"
+          rows="1"
+          aria-label="Ask Meyu to design, modify, or delete"
+          placeholder="Ask Meyu to design, edit, restyle, or delete..."
+          autocomplete="off"
+        ></textarea>
+        <button type="submit" class="meyu-send-btn" id="meyuSendBtn" aria-label="Send request to Meyu">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Compact Mobile/Tablet Fallback Trigger (visible only when right sidebar is collapsed) -->
+    <button type="button" class="meyu-compact-fab" id="meyuCompactFab" aria-expanded="false" aria-controls="meyuPanel" title="Chat with Meyu AI">
+      <meyu-mascot id="meyuCompactSprite" pose="working" width="96px" height="96px" animation="breathe" shadow="soft" loading="eager" alt="Meyu AI"></meyu-mascot>
+      <span class="meyu-cutout-pill"><i aria-hidden="true"></i> Meyu</span>
+    </button>
+  </aside>
+
+  <!-- Studio Loading Overlay (Meyu Thinking State) -->
+  <div class="studio-loading-overlay" id="studioLoadingOverlay" hidden role="status" aria-live="polite">
+    <div class="studio-loading-card">
+      <meyu-mascot id="studioLoadingMeyu" pose="thinking" width="92px" height="92px" animation="nod" shadow="soft" decorative></meyu-mascot>
+      <div class="studio-loading-copy">
+        <strong id="studioLoadingTitle">Meyu is composing your layout</strong>
+        <span class="studio-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Friendly Meyu Error & Status Feedback Toast -->
+  <div class="meyu-toast" id="meyuToast" hidden role="status" aria-live="polite">
+    <meyu-mascot id="meyuToastMascot" pose="confused" width="52px" height="52px" shadow="subtle" decorative></meyu-mascot>
+    <div class="meyu-toast-body">
+      <strong id="meyuToastTitle">Heads up</strong>
+      <p id="meyuToastMsg"></p>
+    </div>
+    <button type="button" class="meyu-toast-close" id="meyuToastClose" aria-label="Dismiss notification">✕</button>
+  </div>
+
+  <!-- Floating Inline Text Selection Color Bar (mounted outside canvas-viewport so it never shifts scroll/layout) -->
+  <div class="inline-color-bar" id="inlineColorBar" hidden role="toolbar" aria-label="Selected text color">
+    <span class="icb-badge" title="Colors only the highlighted characters">
+      <span class="icb-a">A</span>
+      <span class="icb-bar" id="inlineSelColorBarPreview"></span>
+    </span>
+    <label class="icb-picker" title="Pick custom color for selected text">
+      <input type="color" id="inlineSelColorInput" value="#DE5F1A" aria-label="Selected text custom color" />
+    </label>
+    <div class="icb-swatches" id="inlineSelSwatches">
+      <button type="button" class="icb-swatch" data-inline-swatch="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#111111" style="background:#111111" title="Black"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#DE5F1A" style="background:#DE5F1A" title="Ember"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#F59E0B" style="background:#F59E0B" title="Amber"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#10B981" style="background:#10B981" title="Emerald"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#38BDF8" style="background:#38BDF8" title="Sky"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#6366F1" style="background:#6366F1" title="Indigo"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#A855F7" style="background:#A855F7" title="Violet"></button>
+      <button type="button" class="icb-swatch" data-inline-swatch="#FB7185" style="background:#FB7185" title="Rose"></button>
+    </div>
+    <button type="button" class="icb-clear-btn" id="inlineSelColorClearBtn" title="Reset color on selected text">Clear</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="meyu-mascot.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="portfolios-data.js"></script>
+  <script src="studio.js"></script>
+  <script src="studio-canvas.js"></script>
+  <script src="meyu-ai.js"></script>
+  <script src="studio-cloud.js"></script>
+</body>
+</html>
