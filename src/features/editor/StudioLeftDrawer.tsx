@@ -8,6 +8,7 @@ import {
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import { buildTemplateMiniGraphic } from "@/features/editor/templatePreviewGraphic";
+import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { FONT_CATALOG, PALETTES } from "@/features/portfolios/palettes";
 import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
@@ -243,6 +244,8 @@ export function StudioLeftDrawer() {
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const showToast = useEditorStore((s) => s.showToast);
 
+  const [sectionQuery, setSectionQuery] = useState("");
+  const [tplFilter, setTplFilter] = useState<"all" | "editorial" | "dev" | "creative">("all");
   const [iconQuery, setIconQuery] = useState("");
   const [iconShape, setIconShape] = useState<IconShape>("circle");
   const [hoverPreview, setHoverPreview] = useState<
@@ -269,6 +272,30 @@ export function StudioLeftDrawer() {
       ...extra,
     });
   };
+
+  const resolvedFonts = getResolvedFonts(theme);
+  const headingDefaultName =
+    resolvedFonts.heading.split(",")[0]?.trim().replace(/^["']|["']$/g, "") || "Montserrat";
+  const bodyDefaultName =
+    resolvedFonts.body.split(",")[0]?.trim().replace(/^["']|["']$/g, "") || "Montserrat";
+
+  const filteredSections = sectionQuery.trim()
+    ? SECTION_CATEGORIES.flatMap((cat) =>
+        cat.items
+          .filter(
+            (item) =>
+              item.name.toLowerCase().includes(sectionQuery.trim().toLowerCase()) ||
+              item.desc.toLowerCase().includes(sectionQuery.trim().toLowerCase()) ||
+              cat.label.toLowerCase().includes(sectionQuery.trim().toLowerCase())
+          )
+          .map((item) => ({ ...item, catLabel: cat.label }))
+      )
+    : null;
+
+  const filteredSidebarTemplates =
+    tplFilter === "all"
+      ? TEMPLATE_CATALOG
+      : TEMPLATE_CATALOG.filter((t) => t.studioCategory === tplFilter);
 
   const filteredIcons = APP_ICON_LIST.filter((ic) => {
     if (iconCat !== "all" && ic.cat !== iconCat) return false;
@@ -315,121 +342,246 @@ export function StudioLeftDrawer() {
         {/* 1. SECTIONS */}
         {activePanel === "sections" && (
           <section className="drawer-section active">
-            <div className="drawer-header">
+            <div className="drawer-header" style={{ marginBottom: 10 }}>
               <h3>Add Sections</h3>
-              <p>Expand a category and click or drag any section onto your portfolio.</p>
+              <p>Click to append or drag directly onto your page.</p>
             </div>
 
-            <div className="section-categories">
-              {SECTION_CATEGORIES.map((cat) => (
-                <details key={cat.id} className="sec-cat-group" open={cat.defaultOpen}>
-                  <summary className="sec-cat-summary">
-                    <span className="sec-cat-left">
-                      <span className="sec-cat-dot">{cat.dot}</span>
-                      <span>{cat.label}</span>
-                    </span>
-                    <span className="sec-cat-right">
-                      <span className="sec-cat-count">{cat.items.length}</span>
-                      <span className="sec-cat-chev">▾</span>
-                    </span>
-                  </summary>
-                  <div className="sec-cat-items">
-                    {cat.items.map((item) => (
-                      <button
-                        key={item.type}
-                        type="button"
-                        className="catalog-item"
-                        draggable
-                        onDragStart={(e) =>
-                          startDrawerDrag(
-                            e,
-                            item.splitPreset
-                              ? { dropType: "split", splitPreset: item.splitPreset }
-                              : { dropType: "section", sectionType: item.type }
-                          )
-                        }
-                        onClick={() => {
-                          if (item.splitPreset) addSplitRowPreset(...item.splitPreset);
-                          else addSection(item.type);
-                        }}
-                      >
-                        <span className="cat-icon">{item.icon}</span>
-                        <div>
-                          <strong>{item.name}</strong>
-                          <small>{item.desc}</small>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 2. ELEMENTS (Click OR Drag-and-Drop onto Canvas) */}
-        {activePanel === "elements" && (
-          <section className="drawer-section active">
-            <div className="drawer-header">
-              <h3>Freeform Elements</h3>
-              <p>Drag onto the canvas or click any element to drop it freely.</p>
-            </div>
-            <div className="sec-cat-items">
-              {[
-                { kind: "text", icon: "T", name: "Heading / Text", desc: "Freeform draggable heading or note" },
-                { kind: "button", icon: "⬭", name: "CTA Button", desc: "Pill call-to-action button" },
-                { kind: "badge", icon: "✦", name: "Status Badge", desc: "Floating availability or tag pill" },
-                { kind: "card", icon: "▣", name: "Custom Studio Card", desc: "Drag anywhere, resize, or double-click to edit" },
-                { kind: "image", icon: "🖼", name: "Photo Frame", desc: "Upload and position any image freely" },
-                { kind: "divider", icon: "▬", name: "Divider Rule", desc: "Clean horizontal visual separator" },
-              ].map((el) => (
-                <button
-                  key={el.kind}
-                  type="button"
-                  className="catalog-item"
-                  draggable
-                  onDragStart={(e) => startDrawerDrag(e, { dropType: "free", kind: el.kind })}
-                  onClick={() => dropFreeEl(el.kind)}
-                >
-                  <span className="cat-icon">{el.icon}</span>
-                  <div>
-                    <strong>{el.name}</strong>
-                    <small>{el.desc}</small>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 3. APP & SOCIAL ICONS (Real Vector SVGs + Natural/Monochrome + Shape + DnD) */}
-        {activePanel === "icons" && (
-          <section className="drawer-section active" id="panel-icons">
-            <div className="drawer-header">
-              <h3>App &amp; Social Icons</h3>
-              <p>
-                Drag or click any icon to place it on your canvas. Customize links &amp; colors in
-                the right <strong>Inspector</strong>.
-              </p>
-            </div>
-
-            <div className="control-group" style={{ marginBottom: 10 }}>
+            <div className="control-group" style={{ marginBottom: 12 }}>
               <input
                 type="search"
                 className="text-input"
-                placeholder="Search GitHub, Figma, LinkedIn..."
-                aria-label="Search app icons"
+                placeholder="Search navbar, hero, bento, contact..."
+                aria-label="Search sections"
+                value={sectionQuery}
+                onChange={(e) => setSectionQuery(e.target.value)}
+              />
+            </div>
+
+            {filteredSections ? (
+              <div className="sec-cat-items">
+                {filteredSections.length === 0 ? (
+                  <p style={{ fontSize: "0.78rem", color: "var(--ui-soft)", padding: "12px 4px" }}>
+                    No sections match &ldquo;{sectionQuery}&rdquo;.
+                  </p>
+                ) : (
+                  filteredSections.map((item) => (
+                    <button
+                      key={item.type}
+                      type="button"
+                      className="catalog-item"
+                      draggable
+                      onDragStart={(e) =>
+                        startDrawerDrag(
+                          e,
+                          item.splitPreset
+                            ? { dropType: "split", splitPreset: item.splitPreset }
+                            : { dropType: "section", sectionType: item.type }
+                        )
+                      }
+                      onClick={() => {
+                        if (item.splitPreset) addSplitRowPreset(...item.splitPreset);
+                        else addSection(item.type);
+                      }}
+                    >
+                      <span className="cat-icon">{item.icon}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{item.name}</strong>
+                        <small>{item.desc}</small>
+                      </div>
+                      <span aria-hidden="true" style={{ opacity: 0.35, fontSize: "0.8rem" }}>⋮⋮</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="section-categories">
+                {SECTION_CATEGORIES.map((cat) => (
+                  <details key={cat.id} className="sec-cat-group" open={cat.defaultOpen}>
+                    <summary className="sec-cat-summary">
+                      <span className="sec-cat-left">
+                        <span className="sec-cat-dot">{cat.dot}</span>
+                        <span>{cat.label}</span>
+                      </span>
+                      <span className="sec-cat-right">
+                        <span className="sec-cat-count">{cat.items.length}</span>
+                        <span className="sec-cat-chev">▾</span>
+                      </span>
+                    </summary>
+                    <div className="sec-cat-items">
+                      {cat.items.map((item) => (
+                        <button
+                          key={item.type}
+                          type="button"
+                          className="catalog-item"
+                          draggable
+                          onDragStart={(e) =>
+                            startDrawerDrag(
+                              e,
+                              item.splitPreset
+                                ? { dropType: "split", splitPreset: item.splitPreset }
+                                : { dropType: "section", sectionType: item.type }
+                            )
+                          }
+                          onClick={() => {
+                            if (item.splitPreset) addSplitRowPreset(...item.splitPreset);
+                            else addSection(item.type);
+                          }}
+                        >
+                          <span className="cat-icon">{item.icon}</span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <strong>{item.name}</strong>
+                            <small>{item.desc}</small>
+                          </div>
+                          <span aria-hidden="true" style={{ opacity: 0.35, fontSize: "0.8rem" }}>⋮⋮</span>
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 2. ELEMENTS (Grouped cleanly into Text & Actions vs Blocks & Media with Monochrome SVGs) */}
+        {activePanel === "elements" && (
+          <section className="drawer-section active">
+            <div className="drawer-header" style={{ marginBottom: 12 }}>
+              <h3>Elements</h3>
+              <p>Click or drag anywhere onto your canvas to place freely.</p>
+            </div>
+
+            <div className="control-group" style={{ marginBottom: 14 }}>
+              <label className="control-label">Text &amp; Actions</label>
+              <div className="sec-cat-items">
+                {[
+                  {
+                    kind: "text",
+                    name: "Heading / Text",
+                    desc: "Draggable title, subtitle, or short note",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+                  },
+                  {
+                    kind: "button",
+                    name: "Action Button",
+                    desc: "Pill call-to-action button",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="10" rx="5"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+                  },
+                  {
+                    kind: "badge",
+                    name: "Status Pill",
+                    desc: "Availability tag or role label",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="7.5" cy="12" r="1.5" fill="currentColor"/></svg>',
+                  },
+                ].map((el) => (
+                  <button
+                    key={el.kind}
+                    type="button"
+                    className="catalog-item"
+                    draggable
+                    onDragStart={(e) => startDrawerDrag(e, { dropType: "free", kind: el.kind })}
+                    onClick={() => dropFreeEl(el.kind)}
+                  >
+                    <span
+                      className="cat-icon"
+                      style={{ display: "grid", placeItems: "center" }}
+                      dangerouslySetInnerHTML={{ __html: el.svg }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong>{el.name}</strong>
+                      <small>{el.desc}</small>
+                    </div>
+                    <span aria-hidden="true" style={{ opacity: 0.35, fontSize: "0.8rem" }}>⋮⋮</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="control-group">
+              <label className="control-label">Blocks &amp; Media</label>
+              <div className="sec-cat-items">
+                {[
+                  {
+                    kind: "card",
+                    name: "Content Card",
+                    desc: "Editable box with heading and description",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="7" y1="9" x2="15" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/></svg>',
+                  },
+                  {
+                    kind: "image",
+                    name: "Photo Upload",
+                    desc: "Upload and place any PNG, JPG, or SVG",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+                  },
+                  {
+                    kind: "divider",
+                    name: "Divider Line",
+                    desc: "Minimal horizontal separator rule",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+                  },
+                ].map((el) => (
+                  <button
+                    key={el.kind}
+                    type="button"
+                    className="catalog-item"
+                    draggable
+                    onDragStart={(e) => startDrawerDrag(e, { dropType: "free", kind: el.kind })}
+                    onClick={() => dropFreeEl(el.kind)}
+                  >
+                    <span
+                      className="cat-icon"
+                      style={{ display: "grid", placeItems: "center" }}
+                      dangerouslySetInnerHTML={{ __html: el.svg }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong>{el.name}</strong>
+                      <small>{el.desc}</small>
+                    </div>
+                    <span aria-hidden="true" style={{ opacity: 0.35, fontSize: "0.8rem" }}>⋮⋮</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 3. ICONS (Brand & Social + UI Vector Icons, Compact Controls) */}
+        {activePanel === "icons" && (
+          <section className="drawer-section active" id="panel-icons">
+            <div className="drawer-header" style={{ marginBottom: 8 }}>
+              <h3>Icons</h3>
+              <p>Brand, social &amp; UI vector icons — drag or click to place.</p>
+            </div>
+
+            <div className="control-group" style={{ marginBottom: 8 }}>
+              <input
+                type="search"
+                className="text-input"
+                placeholder="Search GitHub, Figma, Sparkles, Mail..."
+                aria-label="Search icons"
                 value={iconQuery}
                 onChange={(e) => setIconQuery(e.target.value)}
               />
             </div>
 
-            <div className="control-group" style={{ marginBottom: 10 }}>
-              <label className="control-label">Color Style</label>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr",
+                gap: 6,
+                padding: 8,
+                borderRadius: 8,
+                background: "var(--ui-panel-alt)",
+                border: "1px solid var(--ui-border)",
+                marginBottom: 10,
+              }}
+            >
               <div className="segmented-row">
                 <button
                   type="button"
                   className={`seg-btn ${iconColorMode === "brand" ? "active" : ""}`}
+                  style={{ padding: "5px 8px", fontSize: "0.72rem" }}
                   onClick={() => setIconColorMode("brand")}
                 >
                   Natural
@@ -437,15 +589,12 @@ export function StudioLeftDrawer() {
                 <button
                   type="button"
                   className={`seg-btn ${iconColorMode === "mono" ? "active" : ""}`}
+                  style={{ padding: "5px 8px", fontSize: "0.72rem" }}
                   onClick={() => setIconColorMode("mono")}
                 >
                   Monochrome
                 </button>
               </div>
-            </div>
-
-            <div className="control-group" style={{ marginBottom: 10 }}>
-              <label className="control-label">Default Shape</label>
               <div className="segmented-row" id="iconDefaultStyleGroup">
                 {(
                   [
@@ -470,6 +619,7 @@ export function StudioLeftDrawer() {
             <div className="icon-cat-tabs">
               {[
                 { id: "all", label: "All" },
+                { id: "ui", label: "UI Icons" },
                 { id: "social", label: "Social" },
                 { id: "dev", label: "Dev" },
                 { id: "creative", label: "Creative" },
@@ -527,59 +677,91 @@ export function StudioLeftDrawer() {
           </section>
         )}
 
-        {/* 4. ANIMATE */}
+        {/* 4. ANIMATE (Grouped cleanly by Entrance vs Emphasis) */}
         {activePanel === "animate" && (
           <section className="drawer-section active" id="panel-animate">
-            <div className="drawer-header">
-              <h3>Animations</h3>
-              <p>Select a component on the canvas and click any motion preset to apply it.</p>
+            <div className="drawer-header" style={{ marginBottom: 12 }}>
+              <h3>Motion &amp; Animations</h3>
+              <p>Click any component on your canvas, then pick a motion preset below.</p>
             </div>
-            <div className="sec-cat-items">
-              {ANIMATION_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="catalog-item"
-                  onClick={() => {
-                    if (selectedElementIds.length === 0) {
-                      showToast({
-                        pose: "encouraging",
-                        tone: "info",
-                        title: "Select an element first",
-                        message: "Click any heading, card, or badge on the canvas to animate it.",
-                      });
-                      return;
-                    }
-                    selectedElementIds.forEach((id, idx) => {
-                      setElementOverride(
-                        id,
-                        { anim: { name: preset.id, duration: 0.7, delay: 0 } },
-                        idx === selectedElementIds.length - 1
-                      );
-                    });
-                  }}
-                >
-                  <span className="cat-icon">✦</span>
-                  <div>
-                    <strong>{preset.name}</strong>
-                    <small>{preset.category} motion preset</small>
+
+            {(["Entrance", "Emphasis"] as const).map((group) => {
+              const items = ANIMATION_PRESETS.filter(
+                (p) => p.category === group && p.id !== "none"
+              );
+              return (
+                <div key={group} className="control-group" style={{ marginBottom: 14 }}>
+                  <label className="control-label">
+                    {group === "Entrance" ? "Entrance Effects" : "Continuous Motion"}
+                  </label>
+                  <div className="sec-cat-items">
+                    {items.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="catalog-item"
+                        onClick={() => {
+                          if (selectedElementIds.length === 0) {
+                            showToast({
+                              pose: "encouraging",
+                              tone: "info",
+                              title: "Select a component first",
+                              message: "Click any component on the canvas or in the right Component Tree.",
+                            });
+                            return;
+                          }
+                          selectedElementIds.forEach((id, idx) => {
+                            setElementOverride(
+                              id,
+                              { anim: { name: preset.id, duration: 0.7, delay: 0 } },
+                              idx === selectedElementIds.length - 1
+                            );
+                          });
+                        }}
+                      >
+                        <span className="cat-icon" style={{ display: "grid", placeItems: "center" }}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="15" cy="12" r="5" />
+                            <path d="M2 12h6M5 8h3M5 16h3" />
+                          </svg>
+                        </span>
+                        <div>
+                          <strong>{preset.name}</strong>
+                          <small>{group === "Entrance" ? "Plays on reveal" : "Subtle ambient motion"}</small>
+                        </div>
+                      </button>
+                    ))}
                   </div>
-                </button>
-              ))}
-            </div>
+                </div>
+              );
+            })}
+
+            {selectedElementIds.length > 0 && (
+              <button
+                type="button"
+                className="btn-secondary-full"
+                onClick={() => {
+                  selectedElementIds.forEach((id, idx) => {
+                    setElementOverride(id, { anim: { name: "none" } }, idx === selectedElementIds.length - 1);
+                  });
+                }}
+              >
+                Remove Animation
+              </button>
+            )}
           </section>
         )}
 
-        {/* 5. THEME & STYLING (Matches Image 7) */}
+        {/* 5. THEME & STYLING (Clear, Readable Sections + Full Palette Names + Actual Fonts) */}
         {activePanel === "style" && (
           <section className="drawer-section active" id="panel-style">
-            <div className="drawer-header">
+            <div className="drawer-header" style={{ marginBottom: 12 }}>
               <h3>Theme &amp; Styling</h3>
-              <p>Shape the visual mood, palette, typography, and card finish of your portfolio.</p>
+              <p>Customize your site layout, colors, fonts, and card finish.</p>
             </div>
 
             <div className="control-group">
-              <label className="control-label">Page Architecture</label>
+              <label className="control-label">1. Page Layout</label>
               <div className="segmented-row">
                 <button
                   type="button"
@@ -599,18 +781,28 @@ export function StudioLeftDrawer() {
             </div>
 
             <div className="control-group">
-              <label className="control-label">Color Palette Presets</label>
+              <label className="control-label">2. Color Palettes (Hover to preview)</label>
               <div
                 className="mini-swatches"
                 onMouseLeave={() => setHoverPreview(null)}
               >
                 {(Object.keys(PALETTES) as PaletteKey[]).map((key) => {
                   const pal = PALETTES[key];
+                  const isActive = paletteKey === key;
                   return (
                     <button
                       key={key}
                       type="button"
-                      className={`mini-pal-btn ${paletteKey === key ? "active" : ""}`}
+                      className={`mini-pal-btn ${isActive ? "active" : ""}`}
+                      style={
+                        isActive
+                          ? {
+                              borderColor: "#1E2226",
+                              background: "#FFFFFF",
+                              boxShadow: "0 0 0 1px #1E2226",
+                            }
+                          : undefined
+                      }
                       onMouseEnter={(e) =>
                         setHoverPreview({ kind: "palette", key, top: calcPreviewTop(e.currentTarget) })
                       }
@@ -620,12 +812,22 @@ export function StudioLeftDrawer() {
                       onBlur={() => setHoverPreview(null)}
                       onClick={() => applyPalette(key)}
                     >
-                      <span className="mini-pal-dots">
+                      <span className="mini-pal-dots" style={{ flexShrink: 0 }}>
                         <i style={{ background: pal.bg }} />
                         <i style={{ background: pal.text }} />
                         <i style={{ background: pal.accent }} />
                       </span>
-                      <span>{pal.name.split(" ")[0]}</span>
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          fontSize: "0.71rem",
+                        }}
+                        title={pal.name}
+                      >
+                        {pal.name}
+                      </span>
                     </button>
                   );
                 })}
@@ -633,7 +835,7 @@ export function StudioLeftDrawer() {
             </div>
 
             <div className="control-group">
-              <label className="control-label">Custom Palette</label>
+              <label className="control-label">3. Custom Colors</label>
               <div className="color-pickers-row">
                 <label className="color-field">
                   <span>Page</span>
@@ -671,8 +873,8 @@ export function StudioLeftDrawer() {
             </div>
 
             <div className="control-group">
-              <label className="control-label">Typography Pairing</label>
-              <div className="segmented-col">
+              <label className="control-label">4. Typography</label>
+              <div className="segmented-col" style={{ marginBottom: 10 }}>
                 {TYPOGRAPHY_PAIRINGS.map((pair) => (
                   <button
                     key={pair.id}
@@ -686,10 +888,6 @@ export function StudioLeftDrawer() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="control-group">
-              <label className="control-label">Custom Site Fonts</label>
               <div className="font-select-stack">
                 <label className="select-field">
                   <span>Heading Font</span>
@@ -698,7 +896,7 @@ export function StudioLeftDrawer() {
                     value={theme.headingFont}
                     onChange={(e) => updateTheme({ headingFont: e.target.value }, true)}
                   >
-                    <option value="">Theme Default</option>
+                    <option value="">{headingDefaultName} (Pairing)</option>
                     {FONT_CATALOG.map((grp) => (
                       <optgroup key={grp.group} label={grp.group}>
                         {grp.fonts.map((f) => (
@@ -717,7 +915,7 @@ export function StudioLeftDrawer() {
                     value={theme.bodyFont}
                     onChange={(e) => updateTheme({ bodyFont: e.target.value }, true)}
                   >
-                    <option value="">Theme Default</option>
+                    <option value="">{bodyDefaultName} (Pairing)</option>
                     {FONT_CATALOG.map((grp) => (
                       <optgroup key={grp.group} label={grp.group}>
                         {grp.fonts.map((f) => (
@@ -733,12 +931,12 @@ export function StudioLeftDrawer() {
             </div>
 
             <div className="control-group">
-              <label className="control-label">Card Surface Style</label>
-              <div className="segmented-col">
+              <label className="control-label">5. Card Surface &amp; Corners</label>
+              <div className="segmented-col" style={{ marginBottom: 10 }}>
                 {[
-                  { id: "hairline", label: "Editorial Hairline Borders" },
-                  { id: "elevated", label: "Soft Elevated Cards" },
-                  { id: "glass", label: "Liquid Glass Aurora" },
+                  { id: "hairline", label: "Clean Hairline Borders" },
+                  { id: "elevated", label: "Soft Drop Shadow Cards" },
+                  { id: "glass", label: "Frosted Liquid Glass" },
                   { id: "brutal", label: "Neo-Brutalist Hard Offset" },
                 ].map((surf) => (
                   <button
@@ -751,10 +949,6 @@ export function StudioLeftDrawer() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="control-group">
-              <label className="control-label">Corner Roundness</label>
               <div className="segmented-row">
                 {[
                   { label: "Sharp", val: "6px" },
@@ -775,12 +969,12 @@ export function StudioLeftDrawer() {
           </section>
         )}
 
-        {/* 6. READY-MADE TEMPLATES (Matches Image 8) */}
+        {/* 6. READY-MADE TEMPLATES (With Quick Filter + Hover Preview Box) */}
         {activePanel === "templates" && (
           <section className="drawer-section active" id="panel-templates">
-            <div className="drawer-header">
+            <div className="drawer-header" style={{ marginBottom: 10 }}>
               <h3>Ready-Made Templates</h3>
-              <p>Load a complete full-page personal portfolio layout in one click.</p>
+              <p>Hover any template to preview, or click to load.</p>
             </div>
             <div className="drawer-mascot-banner">
               <MeyuMascot pose="presenting" width="52px" height="52px" shadow="subtle" decorative />
@@ -788,11 +982,30 @@ export function StudioLeftDrawer() {
                 <strong>Meyu&apos;s Picks:</strong> Every starter is fully editable once loaded.
               </span>
             </div>
+            <div className="icon-cat-tabs" style={{ marginTop: 10 }}>
+              {(
+                [
+                  { id: "all", label: "All (15)" },
+                  { id: "editorial", label: "Editorial" },
+                  { id: "dev", label: "Tech" },
+                  { id: "creative", label: "Creative" },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`icon-cat-chip ${tplFilter === f.id ? "active" : ""}`}
+                  onClick={() => setTplFilter(f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
             <div
               className="sidebar-templates"
               onMouseLeave={() => setHoverPreview(null)}
             >
-              {TEMPLATE_CATALOG.map((tpl) => {
+              {filteredSidebarTemplates.map((tpl) => {
                 const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
                 return (
                   <button

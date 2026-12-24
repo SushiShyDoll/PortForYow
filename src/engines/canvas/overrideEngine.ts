@@ -85,6 +85,18 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
   }
 
   el.style.zIndex = ov?.z != null ? String(ov.z) : "";
+  if (ov?.width != null && ov.width > 0) {
+    el.style.width = `${ov.width}px`;
+    el.style.boxSizing = "border-box";
+  } else {
+    el.style.width = "";
+  }
+  if (ov?.height != null && ov.height > 0) {
+    el.style.height = `${ov.height}px`;
+    el.style.boxSizing = "border-box";
+  } else {
+    el.style.height = "";
+  }
   el.style.opacity = ov?.opacity != null ? String(ov.opacity / 100) : "";
   el.style.color = ov?.color || "";
   el.style.background = ov?.bg || "";
@@ -148,6 +160,8 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
         );
       }
       if (ov.z != null) decls.push(`z-index:${ov.z}!important`);
+      if (ov.width != null && ov.width > 0) decls.push(`width:${ov.width}px!important;box-sizing:border-box`);
+      if (ov.height != null && ov.height > 0) decls.push(`height:${ov.height}px!important;box-sizing:border-box`);
       if (ov.color) decls.push(`color:${ov.color}!important`);
       if (ov.bg) decls.push(`background:${ov.bg}!important`);
       if (ov.border) {

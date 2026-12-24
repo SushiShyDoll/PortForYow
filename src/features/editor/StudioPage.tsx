@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
 import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
@@ -14,9 +14,15 @@ import "@/styles/studio.css";
 
 export function StudioPage() {
   const { saveToCloud } = useStudioCloud();
+  const viewportRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadCbRef = useRef<((dataUrl: string) => void) | null>(null);
+  const [vpWidth, setVpWidth] = useState<number>(1080);
+  const [winWidth, setWinWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1440
+  );
+  const [canvasNaturalH, setCanvasNaturalH] = useState<number>(820);
 
   const title = useEditorStore((s) => s.title);
   const handle = useEditorStore((s) => s.handle);
@@ -301,6 +307,50 @@ export function StudioPage() {
     });
   };
 
+  useEffect(() => {
+    const onResize = () => setWinWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect?.width;
+      if (w && w > 0) setVpWidth(w);
+    });
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (c.offsetHeight > 0) setCanvasNaturalH(c.offsetHeight);
+    });
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [sections.length, freeElements.length, editMode, device]);
+
+  const isDesktopEditScale = !isEmbed && editMode === "edit" && device === "desktop";
+  const fullDesktopWidth = Math.max(1280, winWidth);
+  const availableVpWidth = Math.max(320, vpWidth - 28);
+  const canvasScale = isDesktopEditScale
+    ? Math.min(1, Number((availableVpWidth / fullDesktopWidth).toFixed(4)))
+    : 1;
+
+  const siteShellStyle: CSSProperties | undefined = isDesktopEditScale
+    ? {
+        width: Math.round(fullDesktopWidth * canvasScale),
+        height: Math.max(520, Math.round(canvasNaturalH * canvasScale)),
+        marginTop: 54,
+        position: "relative",
+        flexShrink: 0,
+      }
+    : undefined;
+
   const publishedUrl = `https://portforyow.com/${slugifyHandle(handle, "your-name")}`;
 
   return (
@@ -332,14 +382,43 @@ export function StudioPage() {
       <div className="workspace" id="workspace">
         {!isEmbed && editMode === "edit" && <StudioLeftDrawer />}
 
-        <main className="canvas-viewport" id="canvasViewport" aria-label="Portfolio Canvas">
+        <main
+          ref={viewportRef}
+          className="canvas-viewport"
+          id="canvasViewport"
+          aria-label="Portfolio Canvas"
+          style={isDesktopEditScale ? { padding: "10px 14px 48px" } : undefined}
+        >
           {!isEmbed && <SelectionFloatBar />}
-          <div className="site-shell" id="siteShell">
+          <div className="site-shell" id="siteShell" style={siteShellStyle}>
             <PortfolioCanvas
               canvasRef={canvasRef}
               onRequestImageUpload={requestImageUpload}
+              canvasScale={canvasScale}
+              desktopWidth={isDesktopEditScale ? fullDesktopWidth : undefined}
             />
           </div>
+          {isDesktopEditScale && canvasScale < 0.99 && (
+            <div
+              aria-hidden="true"
+              style={{
+                position: "fixed",
+                left: 338,
+                bottom: 14,
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: "rgba(30, 34, 38, 0.82)",
+                color: "#FFFFFF",
+                fontSize: "0.7rem",
+                fontWeight: 600,
+                letterSpacing: "0.02em",
+                pointerEvents: "none",
+                zIndex: 60,
+              }}
+            >
+              Full Screen · {Math.round(canvasScale * 100)}%
+            </div>
+          )}
         </main>
 
         {!isEmbed && editMode === "edit" && <StudioInspector />}

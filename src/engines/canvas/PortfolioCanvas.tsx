@@ -72,9 +72,13 @@ function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][]
 export function PortfolioCanvas({
   canvasRef,
   onRequestImageUpload,
+  canvasScale = 1,
+  desktopWidth,
 }: {
   canvasRef: React.RefObject<HTMLDivElement | null>;
   onRequestImageUpload: (callback: (dataUrl: string) => void) => void;
+  canvasScale?: number;
+  desktopWidth?: number;
 }) {
   const theme = useEditorStore((s) => s.theme);
   const sidebarData = useEditorStore((s) => s.sidebarData);
@@ -126,7 +130,9 @@ export function PortfolioCanvas({
     [groups]
   );
 
-  // Compute selection overlay bounding box
+  const scale = canvasScale > 0 ? canvasScale : 1;
+
+  // Compute selection overlay bounding box (in unscaled canvas coordinates)
   const recomputeSelectionBox = useCallback(() => {
     const canvasEl = canvasRef.current;
     if (!canvasEl || !isEdit || selectedElementIds.length === 0) {
@@ -143,12 +149,12 @@ export function PortfolioCanvas({
 
     selectedElementIds.forEach((id) => {
       const node = canvasEl.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
-      if (!node) return;
+      if (!node || node.style.display === "none") return;
       const r = node.getBoundingClientRect();
-      minL = Math.min(minL, r.left - cRect.left + canvasEl.scrollLeft);
-      minT = Math.min(minT, r.top - cRect.top + canvasEl.scrollTop);
-      maxR = Math.max(maxR, r.right - cRect.left + canvasEl.scrollLeft);
-      maxB = Math.max(maxB, r.bottom - cRect.top + canvasEl.scrollTop);
+      minL = Math.min(minL, (r.left - cRect.left) / scale + canvasEl.scrollLeft);
+      minT = Math.min(minT, (r.top - cRect.top) / scale + canvasEl.scrollTop);
+      maxR = Math.max(maxR, (r.right - cRect.left) / scale + canvasEl.scrollLeft);
+      maxB = Math.max(maxB, (r.bottom - cRect.top) / scale + canvasEl.scrollTop);
       if (activeOverrides[id]?.locked) anyLocked = true;
       found++;
     });
@@ -164,7 +170,7 @@ export function PortfolioCanvas({
       height: Math.max(16, maxB - minT),
       locked: anyLocked,
     });
-  }, [canvasRef, isEdit, selectedElementIds, activeOverrides]);
+  }, [canvasRef, isEdit, selectedElementIds, activeOverrides, scale]);
 
   // Tag manipulable elements, apply active device overrides, restore inline text, and bind interactive preview widgets
   useEffect(() => {
@@ -307,7 +313,7 @@ export function PortfolioCanvas({
     const startX = e.clientX;
     const startY = e.clientY;
     const cRect = canvasEl.getBoundingClientRect();
-    const canvasCenterX = cRect.width / 2;
+    const canvasCenterX = canvasEl.offsetWidth / 2;
     const useCenterAnchor = theme.shell !== "sidebar";
 
     const initial = unlocked.map((id) => {
@@ -335,8 +341,8 @@ export function PortfolioCanvas({
     let lastDy = 0;
 
     const onMove = (ev: PointerEvent) => {
-      let dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      let dx = (ev.clientX - startX) / scale;
+      const dy = (ev.clientY - startY) / scale;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
 
@@ -347,7 +353,7 @@ export function PortfolioCanvas({
       const first = initial[0];
       if (first?.node) {
         const r = first.node.getBoundingClientRect();
-        const centerNow = r.left - cRect.left + r.width / 2;
+        const centerNow = (r.left - cRect.left) / scale + r.width / (2 * scale);
         if (Math.abs(centerNow - canvasCenterX) <= SNAP_THRESHOLD) {
           dx += Math.round(canvasCenterX - centerNow);
           snapX = canvasCenterX;
@@ -457,13 +463,13 @@ export function PortfolioCanvas({
     const canvasEl = canvasRef.current;
     if (!canvasEl) return;
     const cRect = canvasEl.getBoundingClientRect();
-    const originX = e.clientX - cRect.left + canvasEl.scrollLeft;
-    const originY = e.clientY - cRect.top + canvasEl.scrollTop;
+    const originX = (e.clientX - cRect.left) / scale + canvasEl.scrollLeft;
+    const originY = (e.clientY - cRect.top) / scale + canvasEl.scrollTop;
     let dragged = false;
 
     const onMove = (ev: PointerEvent) => {
-      const curX = ev.clientX - cRect.left + canvasEl.scrollLeft;
-      const curY = ev.clientY - cRect.top + canvasEl.scrollTop;
+      const curX = (ev.clientX - cRect.left) / scale + canvasEl.scrollLeft;
+      const curY = (ev.clientY - cRect.top) / scale + canvasEl.scrollTop;
       const w = Math.abs(curX - originX);
       const h = Math.abs(curY - originY);
       if (!dragged && Math.max(w, h) < 6) return;
@@ -483,8 +489,8 @@ export function PortfolioCanvas({
         clearSelection();
         return;
       }
-      const curX = ev.clientX - cRect.left + canvasEl.scrollLeft;
-      const curY = ev.clientY - cRect.top + canvasEl.scrollTop;
+      const curX = (ev.clientX - cRect.left) / scale + canvasEl.scrollLeft;
+      const curY = (ev.clientY - cRect.top) / scale + canvasEl.scrollTop;
       const left = Math.min(originX, curX);
       const top = Math.min(originY, curY);
       const right = left + Math.abs(curX - originX);
@@ -492,11 +498,12 @@ export function PortfolioCanvas({
 
       const hits: string[] = [];
       canvasEl.querySelectorAll<HTMLElement>("[data-el-id]").forEach((node) => {
+        if (node.style.display === "none") return;
         const r = node.getBoundingClientRect();
-        const nl = r.left - cRect.left + canvasEl.scrollLeft;
-        const nt = r.top - cRect.top + canvasEl.scrollTop;
-        const nr = nl + r.width;
-        const nb = nt + r.height;
+        const nl = (r.left - cRect.left) / scale + canvasEl.scrollLeft;
+        const nt = (r.top - cRect.top) / scale + canvasEl.scrollTop;
+        const nr = nl + r.width / scale;
+        const nb = nt + r.height / scale;
         if (nl < right && nr > left && nt < bottom && nb > top && node.dataset.elId) {
           hits.push(node.dataset.elId);
         }
@@ -545,32 +552,79 @@ export function PortfolioCanvas({
     elNode.addEventListener("keydown", onEditKey);
   };
 
-  // Scale / Resize Handle
+  // Pixel Resize Handle (adjusts actual px width/height or iconSize)
   const handleResizePointerDown = (e: ReactPointerEvent) => {
     e.stopPropagation();
     const startX = e.clientX;
+    const startY = e.clientY;
     const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
     if (!targets.length) return;
-    const baseScales = targets.map((id) => ({ id, scale: activeOverrides[id]?.scale ?? 1 }));
+
+    const initial = targets.map((id) => {
+      const node = canvasRef.current?.querySelector<HTMLElement>(
+        `[data-el-id="${CSS.escape(id)}"]`
+      );
+      const rect = node?.getBoundingClientRect();
+      const free = freeElements.find((f) => f.id === id);
+      return {
+        id,
+        node,
+        free,
+        baseW: rect ? Math.round(rect.width / scale) : (free?.width ?? 120),
+        baseH: rect ? Math.round(rect.height / scale) : (free?.height ?? 48),
+        baseIconSize: free?.kind === "icon" ? Number(free.iconSize) || 48 : 48,
+      };
+    });
 
     const onMove = (ev: PointerEvent) => {
-      const delta = (ev.clientX - startX) / 140;
-      baseScales.forEach(({ id, scale }) => {
-        const nextScale = Number(Math.min(2.2, Math.max(0.4, scale + delta)).toFixed(2));
-        const node = canvasRef.current?.querySelector<HTMLElement>(
-          `[data-el-id="${CSS.escape(id)}"]`
-        );
-        if (node) applyOverrideToDom(node, { ...(activeOverrides[id] ?? {}), scale: nextScale });
+      const dx = Math.round((ev.clientX - startX) / scale);
+      const dy = Math.round((ev.clientY - startY) / scale);
+      initial.forEach(({ id, node, free, baseW, baseH, baseIconSize }) => {
+        if (!node) return;
+        if (free?.kind === "icon") {
+          const nextSize = Math.max(24, Math.min(160, baseIconSize + Math.round((dx + dy) / 2)));
+          const link = node.querySelector<HTMLElement>(".pf-app-icon-link");
+          if (link) link.style.setProperty("--icon-box-size", `${nextSize}px`);
+        } else {
+          const nextW = Math.max(24, baseW + dx);
+          const nextH = Math.max(20, baseH + dy);
+          if (free) {
+            node.style.width = `${nextW}px`;
+            if (free.kind !== "divider") node.style.height = `${nextH}px`;
+          } else {
+            applyOverrideToDom(node, { ...(activeOverrides[id] ?? {}), width: nextW, height: nextH });
+          }
+        }
       });
       recomputeSelectionBox();
     };
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      const delta = (ev.clientX - startX) / 140;
-      baseScales.forEach(({ id, scale }, idx) => {
-        const nextScale = Number(Math.min(2.2, Math.max(0.4, scale + delta)).toFixed(2));
-        setElementOverride(id, { scale: nextScale }, idx === baseScales.length - 1);
+      const dx = Math.round((ev.clientX - startX) / scale);
+      const dy = Math.round((ev.clientY - startY) / scale);
+      if (Math.hypot(dx, dy) < 2) return;
+      initial.forEach(({ id, free, baseW, baseH, baseIconSize }, idx) => {
+        const isLast = idx === initial.length - 1;
+        if (free?.kind === "icon") {
+          const nextSize = Math.max(24, Math.min(160, baseIconSize + Math.round((dx + dy) / 2)));
+          updateFreeElement(id, { iconSize: nextSize }, isLast);
+        } else if (free) {
+          updateFreeElement(
+            id,
+            {
+              width: Math.max(24, baseW + dx),
+              ...(free.kind !== "divider" ? { height: Math.max(20, baseH + dy) } : {}),
+            },
+            isLast
+          );
+        } else {
+          setElementOverride(
+            id,
+            { width: Math.max(24, baseW + dx), height: Math.max(20, baseH + dy) },
+            isLast
+          );
+        }
       });
     };
     window.addEventListener("pointermove", onMove);
@@ -582,8 +636,8 @@ export function PortfolioCanvas({
     e.stopPropagation();
     if (!selRect || !canvasRef.current) return;
     const cRect = canvasRef.current.getBoundingClientRect();
-    const cx = cRect.left + selRect.left + selRect.width / 2 - canvasRef.current.scrollLeft;
-    const cy = cRect.top + selRect.top + selRect.height / 2 - canvasRef.current.scrollTop;
+    const cx = cRect.left + (selRect.left + selRect.width / 2 - canvasRef.current.scrollLeft) * scale;
+    const cy = cRect.top + (selRect.top + selRect.height / 2 - canvasRef.current.scrollTop) * scale;
     const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
     if (!targets.length) return;
 
@@ -624,6 +678,7 @@ export function PortfolioCanvas({
       left: useCenterAnchor ? `calc(50% + ${el.cx}px)` : el.x,
       top: el.y,
       width: el.width,
+      height: el.height,
       zIndex: 25,
     };
 
@@ -900,9 +955,9 @@ export function PortfolioCanvas({
       const cRect = canvasRef.current.getBoundingClientRect();
       const dropHalfW = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 36;
       const dropHalfH = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 24;
-      const x = Math.max(12, Math.round(e.clientX - cRect.left + canvasRef.current.scrollLeft - dropHalfW));
-      const cx = Math.round(x - cRect.width / 2);
-      const y = Math.max(12, Math.round(e.clientY - cRect.top + canvasRef.current.scrollTop - dropHalfH));
+      const x = Math.max(12, Math.round((e.clientX - cRect.left) / scale + canvasRef.current.scrollLeft - dropHalfW));
+      const cx = Math.round(x - canvasRef.current.offsetWidth / 2);
+      const y = Math.max(12, Math.round((e.clientY - cRect.top) / scale + canvasRef.current.scrollTop - dropHalfH));
 
       if (payload.dropType === "free" && payload.kind) {
         addFreeElement({
@@ -923,15 +978,29 @@ export function PortfolioCanvas({
     }
   };
 
+  const scaledCanvasStyle: CSSProperties = {
+    ...canvasVars,
+    position: "relative",
+    ...(desktopWidth
+      ? {
+          width: desktopWidth,
+          transform: scale < 1 ? `scale(${scale})` : undefined,
+          transformOrigin: "top left",
+        }
+      : {}),
+  };
+
   return (
     <div
       ref={canvasRef}
+      id="portfolioCanvas"
       className="pf-canvas"
       data-shell={theme.shell}
       data-font={theme.font}
       data-surface={theme.surfaceStyle}
       data-heading-style={theme.headingStyle || "clean"}
-      style={{ ...canvasVars, position: "relative" }}
+      data-canvas-scale={String(scale)}
+      style={scaledCanvasStyle}
       onPointerDown={handleCanvasPointerDown}
       onDoubleClick={handleCanvasDoubleClick}
       onDragOver={handleCanvasDragOver}

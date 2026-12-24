@@ -34,6 +34,15 @@ export type DrawerPanel =
   | "surprise";
 export type CloudSyncStatus = "idle" | "dirty" | "saving" | "saved" | "error";
 
+export type SubPartKind = "text" | "container" | "icon" | "heading" | "body";
+
+export interface SelectedSubPart {
+  nodeId: string;
+  elId: string;
+  part: SubPartKind;
+  label: string;
+}
+
 export interface StudioToast {
   id: number;
   pose: MeyuPose;
@@ -126,6 +135,7 @@ export interface EditorStoreState {
   // Unified Selection State (replaces split state.selectedId / state.selectedSectionId)
   selectedSectionId: string | null;
   selectedElementIds: string[];
+  selectedSubPart: SelectedSubPart | null;
 
   // History Stack
   historyStack: EditorDocumentSnapshot[];
@@ -185,6 +195,7 @@ export interface EditorStoreState {
   // Selection & UI Actions
   selectSection: (id: string | null) => void;
   selectElements: (ids: string[]) => void;
+  selectSubPart: (subPart: SelectedSubPart | null) => void;
   clearSelection: () => void;
   setDevice: (device: EditorDevice) => void;
   setEditMode: (mode: EditorMode) => void;
@@ -253,6 +264,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   selectedSectionId: null,
   selectedElementIds: [],
+  selectedSubPart: null,
 
   historyStack: [],
   historyIndex: -1,
@@ -844,14 +856,21 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     get().recordHistory();
   },
 
-  selectSection: (id) => set({ selectedSectionId: id, selectedElementIds: [] }),
-  selectElements: (ids) => set({ selectedElementIds: ids }),
-  clearSelection: () => set({ selectedSectionId: null, selectedElementIds: [] }),
-  setDevice: (device) => set({ device, selectedElementIds: [] }),
+  selectSection: (id) => set({ selectedSectionId: id, selectedElementIds: [], selectedSubPart: null }),
+  selectElements: (ids) => set({ selectedElementIds: ids, selectedSubPart: null }),
+  selectSubPart: (subPart) =>
+    set((s) => ({
+      selectedSubPart: subPart,
+      selectedElementIds: subPart ? [subPart.elId] : s.selectedElementIds,
+    })),
+  clearSelection: () => set({ selectedSectionId: null, selectedElementIds: [], selectedSubPart: null }),
+  setDevice: (device) => set({ device, selectedElementIds: [], selectedSubPart: null }),
   setEditMode: (editMode) =>
     set({
       editMode,
-      ...(editMode === "preview" ? { selectedSectionId: null, selectedElementIds: [] } : {}),
+      ...(editMode === "preview"
+        ? { selectedSectionId: null, selectedElementIds: [], selectedSubPart: null }
+        : {}),
     }),
   setIsEmbed: (isEmbed) => set({ isEmbed }),
   openLauncher: (screen = "choices") => set({ launcherOpen: true, launcherScreen: screen }),

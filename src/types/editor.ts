@@ -69,6 +69,8 @@ export interface ElementAnimationConfig {
 export interface ElementOverride {
   x?: number;
   y?: number;
+  width?: number;
+  height?: number;
   rot?: number;
   scale?: number;
   flipX?: boolean;

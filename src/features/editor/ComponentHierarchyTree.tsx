@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getAppIconMeta } from "@/engines/canvas/overrideEngine";
-import { useEditorStore } from "@/stores/editorStore";
+import { useEditorStore, type SubPartKind } from "@/stores/editorStore";
 
 interface TreeNode {
   id: string;
@@ -193,9 +193,11 @@ export function ComponentHierarchyTree() {
   const device = useEditorStore((s) => s.device);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+  const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
   const inlineTextMap = useEditorStore((s) => s.inlineTextMap);
   const selectSection = useEditorStore((s) => s.selectSection);
   const selectElements = useEditorStore((s) => s.selectElements);
+  const selectSubPart = useEditorStore((s) => s.selectSubPart);
 
   const [treeRoots, setTreeRoots] = useState<TreeNode[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -333,12 +335,27 @@ export function ComponentHierarchyTree() {
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const resolveSubPartKind = (nodeId: string): SubPartKind => {
+    if (nodeId.endsWith("__part-icon") || nodeId.endsWith("__part-glyph")) return "icon";
+    if (nodeId.endsWith("__part-box") || nodeId.endsWith("__part-badge")) return "container";
+    if (nodeId.endsWith("__part-title")) return "heading";
+    if (nodeId.endsWith("__part-body")) return "body";
+    return "text";
+  };
+
   const renderNode = (node: TreeNode, depth: number, isLast: boolean) => {
     const isSectionNode = node.kind === "section";
     const isPartNode = node.id.includes("__part-");
     const isSelected = isSectionNode
       ? Boolean(node.secId && node.secId === selectedSectionId && selectedElementIds.length === 0)
-      : Boolean(!isPartNode && node.elId && selectedElementIds.includes(node.elId));
+      : isPartNode
+        ? Boolean(selectedSubPart && selectedSubPart.nodeId === node.id)
+        : Boolean(
+            !selectedSubPart && node.elId && selectedElementIds.includes(node.elId)
+          );
+    const isParentOfSelectedPart = Boolean(
+      !isSectionNode && !isPartNode && selectedSubPart && selectedSubPart.elId === node.elId
+    );
     const hasChildren = node.children.length > 0;
     const isClosed = Boolean(collapsed[node.id]);
 
@@ -354,11 +371,15 @@ export function ComponentHierarchyTree() {
             paddingLeft: depth === 0 ? 6 : 6 + (depth - 1) * 14,
             borderRadius: 6,
             cursor: "pointer",
-            background: isSelected ? "rgba(78, 114, 118, 0.2)" : "transparent",
+            background: isSelected
+              ? "rgba(78, 114, 118, 0.2)"
+              : isParentOfSelectedPart
+                ? "rgba(78, 114, 118, 0.08)"
+                : "transparent",
             borderLeft: isSelected ? "2.5px solid #4E7276" : "2.5px solid transparent",
-            color: isSelected ? "#0F172A" : isPartNode ? "#64748B" : "#334155",
+            color: isSelected ? "#0F172A" : isPartNode ? "#475569" : "#334155",
             fontWeight: isSectionNode || isSelected ? 700 : 500,
-            fontSize: isSectionNode ? "0.7rem" : isPartNode ? "0.69rem" : "0.73rem",
+            fontSize: isSectionNode ? "0.7rem" : isPartNode ? "0.7rem" : "0.73rem",
             letterSpacing: isSectionNode ? "0.05em" : "0",
             lineHeight: 1.35,
             userSelect: "none",
@@ -375,6 +396,16 @@ export function ComponentHierarchyTree() {
               return;
             }
             if (!node.elId) return;
+            if (isPartNode) {
+              if (node.secId) selectSection(node.secId);
+              selectSubPart({
+                nodeId: node.id,
+                elId: node.elId,
+                part: resolveSubPartKind(node.id),
+                label: node.label,
+              });
+              return;
+            }
             if (e.shiftKey || e.ctrlKey || e.metaKey) {
               const next = selectedElementIds.includes(node.elId)
                 ? selectedElementIds.filter((id) => id !== node.elId)
