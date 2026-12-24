@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
+import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
 import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
@@ -164,12 +165,24 @@ export function StudioPage() {
     void saveToCloud({ statusOverride: "published", silent: true });
   };
 
-  const handleExportPlaceholder = () => {
+  const handleExportHtml = () => {
+    if (sections.length === 0 && freeElements.length === 0) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Your canvas is empty",
+        message: "Add a section, load a starter template, or ask Meyu to build a layout before exporting.",
+      });
+      return;
+    }
+    const snap = useEditorStore.getState().serializeSnapshot();
+    const filename = downloadStandaloneHtml(snap);
     showToast({
-      pose: "working",
-      tone: "info",
-      title: "Standalone Export in Milestone 8",
-      message: "Standalone React-free HTML/CSS/JS export will be wired in Milestone 8.",
+      pose: "celebrating",
+      tone: "success",
+      title: "Portfolio exported!",
+      message: `Saved ${filename} — standalone HTML/CSS/JS ready to host anywhere.`,
+      duration: 3600,
     });
   };
 
@@ -197,7 +210,7 @@ export function StudioPage() {
         <StudioTopbar
           onSave={() => void saveToCloud()}
           onPublish={handlePublish}
-          onExport={handleExportPlaceholder}
+          onExport={handleExportHtml}
         />
       )}
 
@@ -262,6 +275,9 @@ export function StudioPage() {
                 }}
               >
                 Copy Link
+              </button>
+              <button type="button" className="btn-topbar" onClick={handleExportHtml}>
+                Download HTML
               </button>
               <button
                 type="button"
