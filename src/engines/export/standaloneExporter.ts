@@ -85,8 +85,10 @@ function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][]
   return rows;
 }
 
-function renderFreeElementHtml(el: FreeElement): string {
-  const pos = `position:absolute;left:${el.x}px;top:${el.y}px;z-index:25;`;
+function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): string {
+  const leftCss =
+    useCenterAnchor && el.cx !== undefined ? `calc(50% + ${el.cx}px)` : `${el.x}px`;
+  const pos = `position:absolute;left:${leftCss};top:${el.y}px;z-index:25;`;
   if (el.kind === "icon") {
     const meta = getAppIconMeta(String(el.appKey || "website"));
     const shape = (el.iconShape as IconShape) || "circle";
@@ -159,10 +161,11 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
       ? `<div class="pf-shell-layout">${renderStickySidebarHtml(ctx)}<div class="pf-main-scroll">${sectionsHtml}</div></div>`
       : sectionsHtml;
 
+  const useCenterAnchor = t.shell !== "sidebar";
   const freeHtml =
     snapshot.freeElements.length > 0
       ? `<div class="free-layer" style="position:absolute;inset:0;pointer-events:none">${snapshot.freeElements
-          .map((el) => `<div style="pointer-events:auto">${renderFreeElementHtml(el)}</div>`)
+          .map((el) => `<div style="pointer-events:auto">${renderFreeElementHtml(el, useCenterAnchor)}</div>`)
           .join("")}</div>`
       : "";
 

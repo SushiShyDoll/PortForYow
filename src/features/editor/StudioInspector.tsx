@@ -31,9 +31,10 @@ export function StudioInspector() {
   const setSectionSpan = useEditorStore((s) => s.setSectionSpan);
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
-  const addFreeElement = useEditorStore((s) => s.addFreeElement);
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
-  const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
+  const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
+  const duplicateSelectedElements = useEditorStore((s) => s.duplicateSelectedElements);
+  const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
   const startFromBlank = useEditorStore((s) => s.startFromBlank);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
@@ -53,27 +54,8 @@ export function StudioInspector() {
     });
   };
 
-  const handleDuplicateSelected = () => {
-    selectedElementIds.forEach((id) => {
-      const free = freeElements.find((f) => f.id === id);
-      if (free) {
-        addFreeElement({
-          ...free,
-          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          x: free.x + 24,
-          y: free.y + 24,
-        });
-      }
-    });
-  };
-
-  const handleDeleteSelected = () => {
-    selectedElementIds.forEach((id) => {
-      if (freeElements.some((f) => f.id === id)) deleteFreeElement(id);
-      else setElementOverride(id, { hidden: true }, true);
-    });
-    selectElements([]);
-  };
+  const handleDuplicateSelected = () => duplicateSelectedElements();
+  const handleDeleteSelected = () => deleteSelectedElements();
 
   const resetAllOffsets = () => {
     useEditorStore.setState({ elementOverrides: { desktop: {}, mobile: {} } });
@@ -126,7 +108,7 @@ export function StudioInspector() {
                 type="button"
                 className="insp-qa-btn"
                 title="Lock / Unlock"
-                onClick={() => applyToSelectedEls({ locked: !anyLocked })}
+                onClick={() => toggleLockSelectedElements()}
               >
                 <span className="insp-qa-ico">{anyLocked ? "🔒" : "🔓"}</span>
                 <span>{anyLocked ? "Unlock" : "Lock"}</span>

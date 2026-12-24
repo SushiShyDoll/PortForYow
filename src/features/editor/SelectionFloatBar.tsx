@@ -21,15 +21,11 @@ export function SelectionFloatBar() {
   const device = useEditorStore((s) => s.device);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
-  const freeElements = useEditorStore((s) => s.freeElements);
-  const groups = useEditorStore((s) => s.groups);
-
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
-  const addFreeElement = useEditorStore((s) => s.addFreeElement);
-  const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
-  const selectElements = useEditorStore((s) => s.selectElements);
-  const setGroups = useEditorStore((s) => s.setGroups);
+  const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
+  const duplicateSelectedElements = useEditorStore((s) => s.duplicateSelectedElements);
+  const toggleGroupSelectedElements = useEditorStore((s) => s.toggleGroupSelectedElements);
   const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
 
   const [pop, setPop] = useState<PopoverKind>(null);
@@ -57,39 +53,16 @@ export function SelectionFloatBar() {
   };
 
   const duplicateSelected = () => {
-    selectedElementIds.forEach((id) => {
-      const free = freeElements.find((f) => f.id === id);
-      if (free) {
-        addFreeElement({
-          ...free,
-          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          x: free.x + 24,
-          y: free.y + 24,
-        });
-      }
-    });
+    duplicateSelectedElements();
     setPop(null);
   };
 
   const toggleGroup = () => {
-    if (selectedElementIds.length < 2) return;
-    const idx = groups.findIndex((g) => selectedElementIds.every((id) => g.memberIds.includes(id)));
-    if (idx >= 0) {
-      setGroups(groups.filter((_, i) => i !== idx));
-    } else {
-      setGroups([...groups, { id: `grp-${Date.now()}`, memberIds: [...selectedElementIds] }]);
-    }
+    toggleGroupSelectedElements();
   };
 
   const deleteSelected = () => {
-    selectedElementIds.forEach((id) => {
-      if (freeElements.some((f) => f.id === id)) {
-        deleteFreeElement(id);
-      } else {
-        setElementOverride(id, { hidden: true }, true);
-      }
-    });
-    selectElements([]);
+    deleteSelectedElements();
     setPop(null);
   };
 

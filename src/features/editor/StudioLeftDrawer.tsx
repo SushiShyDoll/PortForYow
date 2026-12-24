@@ -259,11 +259,13 @@ export function StudioLeftDrawer() {
   const [iconCat, setIconCat] = useState<string>("all");
 
   const dropFreeEl = (kind: string, extra: Record<string, unknown> = {}) => {
+    const jitter = Math.floor(Math.random() * 48) - 24;
     addFreeElement({
       id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       kind,
-      x: 64 + Math.floor(Math.random() * 48),
-      y: 80 + Math.floor(Math.random() * 64),
+      x: 120 + jitter,
+      cx: -24 + jitter,
+      y: 120 + Math.floor(Math.random() * 64),
       ...extra,
     });
   };

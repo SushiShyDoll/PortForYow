@@ -1147,7 +1147,6 @@ button, input, textarea, select {
 
 .pf-section-wrap [contenteditable="true"] {
   outline: none;
-  border-radius: 3px;
 }
 
 .studio-app[data-viewport="edit"] .pf-section-wrap [contenteditable="true"]:focus {

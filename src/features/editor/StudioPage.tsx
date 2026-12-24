@@ -37,6 +37,7 @@ export function StudioPage() {
   const toast = useEditorStore((s) => s.toast);
   const showToast = useEditorStore((s) => s.showToast);
   const dismissToast = useEditorStore((s) => s.dismissToast);
+  const clipboardIdsRef = useRef<string[]>([]);
 
   useEffect(() => {
     document.title = title ? `${title} — PortForYow Studio` : "PortForYow Web Studio";
@@ -67,7 +68,7 @@ export function StudioPage() {
     return () => window.removeEventListener("message", onMessage);
   }, [isEmbed, setDevice]);
 
-  // Global Undo/Redo keyboard shortcuts (ignoring active text inputs)
+  // Standard Desktop Editing Keyboard Shortcuts (Figma / Canva / Framer conventions)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -75,24 +76,138 @@ export function StudioPage() {
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.isContentEditable)
       ) {
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const store = useEditorStore.getState();
+
+      // Undo: Ctrl/Cmd + Z
+      if (mod && key === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
-      } else if (
-        (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))
-      ) {
+        return;
+      }
+      // Redo: Ctrl/Cmd + Shift + Z or Ctrl/Cmd + Y
+      if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
         e.preventDefault();
         redo();
+        return;
+      }
+      // Save: Ctrl/Cmd + S
+      if (mod && key === "s") {
+        e.preventDefault();
+        void saveToCloud();
+        return;
+      }
+
+      if (store.editMode !== "edit" || store.launcherOpen) return;
+
+      // Delete / Backspace: Delete selected component(s) or section
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (store.selectedElementIds.length > 0 || store.selectedSectionId) {
+          e.preventDefault();
+          store.deleteSelectedElements();
+        }
+        return;
+      }
+
+      // Escape: Clear selection / close modals
+      if (e.key === "Escape") {
+        if (store.shortcutsModalOpen) {
+          store.setShortcutsModalOpen(false);
+        } else if (store.publishModalOpen) {
+          store.setPublishModalOpen(false);
+        } else if (store.selectedElementIds.length > 0 || store.selectedSectionId) {
+          store.clearSelection();
+        }
+        return;
+      }
+
+      // Duplicate: Ctrl/Cmd + D
+      if (mod && key === "d") {
+        if (store.selectedElementIds.length > 0) {
+          e.preventDefault();
+          store.duplicateSelectedElements();
+        }
+        return;
+      }
+
+      // Copy / Paste freeform components: Ctrl/Cmd + C / V
+      if (mod && key === "c") {
+        if (store.selectedElementIds.length > 0) {
+          e.preventDefault();
+          clipboardIdsRef.current = [...store.selectedElementIds];
+        }
+        return;
+      }
+      if (mod && key === "v") {
+        if (clipboardIdsRef.current.length > 0) {
+          e.preventDefault();
+          store.selectElements(clipboardIdsRef.current);
+          store.duplicateSelectedElements();
+        }
+        return;
+      }
+
+      // Group / Ungroup: Ctrl/Cmd + G
+      if (mod && key === "g") {
+        if (store.selectedElementIds.length >= 2) {
+          e.preventDefault();
+          store.toggleGroupSelectedElements();
+        }
+        return;
+      }
+
+      // Lock / Unlock: Ctrl/Cmd + L
+      if (mod && key === "l") {
+        if (store.selectedElementIds.length > 0) {
+          e.preventDefault();
+          store.toggleLockSelectedElements();
+        }
+        return;
+      }
+
+      // Select All visible components: Ctrl/Cmd + A
+      if (mod && key === "a") {
+        e.preventDefault();
+        const canvasEl = canvasRef.current;
+        if (!canvasEl) return;
+        const allIds = Array.from(canvasEl.querySelectorAll<HTMLElement>("[data-el-id]"))
+          .filter((el) => el.style.display !== "none")
+          .map((el) => el.dataset.elId!)
+          .filter(Boolean);
+        store.selectElements(allIds);
+        return;
+      }
+
+      // Arrow Nudge (1px, or 10px with Shift)
+      if (
+        store.selectedElementIds.length > 0 &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        if (e.key === "ArrowUp") store.nudgeSelectedElements(0, -step);
+        if (e.key === "ArrowDown") store.nudgeSelectedElements(0, step);
+        if (e.key === "ArrowLeft") store.nudgeSelectedElements(-step, 0);
+        if (e.key === "ArrowRight") store.nudgeSelectedElements(step, 0);
+        return;
+      }
+
+      // Keyboard shortcuts cheat sheet: ?
+      if (e.key === "?" && !mod) {
+        e.preventDefault();
+        store.setShortcutsModalOpen(!store.shortcutsModalOpen);
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [undo, redo]);
+  }, [undo, redo, saveToCloud]);
 
   useEffect(() => {
     if (!toast) return;
@@ -323,27 +438,43 @@ export function StudioPage() {
             <div className="shortcuts-grid">
               <div>
                 <strong>Drag Element</strong>
-                <span>Move any text, card, button, or photo</span>
+                <span>Move any text, card, button, icon, or photo</span>
               </div>
               <div>
                 <strong>Double-Click</strong>
-                <span>Edit text inline</span>
+                <span>Edit text inline (Esc to finish)</span>
               </div>
               <div>
-                <strong>Ctrl / Cmd + Click</strong>
-                <span>Toggle multi-select elements</span>
+                <strong>Delete / Backspace</strong>
+                <span>Delete or hide selected component(s)</span>
               </div>
               <div>
-                <strong>Drag Empty Canvas</strong>
-                <span>Marquee box multi-select</span>
+                <strong>Ctrl / Cmd + Z / Shift+Z</strong>
+                <span>Undo &amp; Redo (Ctrl+Y also redoes)</span>
               </div>
               <div>
-                <strong>Ctrl / Cmd + S</strong>
-                <span>Save portfolio to cloud</span>
+                <strong>Arrow Keys / Shift+Arrow</strong>
+                <span>Nudge by 1px or 10px</span>
               </div>
               <div>
-                <strong>Ctrl / Cmd + Z / Y</strong>
-                <span>Undo &amp; Redo history</span>
+                <strong>Ctrl / Cmd + D / C / V</strong>
+                <span>Duplicate, Copy &amp; Paste elements</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + G / L</strong>
+                <span>Group/Ungroup &amp; Lock/Unlock</span>
+              </div>
+              <div>
+                <strong>Shift / Ctrl + Click &amp; Marquee</strong>
+                <span>Multi-select or drag canvas box</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + A / Esc</strong>
+                <span>Select all components / Clear selection</span>
+              </div>
+              <div>
+                <strong>Ctrl / Cmd + S / Touch Toggle</strong>
+                <span>Save to cloud &amp; Mobile multi-select</span>
               </div>
             </div>
           </div>

@@ -45,6 +45,8 @@ export interface FreeElement {
   kind: FreeElementKind | string;
   x: number;
   y: number;
+  /** Horizontal pixel offset from canvas center axis (prevents Edit -> Preview displacement) */
+  cx?: number;
   width?: number;
   height?: number;
   text?: string;

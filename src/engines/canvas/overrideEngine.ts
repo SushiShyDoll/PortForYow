@@ -71,14 +71,12 @@ export const GRADIENT_SWATCHES = [
 ];
 
 export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefined): void {
-  if (!ov) return;
-  const x = ov.x ?? 0;
-  const y = ov.y ?? 0;
-  const rot = ov.rot ?? 0;
-  const sc = ov.scale ?? 1;
-  const sx = sc * (ov.flipX ? -1 : 1);
-  const sy = sc * (ov.flipY ? -1 : 1);
-  const op = ov.opacity != null ? ov.opacity / 100 : 1;
+  const x = ov?.x ?? 0;
+  const y = ov?.y ?? 0;
+  const rot = ov?.rot ?? 0;
+  const sc = ov?.scale ?? 1;
+  const sx = sc * (ov?.flipX ? -1 : 1);
+  const sy = sc * (ov?.flipY ? -1 : 1);
 
   if (x || y || rot || sx !== 1 || sy !== 1) {
     el.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg) scale(${sx}, ${sy})`;
@@ -86,32 +84,48 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
     el.style.transform = "";
   }
 
-  if (ov.z != null) el.style.zIndex = String(ov.z);
-  if (ov.opacity != null) el.style.opacity = String(op);
-  if (ov.color) el.style.color = ov.color;
-  if (ov.bg) el.style.background = ov.bg;
-  if (ov.border) {
+  el.style.zIndex = ov?.z != null ? String(ov.z) : "";
+  el.style.opacity = ov?.opacity != null ? String(ov.opacity / 100) : "";
+  el.style.color = ov?.color || "";
+  el.style.background = ov?.bg || "";
+
+  if (ov?.border) {
     el.style.borderColor = ov.border;
     el.style.borderStyle = ov.borderStyle || "solid";
     el.style.borderWidth = `${ov.borderWidth ?? 1.5}px`;
+  } else {
+    el.style.borderColor = "";
+    el.style.borderStyle = "";
+    el.style.borderWidth = "";
   }
-  if (ov.radius != null) el.style.borderRadius = `${ov.radius}px`;
-  if (ov.fontSize) el.style.fontSize = `${ov.fontSize}px`;
-  if (ov.fontFamily) el.style.fontFamily = ov.fontFamily;
-  if (ov.fontWeight) el.style.fontWeight = String(ov.fontWeight);
-  if (ov.italic) el.style.fontStyle = "italic";
-  if (ov.uppercase) el.style.textTransform = "uppercase";
-  if (ov.letterSpacing != null) el.style.letterSpacing = `${ov.letterSpacing / 100}em`;
-  if (ov.align) el.style.textAlign = ov.align;
-  if (ov.hidden) el.style.display = "none";
 
-  if (ov.anim?.name && ov.anim.name !== "none") {
+  el.style.borderRadius = ov?.radius != null ? `${ov.radius}px` : "";
+  el.style.fontSize = ov?.fontSize ? `${ov.fontSize}px` : "";
+  el.style.fontFamily = ov?.fontFamily || "";
+  el.style.fontWeight = ov?.fontWeight ? String(ov.fontWeight) : "";
+  el.style.fontStyle = ov?.italic ? "italic" : "";
+  el.style.textTransform = ov?.uppercase ? "uppercase" : "";
+  el.style.letterSpacing = ov?.letterSpacing != null ? `${ov.letterSpacing / 100}em` : "";
+  el.style.textAlign = ov?.align || "";
+
+  if (ov?.hidden) {
+    el.style.setProperty("display", "none", "important");
+  } else {
+    el.style.removeProperty("display");
+  }
+
+  el.classList.toggle("is-el-locked", Boolean(ov?.locked));
+
+  if (ov?.anim?.name && ov.anim.name !== "none") {
     el.dataset.pfAnim = ov.anim.name;
     el.style.setProperty("--el-anim-dur", `${ov.anim.duration ?? 0.7}s`);
     el.style.setProperty("--el-anim-delay", `${ov.anim.delay ?? 0}s`);
     el.style.setProperty("--el-anim-ease", ov.anim.easing || "cubic-bezier(0.22, 1, 0.36, 1)");
   } else {
     delete el.dataset.pfAnim;
+    el.style.removeProperty("--el-anim-dur");
+    el.style.removeProperty("--el-anim-delay");
+    el.style.removeProperty("--el-anim-ease");
   }
 }
 

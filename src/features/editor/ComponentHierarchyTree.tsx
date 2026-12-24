@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAppIconMeta } from "@/engines/canvas/overrideEngine";
 import { useEditorStore } from "@/stores/editorStore";
 
@@ -11,7 +11,7 @@ interface TreeNode {
   children: TreeNode[];
 }
 
-function truncateLabel(text: string, max = 24): string {
+function truncateLabel(text: string, max = 22): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return "";
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
@@ -21,47 +21,57 @@ function classifyDomNode(el: HTMLElement): { label: string; kind: TreeNode["kind
   const tag = el.tagName.toLowerCase();
   const cls = typeof el.className === "string" ? el.className : "";
   const txt = truncateLabel(el.textContent || "");
+  const dataLabel = el.dataset.elLabel || "";
 
   if (cls.includes("pf-pill-brand") || cls.includes("pf-brand") || cls.includes("pf-monogram")) {
     return { label: txt ? `Logo (${txt})` : "Logo", kind: "logo" };
   }
+  if (cls.includes("pf-typewriter-pill")) {
+    return { label: txt ? `Typewriter: ${txt}` : "Typewriter Pill", kind: "element" };
+  }
+  if (cls.includes("pf-portrait-box") || cls.includes("pf-about-photo") || cls.includes("pf-aside-avatar")) {
+    return { label: dataLabel || "Portrait Photo", kind: "image" };
+  }
   if (tag === "img" || tag === "figure") {
     const alt = (el as HTMLImageElement).alt || el.querySelector("img")?.alt || "";
-    return { label: alt ? `Image: ${truncateLabel(alt, 18)}` : "Image", kind: "image" };
+    return { label: alt ? `Image: ${truncateLabel(alt, 18)}` : dataLabel || "Image", kind: "image" };
   }
-  if (tag === "button" || (tag === "a" && (cls.includes("btn") || cls.includes("cta")))) {
-    return { label: txt ? `Button: ${txt}` : "Button", kind: "button" };
+  if (cls.includes("pf-social-circle")) {
+    return { label: txt ? `Social: ${txt}` : "Social Button", kind: "button" };
+  }
+  if (tag === "button" || cls.includes("btn") || cls.includes("cta")) {
+    return { label: txt ? `Button: ${txt}` : dataLabel || "Button", kind: "button" };
   }
   if (tag === "a") {
-    return { label: txt ? `Link: ${txt}` : "Link", kind: "button" };
+    return { label: txt ? `Link: ${txt}` : dataLabel || "Link", kind: "button" };
   }
   if (/^h[1-4]$/.test(tag)) {
-    return { label: txt ? `Heading: ${txt}` : tag.toUpperCase(), kind: "text" };
+    return { label: txt ? `Heading: ${txt}` : dataLabel || tag.toUpperCase(), kind: "text" };
   }
   if (tag === "p") {
-    return { label: txt ? `Text: ${txt}` : "Paragraph", kind: "text" };
+    return { label: txt ? `Text: ${txt}` : dataLabel || "Paragraph", kind: "text" };
   }
   if (
-    cls.includes("pf-card") ||
-    cls.includes("pf-proj-card") ||
-    cls.includes("pf-bento-card") ||
-    cls.includes("pf-cert-card") ||
-    cls.includes("pf-exp-item")
+    cls.includes("card") ||
+    cls.includes("tile") ||
+    cls.includes("window") ||
+    cls.includes("item") ||
+    cls.includes("row")
   ) {
     const heading = truncateLabel(el.querySelector("h2, h3, h4, strong")?.textContent || "");
-    return { label: heading ? `Card: ${heading}` : "Card Container", kind: "container" };
+    if (dataLabel) return { label: heading ? `${dataLabel}: ${heading}` : dataLabel, kind: "container" };
+    return { label: heading ? `Card: ${heading}` : "Container", kind: "container" };
   }
-  if (cls.includes("pf-badge") || cls.includes("pf-skill-pill") || cls.includes("pf-tech-item")) {
-    return { label: txt ? `Pill: ${txt}` : "Badge", kind: "element" };
-  }
-  if (cls.includes("pf-stat")) {
-    return { label: txt ? `Stat: ${txt}` : "Stat Block", kind: "container" };
+  if (dataLabel) {
+    return { label: txt && txt.length <= 18 ? `${dataLabel}: ${txt}` : dataLabel, kind: "element" };
   }
   return { label: txt || `<${tag}>`, kind: "element" };
 }
 
-function buildSectionElementTree(wrap: HTMLElement, secId: string): TreeNode[] {
-  const tagged = Array.from(wrap.querySelectorAll<HTMLElement>("[data-el-id]"));
+function buildContainerElementTree(container: HTMLElement, secId?: string): TreeNode[] {
+  const tagged = Array.from(container.querySelectorAll<HTMLElement>("[data-el-id]")).filter(
+    (el) => el.style.display !== "none"
+  );
   const nodeMap = new Map<string, TreeNode>();
   const roots: TreeNode[] = [];
 
@@ -71,7 +81,6 @@ function buildSectionElementTree(wrap: HTMLElement, secId: string): TreeNode[] {
     const { label, kind } = classifyDomNode(el);
     const children: TreeNode[] = [];
 
-    // Add visual sub-parts for Logo and Button components when they have no deeper [data-el-id] children
     const hasTaggedDescendant = el.querySelector("[data-el-id]") !== null;
     if (!hasTaggedDescendant) {
       if (kind === "logo") {
@@ -121,7 +130,7 @@ function buildSectionElementTree(wrap: HTMLElement, secId: string): TreeNode[] {
     const node = nodeMap.get(elId);
     if (!node) return;
     const parentEl = el.parentElement?.closest<HTMLElement>("[data-el-id]");
-    const parentId = parentEl && wrap.contains(parentEl) ? parentEl.dataset.elId : undefined;
+    const parentId = parentEl && container.contains(parentEl) ? parentEl.dataset.elId : undefined;
     if (parentId && nodeMap.has(parentId) && parentId !== elId) {
       nodeMap.get(parentId)!.children.push(node);
     } else {
@@ -130,6 +139,29 @@ function buildSectionElementTree(wrap: HTMLElement, secId: string): TreeNode[] {
   });
 
   return roots;
+}
+
+function findAncestorIds(nodes: TreeNode[], targetElIds: string[], targetSecId: string | null): string[] {
+  const ancestors: string[] = [];
+  const walk = (node: TreeNode, path: string[]): boolean => {
+    const isDirectHit =
+      (node.elId && !node.id.includes("__part-") && targetElIds.includes(node.elId)) ||
+      (node.kind === "section" && targetElIds.length === 0 && Boolean(node.secId && node.secId === targetSecId));
+    let childHit = false;
+    for (const child of node.children) {
+      if (walk(child, [...path, node.id])) childHit = true;
+    }
+    if (isDirectHit || childHit) {
+      path.forEach((p) => {
+        if (!ancestors.includes(p)) ancestors.push(p);
+      });
+      if (childHit && !ancestors.includes(node.id)) ancestors.push(node.id);
+      return true;
+    }
+    return false;
+  };
+  nodes.forEach((n) => walk(n, []));
+  return ancestors;
 }
 
 function nodeIconGlyph(kind: TreeNode["kind"]): string {
@@ -156,6 +188,9 @@ function nodeIconGlyph(kind: TreeNode["kind"]): string {
 export function ComponentHierarchyTree() {
   const sections = useEditorStore((s) => s.sections);
   const freeElements = useEditorStore((s) => s.freeElements);
+  const themeShell = useEditorStore((s) => s.theme.shell);
+  const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const device = useEditorStore((s) => s.device);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const inlineTextMap = useEditorStore((s) => s.inlineTextMap);
@@ -164,17 +199,30 @@ export function ComponentHierarchyTree() {
 
   const [treeRoots, setTreeRoots] = useState<TreeNode[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const scrollBoxRef = useRef<HTMLDivElement | null>(null);
 
-  // Build live component hierarchy from the rendered canvas DOM + freeform layer
+  // Build live component hierarchy from rendered canvas DOM + sticky sidebar + freeform layer
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
       const roots: TreeNode[] = [];
       const canvas = document.getElementById("portfolioCanvas") ?? document.querySelector(".pf-canvas");
 
+      if (themeShell === "sidebar" && canvas) {
+        const asideEl = canvas.querySelector<HTMLElement>(".pf-sticky-aside");
+        if (asideEl) {
+          roots.push({
+            id: "sec-tree-sidebar",
+            label: "STICKY SIDEBAR",
+            kind: "section",
+            children: buildContainerElementTree(asideEl),
+          });
+        }
+      }
+
       sections.forEach((sec, idx) => {
         const wrap = canvas?.querySelector<HTMLElement>(`[data-sec-id="${CSS.escape(sec.id)}"]`) ?? null;
         const secLabel = `${sec.type.replace(/-/g, " ").toUpperCase()} (${idx + 1})`;
-        const children = wrap ? buildSectionElementTree(wrap, sec.id) : [];
+        const children = wrap ? buildContainerElementTree(wrap, sec.id) : [];
         roots.push({
           id: `sec-tree-${sec.id}`,
           secId: sec.id,
@@ -194,20 +242,8 @@ export function ComponentHierarchyTree() {
               label: `${meta.name} Icon`,
               kind: "icon",
               children: [
-                {
-                  id: `${f.id}__part-glyph`,
-                  elId: f.id,
-                  label: "Vector Icon",
-                  kind: "icon",
-                  children: [],
-                },
-                {
-                  id: `${f.id}__part-badge`,
-                  elId: f.id,
-                  label: "Container",
-                  kind: "container",
-                  children: [],
-                },
+                { id: `${f.id}__part-glyph`, elId: f.id, label: "Vector Icon", kind: "icon", children: [] },
+                { id: `${f.id}__part-badge`, elId: f.id, label: "Container", kind: "container", children: [] },
               ],
             };
           }
@@ -256,7 +292,40 @@ export function ComponentHierarchyTree() {
     });
 
     return () => window.cancelAnimationFrame(raf);
-  }, [sections, freeElements, inlineTextMap, selectedSectionId, selectedElementIds]);
+  }, [sections, freeElements, themeShell, elementOverrides, device, inlineTextMap, selectedSectionId, selectedElementIds]);
+
+  // Auto-expand ancestors and smoothly scroll the tree box to the clicked/selected component
+  useEffect(() => {
+    if (selectedElementIds.length === 0 && !selectedSectionId) return;
+    const ancestors = findAncestorIds(treeRoots, selectedElementIds, selectedSectionId);
+    if (ancestors.length > 0) {
+      setCollapsed((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        ancestors.forEach((aid) => {
+          if (next[aid]) {
+            next[aid] = false;
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+    }
+
+    const raf = window.requestAnimationFrame(() => {
+      const box = scrollBoxRef.current;
+      if (!box) return;
+      const hit = box.querySelector<HTMLElement>('[data-tree-selected="true"]');
+      if (!hit) return;
+      const boxRect = box.getBoundingClientRect();
+      const hitRect = hit.getBoundingClientRect();
+      const offsetWithinBox = hitRect.top - boxRect.top + box.scrollTop;
+      const targetScrollTop = Math.max(0, offsetWithinBox - box.clientHeight / 2 + hitRect.height / 2);
+      box.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+    });
+
+    return () => window.cancelAnimationFrame(raf);
+  }, [selectedElementIds, selectedSectionId, treeRoots]);
 
   if (treeRoots.length === 0) return null;
 
@@ -276,21 +345,24 @@ export function ComponentHierarchyTree() {
     return (
       <div key={node.id} style={{ position: "relative" }}>
         <div
+          data-tree-selected={isSelected ? "true" : undefined}
           style={{
             display: "flex",
             alignItems: "center",
             gap: 4,
-            padding: "3px 6px",
-            paddingLeft: depth === 0 ? 4 : 6 + (depth - 1) * 14,
-            borderRadius: 5,
+            padding: "4px 6px",
+            paddingLeft: depth === 0 ? 6 : 6 + (depth - 1) * 14,
+            borderRadius: 6,
             cursor: "pointer",
-            background: isSelected ? "rgba(78, 114, 118, 0.14)" : "transparent",
-            color: isSelected ? "#1E2226" : isPartNode ? "#64748B" : "#334155",
+            background: isSelected ? "rgba(78, 114, 118, 0.2)" : "transparent",
+            borderLeft: isSelected ? "2.5px solid #4E7276" : "2.5px solid transparent",
+            color: isSelected ? "#0F172A" : isPartNode ? "#64748B" : "#334155",
             fontWeight: isSectionNode || isSelected ? 700 : 500,
-            fontSize: isSectionNode ? "0.7rem" : isPartNode ? "0.7rem" : "0.73rem",
+            fontSize: isSectionNode ? "0.7rem" : isPartNode ? "0.69rem" : "0.73rem",
             letterSpacing: isSectionNode ? "0.05em" : "0",
             lineHeight: 1.35,
             userSelect: "none",
+            transition: "background-color 0.14s ease",
           }}
           onClick={(e) => {
             if (isSectionNode) {
@@ -303,12 +375,13 @@ export function ComponentHierarchyTree() {
               return;
             }
             if (!node.elId) return;
-            if (e.shiftKey) {
+            if (e.shiftKey || e.ctrlKey || e.metaKey) {
               const next = selectedElementIds.includes(node.elId)
                 ? selectedElementIds.filter((id) => id !== node.elId)
                 : [...selectedElementIds, node.elId];
               selectElements(next);
             } else {
+              if (node.secId) selectSection(node.secId);
               selectElements([node.elId]);
             }
           }}
@@ -319,7 +392,7 @@ export function ComponentHierarchyTree() {
               style={{
                 fontFamily: "var(--font-mono)",
                 fontSize: "0.68rem",
-                color: "#94A3B8",
+                color: isSelected ? "#4E7276" : "#94A3B8",
                 flexShrink: 0,
                 width: 14,
               }}
@@ -376,8 +449,8 @@ export function ComponentHierarchyTree() {
           {isSelected && (
             <span
               style={{
-                width: 6,
-                height: 6,
+                width: 7,
+                height: 7,
                 borderRadius: "50%",
                 background: "#4E7276",
                 flexShrink: 0,
@@ -427,7 +500,7 @@ export function ComponentHierarchyTree() {
               fontSize: "0.66rem",
               fontWeight: 700,
               color: "#4E7276",
-              background: "rgba(78, 114, 118, 0.12)",
+              background: "rgba(78, 114, 118, 0.14)",
               padding: "2px 7px",
               borderRadius: 999,
             }}
@@ -437,6 +510,7 @@ export function ComponentHierarchyTree() {
         )}
       </div>
       <div
+        ref={scrollBoxRef}
         style={{
           maxHeight: 210,
           overflowY: "auto",

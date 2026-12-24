@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
+import { tagCanvasElements } from "@/engines/canvas/elementTargets";
 import {
   applyOverrideToDom,
   getAppIconMeta,
@@ -24,9 +25,6 @@ import {
 import { computeCanvasCssVars } from "@/features/editor/themeUtils";
 import { useEditorStore } from "@/stores/editorStore";
 import type { FreeElement, SectionInstance } from "@/types/editor";
-
-const MANIPULABLE_SELECTOR =
-  "h1, h2, h3, h4, p, a, button, figure, img, .pf-card, .pf-proj-card, .pf-skill-pill, .pf-tech-item, .pf-bento-card, .pf-stat, .pf-exp-item, .pf-cert-card, .pf-badge, .pf-pill-brand, .pf-nav-links > a";
 
 const SNAP_THRESHOLD = 6;
 
@@ -98,7 +96,9 @@ export function PortfolioCanvas({
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
   const addSection = useEditorStore((s) => s.addSection);
-  const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
+  const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
+  const duplicateSelectedElements = useEditorStore((s) => s.duplicateSelectedElements);
+  const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
   const setInlineText = useEditorStore((s) => s.setInlineText);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
@@ -171,22 +171,27 @@ export function PortfolioCanvas({
     const canvasEl = canvasRef.current;
     if (!canvasEl) return;
 
-    // 1. Tag every manipulable element inside each section with a stable deterministic ID
-    canvasEl.querySelectorAll<HTMLElement>(".pf-section-wrap").forEach((wrap) => {
-      const secId = wrap.dataset.secId || "sec";
-      const nodes = wrap.querySelectorAll<HTMLElement>(MANIPULABLE_SELECTOR);
-      nodes.forEach((node, idx) => {
-        if (!node.dataset.elId) {
-          node.dataset.elId = `${secId}__el-${idx}`;
-        }
-        const elId = node.dataset.elId;
-        if (inlineTextMap[elId] !== undefined && node.childElementCount === 0) {
-          node.textContent = inlineTextMap[elId];
-        }
-        applyOverrideToDom(node, activeOverrides[elId]);
-        node.classList.toggle("is-el-selected", isEdit && selectedElementIds.includes(elId));
-      });
+    // 1. Tag every manipulable element across all sections + sticky sidebar (all 15 templates)
+    const taggedNodes = tagCanvasElements(canvasEl);
+    taggedNodes.forEach((node) => {
+      const elId = node.dataset.elId;
+      if (!elId) return;
+      if (inlineTextMap[elId] !== undefined && node.childElementCount === 0) {
+        node.textContent = inlineTextMap[elId];
+      }
+      applyOverrideToDom(node, activeOverrides[elId]);
+      node.classList.toggle("is-el-selected", isEdit && selectedElementIds.includes(elId));
     });
+
+    // Convert static contenteditable="true" in edit mode to double-click activation so
+    // single-click dragging is smooth and Edit mode renders identically to Preview mode
+    if (isEdit) {
+      canvasEl.querySelectorAll<HTMLElement>("[contenteditable='true']").forEach((node) => {
+        if (document.activeElement === node) return;
+        node.dataset.ceReady = "true";
+        node.setAttribute("contenteditable", "false");
+      });
+    }
 
     // 2. Apply overrides to freeform elements
     canvasEl.querySelectorAll<HTMLElement>(".free-el").forEach((node) => {
@@ -206,6 +211,7 @@ export function PortfolioCanvas({
     selectedElementIds,
     isEdit,
     device,
+    theme.shell,
     recomputeSelectionBox,
   ]);
 
@@ -302,26 +308,35 @@ export function PortfolioCanvas({
     const startY = e.clientY;
     const cRect = canvasEl.getBoundingClientRect();
     const canvasCenterX = cRect.width / 2;
+    const useCenterAnchor = theme.shell !== "sidebar";
 
     const initial = unlocked.map((id) => {
       const ov = activeOverrides[id] ?? {};
       const node = canvasEl.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
       const free = freeElements.find((f) => f.id === id);
+      const baseCx = free
+        ? free.cx !== undefined
+          ? free.cx
+          : Math.round(free.x - canvasCenterX)
+        : 0;
       return {
         id,
         node,
         free,
         baseX: free ? free.x : (ov.x ?? 0),
+        baseCx,
         baseY: free ? free.y : (ov.y ?? 0),
         ov,
       };
     });
 
     let moved = false;
+    let lastDx = 0;
+    let lastDy = 0;
 
     const onMove = (ev: PointerEvent) => {
       let dx = ev.clientX - startX;
-      let dy = ev.clientY - startY;
+      const dy = ev.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
 
@@ -338,14 +353,17 @@ export function PortfolioCanvas({
           snapX = canvasCenterX;
         }
       }
+      lastDx = Math.round(dx);
+      lastDy = Math.round(dy);
       setGuides({ x: snapX, y: snapY });
 
       initial.forEach((item) => {
         if (!item.node) return;
-        const nx = Math.round(item.baseX + dx);
-        const ny = Math.round(item.baseY + dy);
+        const nx = Math.round(item.baseX + lastDx);
+        const ncx = Math.round(item.baseCx + lastDx);
+        const ny = Math.round(item.baseY + lastDy);
         if (item.free) {
-          item.node.style.left = `${nx}px`;
+          item.node.style.left = useCenterAnchor ? `calc(50% + ${ncx}px)` : `${nx}px`;
           item.node.style.top = `${ny}px`;
         } else {
           applyOverrideToDom(item.node, { ...item.ov, x: nx, y: ny });
@@ -354,26 +372,33 @@ export function PortfolioCanvas({
       recomputeSelectionBox();
     };
 
-    const onUp = (ev: PointerEvent) => {
+    const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setGuides({ x: null, y: null });
       if (!moved) return;
 
-      const dx = Math.round(ev.clientX - startX);
-      const dy = Math.round(ev.clientY - startY);
+      // Ensure baseline snapshot exists before committing drag delta
+      if (useEditorStore.getState().historyStack.length === 0) {
+        useEditorStore.getState().recordHistory();
+      }
+
       initial.forEach((item, idx) => {
         const isLast = idx === initial.length - 1;
         if (item.free) {
           updateFreeElement(
             item.id,
-            { x: Math.round(item.baseX + dx), y: Math.round(item.baseY + dy) },
+            {
+              x: Math.round(item.baseX + lastDx),
+              cx: Math.round(item.baseCx + lastDx),
+              y: Math.round(item.baseY + lastDy),
+            },
             isLast
           );
         } else {
           setElementOverride(
             item.id,
-            { x: Math.round(item.baseX + dx), y: Math.round(item.baseY + dy) },
+            { x: Math.round(item.baseX + lastDx), y: Math.round(item.baseY + lastDy) },
             isLast
           );
         }
@@ -389,7 +414,13 @@ export function PortfolioCanvas({
     if (!isEdit || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest(".pf-sel-overlay, .pf-float-bar, [contenteditable='true']:focus")) return;
+    if (
+      target.closest(
+        ".pf-sel-overlay, .el-quick-bar, .el-rot-float, .selection-float-bar, .pf-float-bar, [contenteditable='true']:focus"
+      )
+    ) {
+      return;
+    }
 
     const elNode = target.closest<HTMLElement>("[data-el-id]");
     const secWrap = target.closest<HTMLElement>(".pf-section-wrap");
@@ -489,11 +520,14 @@ export function PortfolioCanvas({
     if (activeOverrides[elId]?.locked) return;
 
     elNode.setAttribute("contenteditable", "true");
+    elNode.classList.add("is-inline-editing");
     elNode.focus();
 
-    const onBlur = () => {
-      elNode.removeAttribute("contenteditable");
-      elNode.removeEventListener("blur", onBlur);
+    const finishEdit = () => {
+      elNode.setAttribute("contenteditable", "false");
+      elNode.classList.remove("is-inline-editing");
+      elNode.removeEventListener("blur", finishEdit);
+      elNode.removeEventListener("keydown", onEditKey);
       const free = freeElements.find((f) => f.id === elId);
       if (free) {
         updateFreeElement(elId, { text: elNode.textContent ?? "" }, true);
@@ -501,7 +535,14 @@ export function PortfolioCanvas({
         setInlineText(elId, elNode.textContent ?? "", false);
       }
     };
-    elNode.addEventListener("blur", onBlur);
+    const onEditKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        elNode.blur();
+      }
+    };
+    elNode.addEventListener("blur", finishEdit);
+    elNode.addEventListener("keydown", onEditKey);
   };
 
   // Scale / Resize Handle
@@ -571,44 +612,16 @@ export function PortfolioCanvas({
     window.addEventListener("pointerup", onUp);
   };
 
-  // Quick Action Bar helpers
-  const toggleLockSelected = () => {
-    const anyUnlocked = selectedElementIds.some((id) => !activeOverrides[id]?.locked);
-    selectedElementIds.forEach((id, idx) => {
-      setElementOverride(id, { locked: anyUnlocked }, idx === selectedElementIds.length - 1);
-    });
-  };
-
-  const duplicateSelected = () => {
-    selectedElementIds.forEach((id) => {
-      const free = freeElements.find((f) => f.id === id);
-      if (free) {
-        addFreeElement({
-          ...free,
-          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          x: free.x + 24,
-          y: free.y + 24,
-        });
-      }
-    });
-  };
-
-  const deleteSelected = () => {
-    selectedElementIds.forEach((id) => {
-      const isFree = freeElements.some((f) => f.id === id);
-      if (isFree) {
-        deleteFreeElement(id);
-      } else {
-        setElementOverride(id, { hidden: true }, true);
-      }
-    });
-    selectElements([]);
-  };
+  // Quick Action Bar helpers (atomic single-step undo)
+  const toggleLockSelected = () => toggleLockSelectedElements();
+  const duplicateSelected = () => duplicateSelectedElements();
+  const deleteSelected = () => deleteSelectedElements();
 
   const renderFreeElement = (el: FreeElement) => {
+    const useCenterAnchor = theme.shell !== "sidebar" && el.cx !== undefined;
     const baseStyle: CSSProperties = {
       position: "absolute",
-      left: el.x,
+      left: useCenterAnchor ? `calc(50% + ${el.cx}px)` : el.x,
       top: el.y,
       width: el.width,
       zIndex: 25,
@@ -888,6 +901,7 @@ export function PortfolioCanvas({
       const dropHalfW = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 36;
       const dropHalfH = payload.kind === "icon" ? (Number(payload.props?.iconSize) || 48) / 2 : 24;
       const x = Math.max(12, Math.round(e.clientX - cRect.left + canvasRef.current.scrollLeft - dropHalfW));
+      const cx = Math.round(x - cRect.width / 2);
       const y = Math.max(12, Math.round(e.clientY - cRect.top + canvasRef.current.scrollTop - dropHalfH));
 
       if (payload.dropType === "free" && payload.kind) {
@@ -895,6 +909,7 @@ export function PortfolioCanvas({
           id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           kind: payload.kind,
           x,
+          cx,
           y,
           ...(payload.props ?? {}),
         });

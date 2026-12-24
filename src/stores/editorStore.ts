@@ -175,6 +175,13 @@ export interface EditorStoreState {
   setInlineText: (key: string, value: string, isRich?: boolean) => void;
   setGroups: (groups: ElementGroup[]) => void;
 
+  // Atomic Multi-Selection Actions (Single Undo Step)
+  deleteSelectedElements: () => void;
+  duplicateSelectedElements: () => void;
+  nudgeSelectedElements: (dx: number, dy: number) => void;
+  toggleLockSelectedElements: () => void;
+  toggleGroupSelectedElements: () => void;
+
   // Selection & UI Actions
   selectSection: (id: string | null) => void;
   selectElements: (ids: string[]) => void;
@@ -310,6 +317,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   startFromBlank: () => {
+    if (get().historyStack.length === 0) get().recordHistory();
     const pal = PALETTES.atelier;
     set({
       mode: "blank",
@@ -346,6 +354,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   applyTemplate: (templateId, opts) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     const tpl = getTemplateById(templateId);
     if (!tpl) return false;
 
@@ -392,6 +401,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   generateSurprisePortfolio: (prefs) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     const pal = PALETTES[prefs.color] ?? PALETTES.atelier;
     const styleMap: Record<string, { font: string; radius: string }> = {
       editorial: { font: "editorial", radius: "20px" },
@@ -519,6 +529,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   applyPalette: (key) => {
     const pal = PALETTES[key as PaletteKey];
     if (!pal) return;
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => ({
       paletteKey: key,
       theme: {
@@ -535,6 +546,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   updateTheme: (patch, record = true) => {
+    if (record && get().historyStack.length === 0) get().recordHistory();
     set((s) => ({ theme: { ...s.theme, ...patch } }));
     if (record) get().recordHistory();
   },
@@ -543,12 +555,14 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   setHandle: (handle) => set({ handle, syncStatus: "dirty" }),
   setModeBadge: (mode, label) => set({ mode, modeLabel: label }),
   updateSidebarData: (patch) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => ({ sidebarData: { ...s.sidebarData, ...patch } }));
     get().recordHistory();
   },
   setSurprisePrefs: (patch) => set((s) => ({ surprisePrefs: { ...s.surprisePrefs, ...patch } })),
 
   addSection: (type, overrides = {}, atIndex) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     const newSec = createSection(type, overrides);
     set((s) => {
       const next = [...s.sections];
@@ -566,6 +580,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   deleteSection: (id) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => {
       const next = s.sections.filter((sec) => sec.id !== id);
       return {
@@ -577,6 +592,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   moveSection: (id, delta) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => {
       const idx = s.sections.findIndex((sec) => sec.id === id);
       const target = idx + delta;
@@ -590,6 +606,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   reorderSectionTo: (id, targetIndex) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => {
       const idx = s.sections.findIndex((sec) => sec.id === id);
       if (idx < 0) return s;
@@ -603,6 +620,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   updateSectionData: (id, patch, record = true) => {
+    if (record && get().historyStack.length === 0) get().recordHistory();
     set((s) => ({
       sections: s.sections.map((sec) =>
         sec.id === id ? { ...sec, data: { ...sec.data, ...patch } } : sec
@@ -616,6 +634,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   addSplitRowPreset: (leftType, rightType, leftSpan = 7, rightSpan = 5) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     const left = createSection(leftType, { colSpan: leftSpan });
     const right = createSection(rightType, { colSpan: rightSpan });
     set((s) => ({
@@ -627,6 +646,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   addFreeElement: (element) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => ({
       freeElements: [...s.freeElements, element],
       selectedElementIds: [element.id],
@@ -635,6 +655,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   updateFreeElement: (id, patch, record = true) => {
+    if (record && get().historyStack.length === 0) get().recordHistory();
     set((s) => ({
       freeElements: s.freeElements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
     }));
@@ -642,6 +663,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   deleteFreeElement: (id) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => ({
       freeElements: s.freeElements.filter((el) => el.id !== id),
       selectedElementIds: s.selectedElementIds.filter((x) => x !== id),
@@ -650,6 +672,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   setElementOverride: (elId, patch, record = true) => {
+    if (record && get().historyStack.length === 0) get().recordHistory();
     set((s) => {
       const dev = s.device;
       const prevMap = s.elementOverrides[dev] ?? {};
@@ -665,6 +688,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   clearElementOverrides: (elId) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) => {
       const dev = s.device;
       const nextMap = { ...(s.elementOverrides[dev] ?? {}) };
@@ -677,6 +701,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   setInlineText: (key, value, isRich = false) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set((s) =>
       isRich
         ? { richTextMap: { ...s.richTextMap, [key]: value } }
@@ -686,7 +711,136 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   setGroups: (groups) => {
+    if (get().historyStack.length === 0) get().recordHistory();
     set({ groups });
+    get().recordHistory();
+  },
+
+  deleteSelectedElements: () => {
+    const s = get();
+    if (s.selectedElementIds.length === 0) {
+      if (s.selectedSectionId) {
+        s.deleteSection(s.selectedSectionId);
+      }
+      return;
+    }
+    if (s.historyStack.length === 0) s.recordHistory();
+    const freeIds = new Set(s.freeElements.map((f) => f.id));
+    const dev = s.device;
+    const nextOverrides = { ...(s.elementOverrides[dev] ?? {}) };
+    const toRemoveFree = new Set<string>();
+
+    s.selectedElementIds.forEach((id) => {
+      if (freeIds.has(id)) {
+        toRemoveFree.add(id);
+      } else {
+        nextOverrides[id] = { ...(nextOverrides[id] ?? {}), hidden: true };
+      }
+    });
+
+    set({
+      freeElements: s.freeElements.filter((f) => !toRemoveFree.has(f.id)),
+      elementOverrides: {
+        ...s.elementOverrides,
+        [dev]: nextOverrides,
+      },
+      selectedElementIds: [],
+    });
+    get().recordHistory();
+  },
+
+  duplicateSelectedElements: () => {
+    const s = get();
+    if (s.selectedElementIds.length === 0) return;
+    const copies: FreeElement[] = [];
+    s.selectedElementIds.forEach((id) => {
+      const free = s.freeElements.find((f) => f.id === id);
+      if (free) {
+        copies.push({
+          ...deepClone(free),
+          id: `free-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          x: free.x + 24,
+          y: free.y + 24,
+          ...(free.cx !== undefined ? { cx: free.cx + 24 } : {}),
+        });
+      }
+    });
+    if (copies.length === 0) return;
+    if (s.historyStack.length === 0) s.recordHistory();
+    set({
+      freeElements: [...s.freeElements, ...copies],
+      selectedElementIds: copies.map((c) => c.id),
+    });
+    get().recordHistory();
+  },
+
+  nudgeSelectedElements: (dx, dy) => {
+    const s = get();
+    if (s.selectedElementIds.length === 0) return;
+    const dev = s.device;
+    const prevMap = s.elementOverrides[dev] ?? {};
+    const unlocked = s.selectedElementIds.filter((id) => !prevMap[id]?.locked);
+    if (unlocked.length === 0) return;
+    if (s.historyStack.length === 0) s.recordHistory();
+
+    const freeMap = new Map(s.freeElements.map((f) => [f.id, f]));
+    const nextOverrides = { ...prevMap };
+    const nextFree = s.freeElements.map((f) => {
+      if (!unlocked.includes(f.id)) return f;
+      return {
+        ...f,
+        x: Math.round(f.x + dx),
+        y: Math.round(f.y + dy),
+        ...(f.cx !== undefined ? { cx: Math.round(f.cx + dx) } : {}),
+      };
+    });
+
+    unlocked.forEach((id) => {
+      if (freeMap.has(id)) return;
+      const cur = nextOverrides[id] ?? {};
+      nextOverrides[id] = {
+        ...cur,
+        x: Math.round((cur.x ?? 0) + dx),
+        y: Math.round((cur.y ?? 0) + dy),
+      };
+    });
+
+    set({
+      freeElements: nextFree,
+      elementOverrides: { ...s.elementOverrides, [dev]: nextOverrides },
+    });
+    get().recordHistory();
+  },
+
+  toggleLockSelectedElements: () => {
+    const s = get();
+    if (s.selectedElementIds.length === 0) return;
+    if (s.historyStack.length === 0) s.recordHistory();
+    const dev = s.device;
+    const prevMap = s.elementOverrides[dev] ?? {};
+    const anyUnlocked = s.selectedElementIds.some((id) => !prevMap[id]?.locked);
+    const nextOverrides = { ...prevMap };
+    s.selectedElementIds.forEach((id) => {
+      nextOverrides[id] = { ...(nextOverrides[id] ?? {}), locked: anyUnlocked };
+    });
+    set({
+      elementOverrides: { ...s.elementOverrides, [dev]: nextOverrides },
+    });
+    get().recordHistory();
+  },
+
+  toggleGroupSelectedElements: () => {
+    const s = get();
+    if (s.selectedElementIds.length < 2) return;
+    if (s.historyStack.length === 0) s.recordHistory();
+    const existingIdx = s.groups.findIndex((g) =>
+      s.selectedElementIds.every((id) => g.memberIds.includes(id))
+    );
+    const nextGroups =
+      existingIdx >= 0
+        ? s.groups.filter((_, idx) => idx !== existingIdx)
+        : [...s.groups, { id: `grp-${Date.now()}`, memberIds: [...s.selectedElementIds] }];
+    set({ groups: nextGroups });
     get().recordHistory();
   },
 
