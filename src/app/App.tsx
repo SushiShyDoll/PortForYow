@@ -12,6 +12,9 @@ const LoginPage = lazy(() =>
 const SignupPage = lazy(() =>
   import("@/features/auth/SignupPage").then((m) => ({ default: m.SignupPage }))
 );
+const PortfoliosPage = lazy(() =>
+  import("@/features/dashboard/PortfoliosPage").then((m) => ({ default: m.PortfoliosPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -30,16 +33,7 @@ export function App() {
             <Route path="/" element={<MarketingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
-            <Route
-              path="/portfolios"
-              element={
-                <FoundationRouteShell
-                  title="Your PortForYows Dashboard"
-                  milestone="Scheduled for Milestone 4"
-                  description="Auth-guarded portfolio CRUD, filtering, and 15-template creation flow will be migrated in Milestone 4."
-                />
-              }
-            />
+            <Route path="/portfolios" element={<PortfoliosPage />} />
             <Route
               path="/studio"
               element={
