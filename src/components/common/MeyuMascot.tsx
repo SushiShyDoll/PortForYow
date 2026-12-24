@@ -11,7 +11,8 @@ export type MeyuPose =
   | "sleeping"
   | "default";
 
-export type MeyuAnimation = "none" | "breathe" | "nod" | "tilt" | "celebrate";
+export type MeyuAnimation = "none" | "float" | "breathe" | "nod" | "tilt" | "celebrate" | "pop";
+export type MeyuShadow = "none" | "soft" | "subtle" | "dark";
 
 interface PoseMeta {
   id: MeyuPose;
@@ -85,8 +86,10 @@ export function preloadMeyuPoses(poses: MeyuPose[]): void {
 export interface MeyuMascotProps {
   pose?: MeyuPose;
   animation?: MeyuAnimation;
+  shadow?: MeyuShadow;
   width?: number | string;
   height?: number | string;
+  alt?: string;
   decorative?: boolean;
   className?: string;
   id?: string;
@@ -94,34 +97,39 @@ export interface MeyuMascotProps {
 
 export function MeyuMascot({
   pose = "welcome",
-  animation = "breathe",
+  animation = "none",
+  shadow = "none",
   width = 120,
   height,
+  alt,
   decorative = false,
   className = "",
   id,
 }: MeyuMascotProps) {
   const meta = MEYU_POSES[pose] ?? MEYU_POSES.welcome;
   const normW = typeof width === "number" ? `${width}px` : width;
-  const normH = height !== undefined ? (typeof height === "number" ? `${height}px` : height) : normW;
+  const normH =
+    height !== undefined ? (typeof height === "number" ? `${height}px` : height) : undefined;
 
   const style: CSSProperties = {
     width: normW,
-    height: normH,
+    ...(normH ? { height: normH } : {}),
   };
 
   return (
     <span
       id={id}
-      className={`meyu-mascot ${animation !== "none" ? `meyu-anim-${animation}` : ""} ${className}`.trim()}
+      className={`meyu-mascot ${className}`.trim()}
       data-pose={meta.id}
+      data-animation={animation}
+      data-shadow={shadow}
       style={style}
       aria-hidden={decorative || undefined}
     >
       <img
         className="meyu-mascot-img"
         src={meta.src}
-        alt={decorative ? "" : meta.alt}
+        alt={decorative ? "" : (alt ?? meta.alt)}
         width={2048}
         height={2048}
         decoding="async"
