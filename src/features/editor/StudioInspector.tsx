@@ -1,7 +1,11 @@
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
+  APP_ICON_LIST,
+  getAppIconMeta,
   GRADIENT_SWATCHES,
   QUICK_COLOR_SWATCHES,
+  type IconColorMode,
+  type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
@@ -13,10 +17,12 @@ export function StudioInspector() {
   const theme = useEditorStore((s) => s.theme);
   const updateTheme = useEditorStore((s) => s.updateTheme);
   const sections = useEditorStore((s) => s.sections);
+  const freeElements = useEditorStore((s) => s.freeElements);
   const device = useEditorStore((s) => s.device);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+
   const selectSection = useEditorStore((s) => s.selectSection);
   const selectElements = useEditorStore((s) => s.selectElements);
   const moveSection = useEditorStore((s) => s.moveSection);
@@ -24,12 +30,21 @@ export function StudioInspector() {
   const setSectionSpan = useEditorStore((s) => s.setSectionSpan);
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
+  const addFreeElement = useEditorStore((s) => s.addFreeElement);
+  const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
+  const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
   const startFromBlank = useEditorStore((s) => s.startFromBlank);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
   const primaryElId = selectedElementIds[0] ?? null;
   const primaryOv = primaryElId ? (elementOverrides[device]?.[primaryElId] ?? {}) : {};
+  const primaryFree =
+    selectedElementIds.length === 1
+      ? (freeElements.find((f) => f.id === primaryElId) ?? null)
+      : null;
+  const selectedIcon = primaryFree?.kind === "icon" ? primaryFree : null;
+  const anyLocked = selectedElementIds.some((id) => elementOverrides[device]?.[id]?.locked);
 
   const applyToSelectedEls = (patch: Record<string, unknown>) => {
     selectedElementIds.forEach((id, idx) => {
@@ -37,98 +52,274 @@ export function StudioInspector() {
     });
   };
 
+  const handleDuplicateSelected = () => {
+    selectedElementIds.forEach((id) => {
+      const free = freeElements.find((f) => f.id === id);
+      if (free) {
+        addFreeElement({
+          ...free,
+          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          x: free.x + 24,
+          y: free.y + 24,
+        });
+      }
+    });
+  };
+
+  const handleDeleteSelected = () => {
+    selectedElementIds.forEach((id) => {
+      if (freeElements.some((f) => f.id === id)) deleteFreeElement(id);
+      else setElementOverride(id, { hidden: true }, true);
+    });
+    selectElements([]);
+  };
+
   const resetAllOffsets = () => {
     useEditorStore.setState({ elementOverrides: { desktop: {}, mobile: {} } });
     useEditorStore.getState().recordHistory();
   };
 
+  const elementBadgeLabel =
+    selectedElementIds.length > 1
+      ? `${selectedElementIds.length} Elements`
+      : primaryFree
+        ? `Free ${primaryFree.kind.toUpperCase()}`
+        : "Element";
+
   return (
     <aside className="right-panel" id="rightPanel" aria-label="Inspector">
       <div className="right-panel-scroll">
-        {/* 1. Element Inspector */}
+        {/* 1. Element / Multi-Selection Inspector (Matches Image 10) */}
         {selectedElementIds.length > 0 && primaryElId ? (
           <div id="elementInspector">
             <div className="inspector-header">
-              <span className="insp-badge">
-                {selectedElementIds.length > 1
-                  ? `${selectedElementIds.length} Elements`
-                  : "Element"}
-              </span>
+              <span className="insp-badge">{elementBadgeLabel}</span>
               <button
                 type="button"
                 className="btn-tiny"
                 onClick={() => selectElements([])}
               >
-                Overview ↗
+                Section ↗
               </button>
             </div>
 
             <div className="device-context-pill">
-              Editing: {device === "mobile" ? "Mobile" : "Desktop"} Layout
+              {device === "mobile" ? "📱 Mobile Layout" : "🖥 Desktop Layout"}
             </div>
 
-            <div className="control-group">
-              <label className="control-label">Position &amp; Transform</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <label className="select-field">
-                  <span>Offset X</span>
-                  <input
-                    type="number"
-                    className="text-input"
-                    value={primaryOv.x ?? 0}
-                    onChange={(e) => applyToSelectedEls({ x: Number(e.target.value) || 0 })}
-                  />
+            {/* 4-Column Quick Actions Strip */}
+            <div className="insp-quick-actions" role="group" aria-label="Quick element actions">
+              <button
+                type="button"
+                className="insp-qa-btn"
+                title="Duplicate"
+                onClick={handleDuplicateSelected}
+              >
+                <span className="insp-qa-ico">⧉</span>
+                <span>Duplicate</span>
+              </button>
+              <button
+                type="button"
+                className="insp-qa-btn"
+                title="Lock / Unlock"
+                onClick={() => applyToSelectedEls({ locked: !anyLocked })}
+              >
+                <span className="insp-qa-ico">{anyLocked ? "🔒" : "🔓"}</span>
+                <span>{anyLocked ? "Unlock" : "Lock"}</span>
+              </button>
+              <button
+                type="button"
+                className="insp-qa-btn"
+                title="Reset overrides"
+                onClick={() => selectedElementIds.forEach((id) => clearElementOverrides(id))}
+              >
+                <span className="insp-qa-ico">↺</span>
+                <span>Reset</span>
+              </button>
+              <button
+                type="button"
+                className="insp-qa-btn danger"
+                title="Delete / Hide"
+                onClick={handleDeleteSelected}
+              >
+                <span className="insp-qa-ico">✕</span>
+                <span>Delete</span>
+              </button>
+            </div>
+
+            {/* Dedicated Icon Properties Card when an App Icon is selected */}
+            {selectedIcon && (
+              <div className="control-group icon-props-card">
+                <label className="control-label">Icon Properties</label>
+
+                <label className="select-field" style={{ marginBottom: 8 }}>
+                  <span>App Icon</span>
+                  <select
+                    className="studio-select"
+                    value={String(selectedIcon.appKey || "website")}
+                    onChange={(e) => {
+                      const nextMeta = getAppIconMeta(e.target.value);
+                      updateFreeElement(
+                        selectedIcon.id,
+                        { appKey: nextMeta.key, label: nextMeta.name, iconBg: undefined, iconFg: undefined },
+                        true
+                      );
+                    }}
+                  >
+                    {APP_ICON_LIST.map((ic) => (
+                      <option key={ic.key} value={ic.key}>
+                        {ic.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <label className="select-field">
-                  <span>Offset Y</span>
+
+                <label className="select-field" style={{ marginBottom: 8 }}>
+                  <span>Destination Link URL</span>
                   <input
-                    type="number"
+                    type="text"
                     className="text-input"
-                    value={primaryOv.y ?? 0}
-                    onChange={(e) => applyToSelectedEls({ y: Number(e.target.value) || 0 })}
-                  />
-                </label>
-                <label className="select-field">
-                  <span>Rotate °</span>
-                  <input
-                    type="number"
-                    className="text-input"
-                    value={primaryOv.rot ?? 0}
-                    onChange={(e) => applyToSelectedEls({ rot: Number(e.target.value) || 0 })}
-                  />
-                </label>
-                <label className="select-field">
-                  <span>Scale %</span>
-                  <input
-                    type="number"
-                    className="text-input"
-                    min={40}
-                    max={220}
-                    value={Math.round((primaryOv.scale ?? 1) * 100)}
+                    value={String(selectedIcon.href || "")}
+                    placeholder={getAppIconMeta(String(selectedIcon.appKey)).placeholder}
                     onChange={(e) =>
-                      applyToSelectedEls({
-                        scale: Math.min(2.2, Math.max(0.4, (Number(e.target.value) || 100) / 100)),
-                      })
+                      updateFreeElement(selectedIcon.id, { href: e.target.value }, false)
+                    }
+                  />
+                </label>
+
+                <div className="segmented-row" style={{ marginBottom: 8 }}>
+                  {(["circle", "rounded", "pill", "bare"] as IconShape[]).map((sh) => (
+                    <button
+                      key={sh}
+                      type="button"
+                      className={`seg-btn ${(selectedIcon.iconShape || "circle") === sh ? "active" : ""}`}
+                      onClick={() => updateFreeElement(selectedIcon.id, { iconShape: sh }, true)}
+                    >
+                      {sh}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="segmented-row" style={{ marginBottom: 8 }}>
+                  {(
+                    [
+                      { id: "brand", label: "Natural Color" },
+                      { id: "mono", label: "Monochrome" },
+                    ] as { id: IconColorMode; label: string }[]
+                  ).map((cm) => (
+                    <button
+                      key={cm.id}
+                      type="button"
+                      className={`seg-btn ${(selectedIcon.iconColorMode || "brand") === cm.id ? "active" : ""}`}
+                      onClick={() =>
+                        updateFreeElement(
+                          selectedIcon.id,
+                          { iconColorMode: cm.id, iconBg: undefined, iconFg: undefined },
+                          true
+                        )
+                      }
+                    >
+                      {cm.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="select-field">
+                  <span>Icon Size ({Number(selectedIcon.iconSize) || 48}px)</span>
+                  <input
+                    type="range"
+                    min={28}
+                    max={92}
+                    value={Number(selectedIcon.iconSize) || 48}
+                    onChange={(e) =>
+                      updateFreeElement(selectedIcon.id, { iconSize: Number(e.target.value) }, true)
                     }
                   />
                 </label>
               </div>
-              <label className="select-field" style={{ marginTop: 8 }}>
-                <span>Opacity ({primaryOv.opacity ?? 100}%)</span>
+            )}
+
+            {/* Text Section (Matches Image 10) */}
+            <div className="control-group">
+              <label className="control-label">Text</label>
+              <label className="select-field" style={{ marginBottom: 8 }}>
+                <span>Font Family</span>
+                <select
+                  className="studio-select"
+                  value={primaryOv.fontFamily || ""}
+                  onChange={(e) => applyToSelectedEls({ fontFamily: e.target.value || undefined })}
+                >
+                  <option value="">Theme Default (Inherit)</option>
+                  {FONT_CATALOG.map((grp) => (
+                    <optgroup key={grp.group} label={grp.group}>
+                      {grp.fonts.map((f) => (
+                        <option key={f.name} value={f.value}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+
+              <div className="segmented-row" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className={`seg-btn ${primaryOv.italic ? "active" : ""}`}
+                  onClick={() => applyToSelectedEls({ italic: !primaryOv.italic })}
+                >
+                  <em>I</em>
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${primaryOv.uppercase ? "active" : ""}`}
+                  onClick={() => applyToSelectedEls({ uppercase: !primaryOv.uppercase })}
+                >
+                  AA
+                </button>
+                {(["left", "center", "right"] as const).map((al) => (
+                  <button
+                    key={al}
+                    type="button"
+                    className={`seg-btn ${primaryOv.align === al ? "active" : ""}`}
+                    onClick={() => applyToSelectedEls({ align: al })}
+                  >
+                    {al.charAt(0).toUpperCase() + al.slice(1)}
+                  </button>
+                ))}
+              </div>
+
+              <label className="select-field" style={{ marginBottom: 6 }}>
+                <span>Size: {primaryOv.fontSize ? `${primaryOv.fontSize}px` : "Auto"}</span>
                 <input
                   type="range"
-                  min={10}
-                  max={100}
-                  value={primaryOv.opacity ?? 100}
-                  onChange={(e) => applyToSelectedEls({ opacity: Number(e.target.value) })}
+                  min={12}
+                  max={72}
+                  value={primaryOv.fontSize ?? 18}
+                  onChange={(e) => applyToSelectedEls({ fontSize: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="select-field">
+                <span>
+                  Letter Spacing:{" "}
+                  {primaryOv.letterSpacing != null ? `${primaryOv.letterSpacing}` : "Auto"}
+                </span>
+                <input
+                  type="range"
+                  min={-6}
+                  max={24}
+                  value={primaryOv.letterSpacing ?? 0}
+                  onChange={(e) => applyToSelectedEls({ letterSpacing: Number(e.target.value) })}
                 />
               </label>
             </div>
 
+            {/* Style & Colors Section */}
             <div className="control-group">
-              <label className="control-label">Colors &amp; Gradients</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                <label className="select-field">
+              <label className="control-label">Style &amp; Colors</label>
+              <div className="color-pickers-row" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+                <label className="color-field">
                   <span>Text</span>
                   <input
                     type="color"
@@ -136,7 +327,7 @@ export function StudioInspector() {
                     onChange={(e) => applyToSelectedEls({ color: e.target.value })}
                   />
                 </label>
-                <label className="select-field">
+                <label className="color-field">
                   <span>Fill</span>
                   <input
                     type="color"
@@ -146,7 +337,7 @@ export function StudioInspector() {
                     onChange={(e) => applyToSelectedEls({ bg: e.target.value })}
                   />
                 </label>
-                <label className="select-field">
+                <label className="color-field">
                   <span>Border</span>
                   <input
                     type="color"
@@ -201,32 +392,52 @@ export function StudioInspector() {
             </div>
 
             <div className="control-group">
-              <label className="control-label">Typography</label>
-              <select
-                className="studio-select"
-                value={primaryOv.fontFamily || ""}
-                onChange={(e) => applyToSelectedEls({ fontFamily: e.target.value || undefined })}
-              >
-                <option value="">Inherit Theme</option>
-                {FONT_CATALOG.map((grp) => (
-                  <optgroup key={grp.group} label={grp.group}>
-                    {grp.fonts.map((f) => (
-                      <option key={f.name} value={f.value}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              <label className="control-label">Position &amp; Transform</label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <label className="select-field">
+                  <span>X (px)</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={primaryOv.x ?? 0}
+                    onChange={(e) => applyToSelectedEls({ x: Number(e.target.value) || 0 })}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Y (px)</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={primaryOv.y ?? 0}
+                    onChange={(e) => applyToSelectedEls({ y: Number(e.target.value) || 0 })}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Rotate °</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    value={primaryOv.rot ?? 0}
+                    onChange={(e) => applyToSelectedEls({ rot: Number(e.target.value) || 0 })}
+                  />
+                </label>
+                <label className="select-field">
+                  <span>Scale %</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    min={40}
+                    max={220}
+                    value={Math.round((primaryOv.scale ?? 1) * 100)}
+                    onChange={(e) =>
+                      applyToSelectedEls({
+                        scale: Math.min(2.2, Math.max(0.4, (Number(e.target.value) || 100) / 100)),
+                      })
+                    }
+                  />
+                </label>
+              </div>
             </div>
-
-            <button
-              type="button"
-              className="btn-secondary-full"
-              onClick={() => selectedElementIds.forEach((id) => clearElementOverrides(id))}
-            >
-              ↺ Reset Element Overrides ({device})
-            </button>
           </div>
         ) : selectedSection ? (
           /* 2. Section Inspector */
@@ -293,7 +504,7 @@ export function StudioInspector() {
             </button>
           </div>
         ) : (
-          /* 3. Portfolio Overview Inspector (matches legacy Image 3) */
+          /* 3. Portfolio Overview Inspector */
           <div id="pageInspector">
             <div className="inspector-header">
               <span className="insp-badge">Portfolio Overview</span>
@@ -417,7 +628,6 @@ export function StudioInspector() {
         )}
       </div>
 
-      {/* Pinned Bottom-Right Meyu Cutout Stage (matches legacy Image 3) */}
       <MeyuAssistantPanel />
     </aside>
   );

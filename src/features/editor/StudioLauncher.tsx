@@ -290,18 +290,36 @@ export function StudioLauncher() {
               </div>
             </div>
 
-            <div className="template-cards-grid">
+            <div
+              className="templates-grid"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                gap: 14,
+                marginTop: 14,
+              }}
+            >
               {filteredTemplates.map((tpl) => {
                 const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    className="tpl-pick-card"
+                    className="tpl-card"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      borderRadius: 14,
+                      overflow: "hidden",
+                      border: "1px solid rgba(30,34,38,0.12)",
+                      background: "#FFFFFF",
+                      padding: 0,
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
                     onClick={() => applyTemplate(tpl.id)}
                   >
                     <div
-                      className="tpl-pick-thumb"
                       style={{
                         background: pal.bg,
                         color: pal.text,
@@ -311,24 +329,31 @@ export function StudioLauncher() {
                         flexDirection: "column",
                         justifyContent: "space-between",
                         minHeight: 112,
-                        textAlign: "left",
+                        width: "100%",
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontFamily: "var(--font-mono)",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                          color: pal.accent,
-                        }}
-                      >
-                        {tpl.styleBadge}
-                      </span>
-                      <strong style={{ fontSize: "1rem", marginTop: 8 }}>{tpl.name}</strong>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontFamily: "var(--font-mono)",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.06em",
+                            color: pal.accent,
+                          }}
+                        >
+                          {tpl.styleBadge}
+                        </span>
+                        <span className="mini-pal-dots">
+                          <i style={{ background: pal.bg }} />
+                          <i style={{ background: pal.text }} />
+                          <i style={{ background: pal.accent }} />
+                        </span>
+                      </div>
+                      <strong style={{ fontSize: "1rem", marginTop: 10 }}>{tpl.name}</strong>
                     </div>
-                    <div className="tpl-pick-meta" style={{ padding: "12px 14px", textAlign: "left" }}>
-                      <strong style={{ display: "block", fontSize: "0.9rem" }}>
+                    <div style={{ padding: "12px 14px", width: "100%" }}>
+                      <strong style={{ display: "block", fontSize: "0.9rem", color: "#1E2226" }}>
                         {tpl.persona.firstName} {tpl.persona.lastName}
                       </strong>
                       <small style={{ color: "#6b7280", fontSize: "0.78rem" }}>

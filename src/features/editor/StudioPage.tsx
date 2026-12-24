@@ -2,6 +2,7 @@ import { useEffect, useRef, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
 import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
+import { SelectionFloatBar } from "@/features/editor/SelectionFloatBar";
 import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
@@ -217,6 +218,7 @@ export function StudioPage() {
         {!isEmbed && editMode === "edit" && <StudioLeftDrawer />}
 
         <main className="canvas-viewport" id="canvasViewport" aria-label="Portfolio Canvas">
+          {!isEmbed && <SelectionFloatBar />}
           <div className="site-shell" id="siteShell">
             <PortfolioCanvas
               canvasRef={canvasRef}

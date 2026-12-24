@@ -4,10 +4,16 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
-import { applyOverrideToDom, APP_ICON_CATALOG } from "@/engines/canvas/overrideEngine";
+import {
+  applyOverrideToDom,
+  getAppIconMeta,
+  normalizeUserUrl,
+  type IconShape,
+} from "@/engines/canvas/overrideEngine";
 import {
   renderSectionContent,
   renderStickySidebarHtml,
@@ -87,13 +93,11 @@ export function PortfolioCanvas({
   const selectElements = useEditorStore((s) => s.selectElements);
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
-  const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
   const addSection = useEditorStore((s) => s.addSection);
   const deleteFreeElement = useEditorStore((s) => s.deleteFreeElement);
   const setInlineText = useEditorStore((s) => s.setInlineText);
-  const setGroups = useEditorStore((s) => s.setGroups);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
   const [guides, setGuides] = useState<SnapGuides>({ x: null, y: null });
@@ -565,30 +569,11 @@ export function PortfolioCanvas({
     window.addEventListener("pointerup", onUp);
   };
 
-  // Floating Action Bar helpers
-  const toggleGroupSelected = () => {
-    if (selectedElementIds.length < 2) return;
-    const existingIdx = groups.findIndex((g) =>
-      selectedElementIds.every((id) => g.memberIds.includes(id))
-    );
-    if (existingIdx >= 0) {
-      setGroups(groups.filter((_, idx) => idx !== existingIdx));
-    } else {
-      setGroups([...groups, { id: `grp-${Date.now()}`, memberIds: [...selectedElementIds] }]);
-    }
-  };
-
+  // Quick Action Bar helpers
   const toggleLockSelected = () => {
     const anyUnlocked = selectedElementIds.some((id) => !activeOverrides[id]?.locked);
     selectedElementIds.forEach((id, idx) => {
       setElementOverride(id, { locked: anyUnlocked }, idx === selectedElementIds.length - 1);
-    });
-  };
-
-  const shiftLayerSelected = (delta: number) => {
-    selectedElementIds.forEach((id, idx) => {
-      const curZ = activeOverrides[id]?.z ?? 10;
-      setElementOverride(id, { z: Math.max(0, curZ + delta) }, idx === selectedElementIds.length - 1);
     });
   };
 
@@ -618,10 +603,6 @@ export function PortfolioCanvas({
     selectElements([]);
   };
 
-  const resetSelectedTransforms = () => {
-    selectedElementIds.forEach((id) => clearElementOverrides(id));
-  };
-
   const renderFreeElement = (el: FreeElement) => {
     const baseStyle: CSSProperties = {
       position: "absolute",
@@ -632,28 +613,58 @@ export function PortfolioCanvas({
     };
 
     if (el.kind === "icon") {
-      const meta = APP_ICON_CATALOG.find((a) => a.key === el.appKey) ?? APP_ICON_CATALOG[0];
+      const meta = getAppIconMeta(String(el.appKey || "website"));
+      const shape = (el.iconShape as IconShape) || "circle";
+      const colorMode = String(el.iconColorMode || "brand");
+      const size = Math.max(24, Math.min(96, Number(el.iconSize) || 48));
+      const showLabel = Boolean(el.showLabel) || shape === "pill";
+      const labelText = String(el.label || meta.name).trim();
+      const monoBg = "#1E2226";
+      const bg = String(el.iconBg || (colorMode === "mono" ? monoBg : meta.brand));
+      const fg = String(
+        el.iconFg || (shape === "bare" ? (colorMode === "mono" ? monoBg : meta.brand) : "#FFFFFF")
+      );
+      const safeUrl = normalizeUserUrl(el.href, meta.key);
+      const classes = ["pf-app-icon-link"];
+      if (shape === "rounded") classes.push("shape-rounded");
+      else if (shape === "pill") classes.push("shape-pill");
+      else if (shape === "bare") classes.push("shape-bare");
+      if (showLabel && labelText) classes.push("has-label");
+
       return (
         <div
           key={el.id}
           className="free-el free-el-icon"
           data-el-id={el.id}
-          style={{
-            ...baseStyle,
-            width: 48,
-            height: 48,
-            borderRadius: 12,
-            display: "grid",
-            placeItems: "center",
-            background: meta.bg,
-            color: meta.fg,
-            fontWeight: 700,
-            fontSize: 15,
-            cursor: isEdit ? "move" : "pointer",
-          }}
-          title={`${meta.label} (${el.href || meta.defaultUrl})`}
+          style={{ ...baseStyle, cursor: isEdit ? "move" : "pointer" }}
         >
-          {meta.glyph}
+          <a
+            className={classes.join(" ")}
+            href={isEdit ? undefined : safeUrl || undefined}
+            target={!isEdit && safeUrl && !safeUrl.startsWith("mailto:") ? "_blank" : undefined}
+            rel="noopener noreferrer"
+            onClick={(ev) => {
+              if (isEdit) ev.preventDefault();
+            }}
+            title={
+              safeUrl
+                ? `${meta.name} — ${safeUrl}`
+                : `${meta.name} — Select to edit link in Inspector`
+            }
+            style={
+              {
+                "--icon-box-size": `${size}px`,
+                "--icon-bg": bg,
+                "--icon-fg": fg,
+              } as CSSProperties
+            }
+          >
+            <span
+              style={{ display: "inline-flex", width: "54%", height: "54%" }}
+              dangerouslySetInnerHTML={{ __html: meta.svg }}
+            />
+            {showLabel && labelText && <span className="pf-app-icon-label">{labelText}</span>}
+          </a>
         </div>
       );
     }
@@ -837,6 +848,50 @@ export function PortfolioCanvas({
       return renderSectionWrap(row[0], false);
     });
 
+  // Drag-and-drop from Left Drawer (Elements, Icons, Sections) directly onto canvas
+  const handleCanvasDragOver = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!isEdit) return;
+    if (e.dataTransfer.types.includes("application/x-pf-drop")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  };
+
+  const handleCanvasDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!isEdit) return;
+    const raw = e.dataTransfer.getData("application/x-pf-drop");
+    if (!raw || !canvasRef.current) return;
+    e.preventDefault();
+    try {
+      const payload = JSON.parse(raw) as {
+        dropType: "free" | "section" | "split";
+        kind?: string;
+        sectionType?: string;
+        splitPreset?: [string, string, number, number];
+        props?: Record<string, unknown>;
+      };
+      const cRect = canvasRef.current.getBoundingClientRect();
+      const x = Math.max(16, Math.round(e.clientX - cRect.left + canvasRef.current.scrollLeft - 36));
+      const y = Math.max(16, Math.round(e.clientY - cRect.top + canvasRef.current.scrollTop - 24));
+
+      if (payload.dropType === "free" && payload.kind) {
+        addFreeElement({
+          id: `free-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          kind: payload.kind,
+          x,
+          y,
+          ...(payload.props ?? {}),
+        });
+      } else if (payload.dropType === "section" && payload.sectionType) {
+        addSection(payload.sectionType);
+      } else if (payload.dropType === "split" && payload.splitPreset) {
+        useEditorStore.getState().addSplitRowPreset(...payload.splitPreset);
+      }
+    } catch {
+      // ignore malformed drop payload
+    }
+  };
+
   return (
     <div
       ref={canvasRef}
@@ -848,6 +903,8 @@ export function PortfolioCanvas({
       style={{ ...canvasVars, position: "relative" }}
       onPointerDown={handleCanvasPointerDown}
       onDoubleClick={handleCanvasDoubleClick}
+      onDragOver={handleCanvasDragOver}
+      onDrop={handleCanvasDrop}
     >
       {sections.length === 0 && freeElements.length === 0 ? (
         <div className="blank-state" id="blankState">
@@ -978,7 +1035,7 @@ export function PortfolioCanvas({
         />
       )}
 
-      {/* Selection Bounding Box + Resize/Rotate Handles + Floating Action Bar */}
+      {/* Selection Bounding Box + Resize/Rotate Handles + Clean White Quick Bar (matches Image 6 & 10) */}
       {isEdit && selRect && (
         <>
           <div
@@ -989,105 +1046,102 @@ export function PortfolioCanvas({
               top: selRect.top - 3,
               width: selRect.width + 6,
               height: selRect.height + 6,
-              border: selRect.locked ? "1.5px dashed #F59E0B" : "1.5px solid #38BDF8",
-              borderRadius: 6,
+              border: selRect.locked ? "1.5px dashed #F59E0B" : "1.5px solid #4E7276",
+              borderRadius: 10,
               pointerEvents: "none",
               zIndex: 85,
             }}
           >
             {!selRect.locked && (
-              <>
-                <button
-                  type="button"
-                  title="Drag to rotate"
-                  onPointerDown={handleRotatePointerDown}
-                  style={{
-                    position: "absolute",
-                    top: -26,
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    width: 20,
-                    height: 20,
-                    borderRadius: "50%",
-                    border: "1.5px solid #38BDF8",
-                    background: "#FFFFFF",
-                    color: "#0F172A",
-                    fontSize: 11,
-                    cursor: "grab",
-                    pointerEvents: "auto",
-                    display: "grid",
-                    placeItems: "center",
-                  }}
-                >
-                  ↻
-                </button>
-                <button
-                  type="button"
-                  title="Drag to resize / scale"
-                  onPointerDown={handleResizePointerDown}
-                  style={{
-                    position: "absolute",
-                    right: -6,
-                    bottom: -6,
-                    width: 12,
-                    height: 12,
-                    borderRadius: 3,
-                    border: "1.5px solid #38BDF8",
-                    background: "#FFFFFF",
-                    cursor: "nwse-resize",
-                    pointerEvents: "auto",
-                  }}
-                />
-              </>
+              <button
+                type="button"
+                title="Drag to resize / scale"
+                onPointerDown={handleResizePointerDown}
+                style={{
+                  position: "absolute",
+                  right: -6,
+                  bottom: -6,
+                  width: 12,
+                  height: 12,
+                  borderRadius: "50%",
+                  border: "2px solid #4E7276",
+                  background: "#FFFFFF",
+                  cursor: "nwse-resize",
+                  pointerEvents: "auto",
+                }}
+              />
             )}
           </div>
 
+          {/* Crisp White Quick Actions Pill (Lock / Duplicate / Delete) above selected element */}
           <div
-            className="pf-float-bar"
+            className="el-quick-bar"
             style={{
               position: "absolute",
-              left: Math.max(8, selRect.left),
-              top: Math.max(8, selRect.top - 48),
-              display: "flex",
-              gap: 4,
-              padding: "4px 6px",
-              borderRadius: 10,
-              background: "#1E2226",
-              color: "#FFFFFF",
-              boxShadow: "0 10px 26px rgba(0,0,0,0.28)",
+              left: Math.max(8, selRect.left + selRect.width - 104),
+              top: Math.max(6, selRect.top - 42),
               zIndex: 95,
-              fontSize: 12,
             }}
           >
-            <button type="button" className="btn-topbar" onClick={() => shiftLayerSelected(2)}>
-              ↑
-            </button>
-            <button type="button" className="btn-topbar" onClick={() => shiftLayerSelected(-2)}>
-              ↓
-            </button>
-            {selectedElementIds.length > 1 && (
-              <button type="button" className="btn-topbar" onClick={toggleGroupSelected}>
-                Group
-              </button>
-            )}
-            <button type="button" className="btn-topbar" onClick={toggleLockSelected}>
-              {selRect.locked ? "Unlock" : "Lock"}
-            </button>
-            <button type="button" className="btn-topbar" onClick={duplicateSelected}>
-              Copy
-            </button>
-            <button type="button" className="btn-topbar" onClick={resetSelectedTransforms}>
-              Reset
+            <button
+              type="button"
+              className="el-quick-btn"
+              title="Lock / Unlock"
+              onClick={toggleLockSelected}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d={selRect.locked ? "M7 11V7a5 5 0 0 1 10 0v4" : "M7 11V7a5 5 0 0 1 9.9-1"} />
+              </svg>
             </button>
             <button
               type="button"
-              className="btn-topbar"
-              style={{ color: "#FCA5A5" }}
+              className="el-quick-btn"
+              title="Duplicate"
+              onClick={duplicateSelected}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="el-quick-btn danger"
+              title="Delete / Hide"
               onClick={deleteSelected}
             >
-              ✕
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 6h18" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
             </button>
           </div>
+
+          {/* Side Circular Rotate Handle (matches Image 6 & 10) */}
+          {!selRect.locked && (
+            <button
+              type="button"
+              className="el-rot-float"
+              title="Drag to rotate"
+              aria-label="Rotate component"
+              onPointerDown={handleRotatePointerDown}
+              style={{
+                position: "absolute",
+                left: selRect.left + selRect.width + 14,
+                top: selRect.top + selRect.height / 2 - 15,
+                zIndex: 95,
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+            </button>
+          )}
         </>
       )}
     </div>
