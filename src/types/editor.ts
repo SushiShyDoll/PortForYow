@@ -24,6 +24,7 @@ export interface ThemeConfig {
 export interface SidebarData {
   monogram: string;
   initial?: string;
+  portrait?: string;
   name: string;
   role: string;
   bio: string;

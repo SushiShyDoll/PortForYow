@@ -1,0 +1,719 @@
+import { create } from "zustand";
+import type { MeyuPose } from "@/components/common/MeyuMascot";
+import {
+  buildPortfolioByArchitecture,
+  createSection,
+} from "@/features/editor/sectionFactory";
+import { PALETTES } from "@/features/portfolios/palettes";
+import { getTemplateById } from "@/features/portfolios/templateRegistry";
+import { slugifyHandle } from "@/services/supabase/auth";
+import type {
+  EditorDevice,
+  EditorDocumentSnapshot,
+  EditorMode,
+  ElementGroup,
+  ElementOverride,
+  FreeElement,
+  ResponsiveElementOverrides,
+  SectionInstance,
+  SidebarData,
+  SurprisePrefs,
+  ThemeConfig,
+} from "@/types/editor";
+import type { PortfolioMode, PortfolioRecord } from "@/types/supabase";
+import type { PaletteKey } from "@/types/template";
+
+export type LauncherScreen = "choices" | "templates" | "surprise";
+export type DrawerPanel =
+  | "sections"
+  | "elements"
+  | "icons"
+  | "animate"
+  | "style"
+  | "templates"
+  | "surprise";
+export type CloudSyncStatus = "idle" | "dirty" | "saving" | "saved" | "error";
+
+export interface StudioToast {
+  id: number;
+  pose: MeyuPose;
+  tone: "info" | "success" | "error";
+  title: string;
+  message: string;
+  duration?: number;
+}
+
+export interface SurpriseInput {
+  firstName?: string;
+  lastName?: string;
+  role: string;
+  color: PaletteKey;
+  layout: string;
+  design?: string;
+  style?: string;
+}
+
+const MAX_HISTORY = 60;
+
+function deepClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+const DEFAULT_THEME: ThemeConfig = {
+  shell: "standard",
+  bg: "#111111",
+  surface: "#1A1A1A",
+  text: "#E8E8E8",
+  muted: "#999999",
+  accent: "#E5E2DF",
+  firstName: "#8F8A85",
+  font: "editorial",
+  headingFont: "",
+  bodyFont: "",
+  surfaceStyle: "hairline",
+  headingStyle: "clean",
+  radius: "20px",
+};
+
+const DEFAULT_SIDEBAR: SidebarData = {
+  monogram: "A",
+  name: "Alex Rivera",
+  role: "SOFTWARE ENGINEER",
+  bio: "I build fast web apps, thoughtful UI architecture, and reliable developer tools.",
+  availability: "Open to opportunities",
+  socials: ["GH", "IN", "DR", "✉"],
+};
+
+const DEFAULT_SURPRISE_PREFS: SurprisePrefs = {
+  role: "designer",
+  color: "atelier",
+  layout: "gallery-deck",
+  design: "hairline",
+  style: "atelier",
+  firstName: "Alex",
+  lastName: "Rivera",
+};
+
+export interface EditorStoreState {
+  // Document State
+  mode: PortfolioMode | string;
+  modeLabel: string;
+  title: string;
+  handle: string;
+  paletteKey: PaletteKey | string;
+  theme: ThemeConfig;
+  sidebarData: SidebarData;
+  sections: SectionInstance[];
+  freeElements: FreeElement[];
+  elementOverrides: ResponsiveElementOverrides;
+  richTextMap: Record<string, string>;
+  inlineTextMap: Record<string, string>;
+  groups: ElementGroup[];
+  surprisePrefs: SurprisePrefs;
+
+  // UI & Viewport State
+  device: EditorDevice;
+  editMode: EditorMode;
+  isEmbed: boolean;
+  launcherOpen: boolean;
+  launcherScreen: LauncherScreen;
+  activeDrawerPanel: DrawerPanel;
+  touchSelectMode: boolean;
+  publishModalOpen: boolean;
+  shortcutsModalOpen: boolean;
+  toast: StudioToast | null;
+
+  // Unified Selection State (replaces split state.selectedId / state.selectedSectionId)
+  selectedSectionId: string | null;
+  selectedElementIds: string[];
+
+  // History Stack
+  historyStack: EditorDocumentSnapshot[];
+  historyIndex: number;
+
+  // Cloud Sync State
+  activePortfolioId: string | null;
+  activeRecord: PortfolioRecord | null;
+  syncStatus: CloudSyncStatus;
+
+  // Core Snapshot / History Actions
+  serializeSnapshot: () => EditorDocumentSnapshot;
+  recordHistory: () => void;
+  undo: () => boolean;
+  redo: () => boolean;
+
+  // Document Lifecycle Actions
+  startFromBlank: () => void;
+  applyTemplate: (templateId: string, opts?: { preserveTitleHandle?: boolean }) => boolean;
+  generateSurprisePortfolio: (prefs: SurpriseInput) => void;
+  hydrateFromRecord: (record: Partial<PortfolioRecord>) => void;
+
+  // Theme & Metadata Actions
+  applyPalette: (key: PaletteKey | string) => void;
+  updateTheme: (patch: Partial<ThemeConfig>, record?: boolean) => void;
+  setTitle: (title: string) => void;
+  setHandle: (handle: string) => void;
+  setModeBadge: (mode: PortfolioMode | string, label: string) => void;
+  updateSidebarData: (patch: Partial<SidebarData>) => void;
+  setSurprisePrefs: (patch: Partial<SurprisePrefs>) => void;
+
+  // Section Actions
+  addSection: (type: string, overrides?: Record<string, unknown>, atIndex?: number) => SectionInstance;
+  deleteSection: (id: string) => void;
+  moveSection: (id: string, delta: number) => void;
+  reorderSectionTo: (id: string, targetIndex: number) => void;
+  updateSectionData: (id: string, patch: Record<string, unknown>, record?: boolean) => void;
+  setSectionSpan: (id: string, colSpan: number) => void;
+  addSplitRowPreset: (leftType: string, rightType: string, leftSpan?: number, rightSpan?: number) => void;
+
+  // Freeform Element & Override Actions
+  addFreeElement: (element: FreeElement) => void;
+  updateFreeElement: (id: string, patch: Partial<FreeElement>, record?: boolean) => void;
+  deleteFreeElement: (id: string) => void;
+  setElementOverride: (elId: string, patch: Partial<ElementOverride>, record?: boolean) => void;
+  clearElementOverrides: (elId: string) => void;
+  setInlineText: (key: string, value: string, isRich?: boolean) => void;
+  setGroups: (groups: ElementGroup[]) => void;
+
+  // Selection & UI Actions
+  selectSection: (id: string | null) => void;
+  selectElements: (ids: string[]) => void;
+  clearSelection: () => void;
+  setDevice: (device: EditorDevice) => void;
+  setEditMode: (mode: EditorMode) => void;
+  setIsEmbed: (isEmbed: boolean) => void;
+  openLauncher: (screen?: LauncherScreen) => void;
+  closeLauncher: () => void;
+  setActiveDrawerPanel: (panel: DrawerPanel) => void;
+  setTouchSelectMode: (enabled: boolean) => void;
+  setPublishModalOpen: (open: boolean) => void;
+  setShortcutsModalOpen: (open: boolean) => void;
+  showToast: (toast: Omit<StudioToast, "id">) => void;
+  dismissToast: () => void;
+
+  // Cloud State Actions
+  setCloudRecord: (record: PortfolioRecord | null) => void;
+  setActivePortfolioId: (id: string | null) => void;
+  setSyncStatus: (status: CloudSyncStatus) => void;
+}
+
+function buildSnapshotFromState(s: EditorStoreState): EditorDocumentSnapshot {
+  return {
+    mode: s.mode,
+    title: s.title.trim() || "My Personal Portfolio",
+    handle: s.handle.trim() || "your-name",
+    paletteKey: s.paletteKey,
+    theme: deepClone(s.theme),
+    sidebarData: deepClone(s.sidebarData),
+    sections: deepClone(s.sections),
+    freeElements: deepClone(s.freeElements),
+    elementOverrides: deepClone(s.elementOverrides),
+    richTextMap: deepClone(s.richTextMap),
+    inlineTextMap: deepClone(s.inlineTextMap),
+    groups: deepClone(s.groups),
+    surprisePrefs: deepClone(s.surprisePrefs),
+  };
+}
+
+let toastUid = 1;
+
+export const useEditorStore = create<EditorStoreState>((set, get) => ({
+  mode: "blank",
+  modeLabel: "Blank Page",
+  title: "My Personal Portfolio",
+  handle: "your-name",
+  paletteKey: "noir",
+  theme: deepClone(DEFAULT_THEME),
+  sidebarData: deepClone(DEFAULT_SIDEBAR),
+  sections: [],
+  freeElements: [],
+  elementOverrides: { desktop: {}, mobile: {} },
+  richTextMap: {},
+  inlineTextMap: {},
+  groups: [],
+  surprisePrefs: deepClone(DEFAULT_SURPRISE_PREFS),
+
+  device: "desktop",
+  editMode: "edit",
+  isEmbed: false,
+  launcherOpen: true,
+  launcherScreen: "choices",
+  activeDrawerPanel: "sections",
+  touchSelectMode: false,
+  publishModalOpen: false,
+  shortcutsModalOpen: false,
+  toast: null,
+
+  selectedSectionId: null,
+  selectedElementIds: [],
+
+  historyStack: [],
+  historyIndex: -1,
+
+  activePortfolioId: null,
+  activeRecord: null,
+  syncStatus: "idle",
+
+  serializeSnapshot: () => buildSnapshotFromState(get()),
+
+  recordHistory: () => {
+    const s = get();
+    const snap = buildSnapshotFromState(s);
+    const snapJson = JSON.stringify(snap);
+    const current = s.historyStack[s.historyIndex];
+    if (current && JSON.stringify(current) === snapJson) return;
+
+    const trimmed = s.historyStack.slice(0, s.historyIndex + 1);
+    trimmed.push(snap);
+    const capped = trimmed.length > MAX_HISTORY ? trimmed.slice(trimmed.length - MAX_HISTORY) : trimmed;
+    set({
+      historyStack: capped,
+      historyIndex: capped.length - 1,
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+  },
+
+  undo: () => {
+    const s = get();
+    if (s.historyIndex <= 0) return false;
+    const nextIdx = s.historyIndex - 1;
+    const snap = deepClone(s.historyStack[nextIdx]);
+    set({
+      ...snap,
+      historyIndex: nextIdx,
+      selectedSectionId:
+        s.selectedSectionId && snap.sections.some((sec) => sec.id === s.selectedSectionId)
+          ? s.selectedSectionId
+          : null,
+      selectedElementIds: [],
+      syncStatus: "dirty",
+    });
+    return true;
+  },
+
+  redo: () => {
+    const s = get();
+    if (s.historyIndex >= s.historyStack.length - 1) return false;
+    const nextIdx = s.historyIndex + 1;
+    const snap = deepClone(s.historyStack[nextIdx]);
+    set({
+      ...snap,
+      historyIndex: nextIdx,
+      selectedSectionId:
+        s.selectedSectionId && snap.sections.some((sec) => sec.id === s.selectedSectionId)
+          ? s.selectedSectionId
+          : null,
+      selectedElementIds: [],
+      syncStatus: "dirty",
+    });
+    return true;
+  },
+
+  startFromBlank: () => {
+    const pal = PALETTES.atelier;
+    set({
+      mode: "blank",
+      modeLabel: "Blank Page",
+      paletteKey: "atelier",
+      theme: {
+        shell: "standard",
+        bg: pal.bg,
+        surface: pal.surface,
+        text: pal.text,
+        muted: pal.muted,
+        accent: pal.accent,
+        firstName: pal.firstName,
+        font: "atelier",
+        headingFont: "",
+        bodyFont: "",
+        surfaceStyle: "hairline",
+        headingStyle: "clean",
+        radius: "20px",
+      },
+      sections: [],
+      freeElements: [],
+      elementOverrides: { desktop: {}, mobile: {} },
+      richTextMap: {},
+      inlineTextMap: {},
+      groups: [],
+      selectedSectionId: null,
+      selectedElementIds: [],
+      editMode: "edit",
+      activeDrawerPanel: "sections",
+      launcherOpen: false,
+    });
+    get().recordHistory();
+  },
+
+  applyTemplate: (templateId, opts) => {
+    const tpl = getTemplateById(templateId);
+    if (!tpl) return false;
+
+    const pal = PALETTES[tpl.paletteKey] ?? PALETTES.noir;
+    const p = tpl.persona;
+    const built = buildPortfolioByArchitecture(tpl.arch, p.firstName, p.lastName, p.roleKey, p);
+    const prev = get();
+
+    set({
+      mode: "template",
+      modeLabel: tpl.name,
+      paletteKey: tpl.paletteKey,
+      title: opts?.preserveTitleHandle ? prev.title : `${p.firstName} ${p.lastName} — ${tpl.name}`,
+      handle: opts?.preserveTitleHandle ? prev.handle : p.handle || prev.handle,
+      theme: {
+        shell: built.shell,
+        bg: pal.bg,
+        surface: pal.surface,
+        text: pal.text,
+        muted: pal.muted,
+        accent: pal.accent,
+        firstName: pal.firstName,
+        font: tpl.font,
+        headingFont: tpl.headingFont || "",
+        bodyFont: tpl.bodyFont || "",
+        surfaceStyle: tpl.surface,
+        headingStyle: tpl.headingStyle || "clean",
+        radius: tpl.radius,
+      },
+      sidebarData: built.sidebarData,
+      sections: built.sections,
+      freeElements: [],
+      elementOverrides: { desktop: {}, mobile: {} },
+      richTextMap: {},
+      inlineTextMap: {},
+      groups: [],
+      selectedSectionId: null,
+      selectedElementIds: [],
+      editMode: "edit",
+      launcherOpen: false,
+    });
+    get().recordHistory();
+    return true;
+  },
+
+  generateSurprisePortfolio: (prefs) => {
+    const pal = PALETTES[prefs.color] ?? PALETTES.atelier;
+    const styleMap: Record<string, { font: string; radius: string }> = {
+      editorial: { font: "editorial", radius: "20px" },
+      atelier: { font: "atelier", radius: "24px" },
+      tech: { font: "tech", radius: "10px" },
+    };
+    const styleCfg = styleMap[prefs.style || "editorial"] ?? styleMap.editorial;
+    const first = (prefs.firstName || "Alex").trim() || "Alex";
+    const last = (prefs.lastName || "Rivera").trim() || "Rivera";
+    const slug = slugifyHandle(`${first}-${last}`, "my-portfolio");
+    const built = buildPortfolioByArchitecture(prefs.layout, first, last, prefs.role, null);
+
+    set({
+      mode: "surprise",
+      modeLabel: `Surprise • ${prefs.layout}`,
+      paletteKey: prefs.color,
+      title: `${first} ${last} — Portfolio`,
+      handle: slug,
+      surprisePrefs: { ...get().surprisePrefs, ...prefs },
+      theme: {
+        shell: built.shell,
+        bg: pal.bg,
+        surface: pal.surface,
+        text: pal.text,
+        muted: pal.muted,
+        accent: pal.accent,
+        firstName: pal.firstName,
+        font: styleCfg.font,
+        headingFont: "",
+        bodyFont: "",
+        surfaceStyle: prefs.layout === "liquid-glass" ? "glass" : prefs.design || "hairline",
+        headingStyle:
+          prefs.layout === "gallery-deck"
+            ? "gallery"
+            : prefs.layout === "broadsheet" ||
+                prefs.layout === "swiss-index" ||
+                prefs.layout === "retro-os"
+              ? "ruled"
+              : "clean",
+        radius: prefs.design === "brutal" ? "8px" : styleCfg.radius,
+      },
+      sidebarData: built.sidebarData,
+      sections: built.sections,
+      freeElements: [],
+      elementOverrides: { desktop: {}, mobile: {} },
+      richTextMap: {},
+      inlineTextMap: {},
+      groups: [],
+      selectedSectionId: null,
+      selectedElementIds: [],
+      editMode: "edit",
+      launcherOpen: false,
+    });
+    get().recordHistory();
+  },
+
+  hydrateFromRecord: (record) => {
+    const saved = (record.data && typeof record.data === "object"
+      ? record.data
+      : {}) as Partial<EditorDocumentSnapshot>;
+    const hasContent =
+      (Array.isArray(saved.sections) && saved.sections.length > 0) ||
+      (Array.isArray(saved.freeElements) && saved.freeElements.length > 0) ||
+      Boolean(saved.theme);
+
+    if (hasContent) {
+      const pal =
+        saved.paletteKey && saved.paletteKey in PALETTES
+          ? PALETTES[saved.paletteKey as PaletteKey]
+          : PALETTES.noir;
+      const mergedTheme: ThemeConfig = {
+        ...DEFAULT_THEME,
+        bg: pal.bg,
+        surface: pal.surface,
+        text: pal.text,
+        muted: pal.muted,
+        accent: pal.accent,
+        firstName: pal.firstName,
+        ...(saved.theme ?? {}),
+      };
+
+      set({
+        mode: saved.mode || record.mode || "blank",
+        modeLabel: record.name || "Saved PortForYow",
+        title: record.name || saved.title || "Untitled PortForYow",
+        handle: record.handle || saved.handle || "my-portfolio",
+        paletteKey: saved.paletteKey || "noir",
+        theme: mergedTheme,
+        sidebarData: { ...DEFAULT_SIDEBAR, ...(saved.sidebarData ?? {}) },
+        sections: Array.isArray(saved.sections) ? deepClone(saved.sections) : [],
+        freeElements: Array.isArray(saved.freeElements) ? deepClone(saved.freeElements) : [],
+        elementOverrides: saved.elementOverrides
+          ? deepClone(saved.elementOverrides)
+          : { desktop: {}, mobile: {} },
+        richTextMap: saved.richTextMap ? deepClone(saved.richTextMap) : {},
+        inlineTextMap: saved.inlineTextMap ? deepClone(saved.inlineTextMap) : {},
+        groups: Array.isArray(saved.groups) ? deepClone(saved.groups) : [],
+        surprisePrefs: { ...DEFAULT_SURPRISE_PREFS, ...(saved.surprisePrefs ?? {}) },
+        selectedSectionId: null,
+        selectedElementIds: [],
+        launcherOpen: false,
+      });
+    } else {
+      get().startFromBlank();
+      set((s) => ({
+        title: record.name || saved.title || "Untitled PortForYow",
+        handle: record.handle || saved.handle || "my-portfolio",
+        theme: {
+          ...s.theme,
+          ...(record.theme_bg ? { bg: record.theme_bg } : {}),
+          ...(record.theme_accent ? { accent: record.theme_accent } : {}),
+          ...(record.theme_text ? { text: record.theme_text } : {}),
+        },
+      }));
+    }
+
+    const snap = buildSnapshotFromState(get());
+    set({
+      historyStack: [snap],
+      historyIndex: 0,
+      syncStatus: "saved",
+    });
+  },
+
+  applyPalette: (key) => {
+    const pal = PALETTES[key as PaletteKey];
+    if (!pal) return;
+    set((s) => ({
+      paletteKey: key,
+      theme: {
+        ...s.theme,
+        bg: pal.bg,
+        surface: pal.surface,
+        text: pal.text,
+        muted: pal.muted,
+        accent: pal.accent,
+        firstName: pal.firstName,
+      },
+    }));
+    get().recordHistory();
+  },
+
+  updateTheme: (patch, record = true) => {
+    set((s) => ({ theme: { ...s.theme, ...patch } }));
+    if (record) get().recordHistory();
+  },
+
+  setTitle: (title) => set({ title, syncStatus: "dirty" }),
+  setHandle: (handle) => set({ handle, syncStatus: "dirty" }),
+  setModeBadge: (mode, label) => set({ mode, modeLabel: label }),
+  updateSidebarData: (patch) => {
+    set((s) => ({ sidebarData: { ...s.sidebarData, ...patch } }));
+    get().recordHistory();
+  },
+  setSurprisePrefs: (patch) => set((s) => ({ surprisePrefs: { ...s.surprisePrefs, ...patch } })),
+
+  addSection: (type, overrides = {}, atIndex) => {
+    const newSec = createSection(type, overrides);
+    set((s) => {
+      const next = [...s.sections];
+      if (typeof atIndex === "number" && atIndex >= 0 && atIndex <= next.length) {
+        next.splice(atIndex, 0, newSec);
+      } else if (type === "navbar" || type === "pill-nav") {
+        next.unshift(newSec);
+      } else {
+        next.push(newSec);
+      }
+      return { sections: next, selectedSectionId: newSec.id, selectedElementIds: [] };
+    });
+    get().recordHistory();
+    return newSec;
+  },
+
+  deleteSection: (id) => {
+    set((s) => {
+      const next = s.sections.filter((sec) => sec.id !== id);
+      return {
+        sections: next,
+        selectedSectionId: s.selectedSectionId === id ? null : s.selectedSectionId,
+      };
+    });
+    get().recordHistory();
+  },
+
+  moveSection: (id, delta) => {
+    set((s) => {
+      const idx = s.sections.findIndex((sec) => sec.id === id);
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || target >= s.sections.length) return s;
+      const next = [...s.sections];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return { sections: next };
+    });
+    get().recordHistory();
+  },
+
+  reorderSectionTo: (id, targetIndex) => {
+    set((s) => {
+      const idx = s.sections.findIndex((sec) => sec.id === id);
+      if (idx < 0) return s;
+      const next = [...s.sections];
+      const [moved] = next.splice(idx, 1);
+      const clamped = Math.max(0, Math.min(next.length, targetIndex));
+      next.splice(clamped, 0, moved);
+      return { sections: next, selectedSectionId: id };
+    });
+    get().recordHistory();
+  },
+
+  updateSectionData: (id, patch, record = true) => {
+    set((s) => ({
+      sections: s.sections.map((sec) =>
+        sec.id === id ? { ...sec, data: { ...sec.data, ...patch } } : sec
+      ),
+    }));
+    if (record) get().recordHistory();
+  },
+
+  setSectionSpan: (id, colSpan) => {
+    get().updateSectionData(id, { colSpan }, true);
+  },
+
+  addSplitRowPreset: (leftType, rightType, leftSpan = 7, rightSpan = 5) => {
+    const left = createSection(leftType, { colSpan: leftSpan });
+    const right = createSection(rightType, { colSpan: rightSpan });
+    set((s) => ({
+      sections: [...s.sections, left, right],
+      selectedSectionId: left.id,
+      selectedElementIds: [],
+    }));
+    get().recordHistory();
+  },
+
+  addFreeElement: (element) => {
+    set((s) => ({
+      freeElements: [...s.freeElements, element],
+      selectedElementIds: [element.id],
+    }));
+    get().recordHistory();
+  },
+
+  updateFreeElement: (id, patch, record = true) => {
+    set((s) => ({
+      freeElements: s.freeElements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+    }));
+    if (record) get().recordHistory();
+  },
+
+  deleteFreeElement: (id) => {
+    set((s) => ({
+      freeElements: s.freeElements.filter((el) => el.id !== id),
+      selectedElementIds: s.selectedElementIds.filter((x) => x !== id),
+    }));
+    get().recordHistory();
+  },
+
+  setElementOverride: (elId, patch, record = true) => {
+    set((s) => {
+      const dev = s.device;
+      const prevMap = s.elementOverrides[dev] ?? {};
+      const nextOv: ElementOverride = { ...(prevMap[elId] ?? {}), ...patch };
+      return {
+        elementOverrides: {
+          ...s.elementOverrides,
+          [dev]: { ...prevMap, [elId]: nextOv },
+        },
+      };
+    });
+    if (record) get().recordHistory();
+  },
+
+  clearElementOverrides: (elId) => {
+    set((s) => {
+      const dev = s.device;
+      const nextMap = { ...(s.elementOverrides[dev] ?? {}) };
+      delete nextMap[elId];
+      return {
+        elementOverrides: { ...s.elementOverrides, [dev]: nextMap },
+      };
+    });
+    get().recordHistory();
+  },
+
+  setInlineText: (key, value, isRich = false) => {
+    set((s) =>
+      isRich
+        ? { richTextMap: { ...s.richTextMap, [key]: value } }
+        : { inlineTextMap: { ...s.inlineTextMap, [key]: value } }
+    );
+    get().recordHistory();
+  },
+
+  setGroups: (groups) => {
+    set({ groups });
+    get().recordHistory();
+  },
+
+  selectSection: (id) => set({ selectedSectionId: id, selectedElementIds: [] }),
+  selectElements: (ids) => set({ selectedElementIds: ids }),
+  clearSelection: () => set({ selectedSectionId: null, selectedElementIds: [] }),
+  setDevice: (device) => set({ device, selectedElementIds: [] }),
+  setEditMode: (editMode) =>
+    set({
+      editMode,
+      ...(editMode === "preview" ? { selectedSectionId: null, selectedElementIds: [] } : {}),
+    }),
+  setIsEmbed: (isEmbed) => set({ isEmbed }),
+  openLauncher: (screen = "choices") => set({ launcherOpen: true, launcherScreen: screen }),
+  closeLauncher: () => set({ launcherOpen: false }),
+  setActiveDrawerPanel: (panel) => set({ activeDrawerPanel: panel }),
+  setTouchSelectMode: (enabled) => set({ touchSelectMode: enabled }),
+  setPublishModalOpen: (open) => set({ publishModalOpen: open }),
+  setShortcutsModalOpen: (open) => set({ shortcutsModalOpen: open }),
+  showToast: (toast) => set({ toast: { ...toast, id: toastUid++ } }),
+  dismissToast: () => set({ toast: null }),
+
+  setCloudRecord: (record) =>
+    set({
+      activeRecord: record,
+      activePortfolioId: record?.id ?? null,
+    }),
+  setActivePortfolioId: (id) => set({ activePortfolioId: id }),
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
+}));

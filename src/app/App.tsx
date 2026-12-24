@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "@/features/auth/AuthContext";
-import { FoundationRouteShell, LegacyHtmlRedirect } from "@/app/routes/RouteStubs";
+import { LegacyHtmlRedirect } from "@/app/routes/RouteStubs";
 
 const MarketingPage = lazy(() =>
   import("@/features/marketing/MarketingPage").then((m) => ({ default: m.MarketingPage }))
@@ -14,6 +14,9 @@ const SignupPage = lazy(() =>
 );
 const PortfoliosPage = lazy(() =>
   import("@/features/dashboard/PortfoliosPage").then((m) => ({ default: m.PortfoliosPage }))
+);
+const StudioPage = lazy(() =>
+  import("@/features/editor/StudioPage").then((m) => ({ default: m.StudioPage }))
 );
 
 function RouteLoadingFallback() {
@@ -34,16 +37,7 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/portfolios" element={<PortfoliosPage />} />
-            <Route
-              path="/studio"
-              element={
-                <FoundationRouteShell
-                  title="PortForYow Web Studio"
-                  milestone="Scheduled for Milestones 5–7"
-                  description="Zustand editor store, canvas direct-manipulation engine, Meyu command bus, and standalone HTML export will be migrated in Milestones 5–8."
-                />
-              }
-            />
+            <Route path="/studio" element={<StudioPage />} />
 
             {/* Legacy *.html compatibility redirects */}
             <Route path="/index.html" element={<LegacyHtmlRedirect to="/" />} />
