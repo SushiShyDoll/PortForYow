@@ -9,10 +9,26 @@ import {
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import { ComponentHierarchyTree } from "@/features/editor/ComponentHierarchyTree";
+import { CornersInspectorSection } from "@/features/editor/CornersInspectorSection";
+import {
+  getOwningSectionIdFromElementId,
+  getSectionDisplayName,
+  getSectionTypeLabel,
+  isSectionHiddenForDevice,
+  readSectionAdvanced,
+  readSectionAppearance,
+  readSectionLayout,
+  useSectionManager,
+} from "@/features/editor/sectionManager";
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
 import { useEditorStore } from "@/stores/editorStore";
+import type {
+  SectionContentAlign,
+  SectionDesktopMaxWidth,
+  SectionMobilePaddingMode,
+} from "@/types/editor";
 
 interface LiveMetrics {
   x: number;
@@ -54,12 +70,9 @@ export function StudioInspector() {
   const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
   const inspectorFocusTarget = useEditorStore((s) => s.inspectorFocusTarget);
 
-  const selectSection = useEditorStore((s) => s.selectSection);
-  const selectElements = useEditorStore((s) => s.selectElements);
   const selectSubPart = useEditorStore((s) => s.selectSubPart);
-  const moveSection = useEditorStore((s) => s.moveSection);
-  const deleteSection = useEditorStore((s) => s.deleteSection);
-  const setSectionSpan = useEditorStore((s) => s.setSectionSpan);
+  const clearSelection = useEditorStore((s) => s.clearSelection);
+  const setDevice = useEditorStore((s) => s.setDevice);
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
   const clearElementOverrides = useEditorStore((s) => s.clearElementOverrides);
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
@@ -69,13 +82,23 @@ export function StudioInspector() {
   const startFromBlank = useEditorStore((s) => s.startFromBlank);
   const openLauncher = useEditorStore((s) => s.openLauncher);
 
+  const sectionMgr = useSectionManager();
+  const [confirmDeleteSecId, setConfirmDeleteSecId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConfirmDeleteSecId(null);
+  }, [selectedSectionId]);
+
   const iconPropsRef = useRef<HTMLDivElement | null>(null);
   const textPropsRef = useRef<HTMLDivElement | null>(null);
   const stylePropsRef = useRef<HTMLDivElement | null>(null);
+  const cornersPropsRef = useRef<HTMLDivElement | null>(null);
   const posPropsRef = useRef<HTMLDivElement | null>(null);
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
+  const selectedSectionIndex = selectedSection ? sectionMgr.getSectionIndex(selectedSection.id) : -1;
   const primaryElId = selectedElementIds[0] ?? null;
+  const owningSectionId = getOwningSectionIdFromElementId(primaryElId, sections);
   const primaryOv = primaryElId ? (elementOverrides[device]?.[primaryElId] ?? {}) : {};
   const primaryFree =
     selectedElementIds.length === 1
@@ -148,11 +171,13 @@ export function StudioInspector() {
     const targetRef =
       inspectorFocusTarget.section === "icon"
         ? iconPropsRef.current || stylePropsRef.current
-        : inspectorFocusTarget.section === "colors"
-          ? stylePropsRef.current
-          : inspectorFocusTarget.section === "position"
-            ? posPropsRef.current
-            : textPropsRef.current;
+        : inspectorFocusTarget.section === "corners"
+          ? cornersPropsRef.current || stylePropsRef.current
+          : inspectorFocusTarget.section === "colors"
+            ? stylePropsRef.current
+            : inspectorFocusTarget.section === "position"
+              ? posPropsRef.current
+              : textPropsRef.current;
     targetRef?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [inspectorFocusTarget]);
 
@@ -227,9 +252,15 @@ export function StudioInspector() {
               <button
                 type="button"
                 className="btn-tiny"
-                onClick={() => selectElements([])}
+                onClick={() => {
+                  if (owningSectionId) {
+                    sectionMgr.selectSection(owningSectionId);
+                  } else {
+                    clearSelection();
+                  }
+                }}
               >
-                Section ↗
+                {owningSectionId ? "Section ↗" : "Overview ↗"}
               </button>
             </div>
 
@@ -688,6 +719,9 @@ export function StudioInspector() {
               </div>
             </div>
 
+            {/* Corners Property Group (Reusable capability for images, cards, buttons, containers) */}
+            <CornersInspectorSection ref={cornersPropsRef} />
+
             {/* Position & Pixel Size (Real Canvas X/Y & Actual W/H in px) */}
             <div ref={posPropsRef} className="control-group">
               <label className="control-label">Position &amp; Size</label>
@@ -761,68 +795,665 @@ export function StudioInspector() {
           </div>
         ) : selectedSection ? (
           /* 2. Section Inspector */
-          <div id="sectionInspector">
-            <div className="inspector-header">
-              <span className="insp-badge">{selectedSection.type.toUpperCase()}</span>
-              <div className="insp-order-btns">
-                <button
-                  type="button"
-                  className="insp-mini-btn"
-                  title="Move section up"
-                  onClick={() => moveSection(selectedSection.id, -1)}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="insp-mini-btn"
-                  title="Move section down"
-                  onClick={() => moveSection(selectedSection.id, 1)}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  className="insp-delete"
-                  title="Remove section"
-                  onClick={() => deleteSection(selectedSection.id)}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
+          (() => {
+            const secId = selectedSection.id;
+            const secDisplayName = getSectionDisplayName(selectedSection);
+            const secApp = readSectionAppearance(selectedSection);
+            const secLayout = readSectionLayout(selectedSection);
+            const secAdv = readSectionAdvanced(selectedSection);
+            const secHiddenNow = isSectionHiddenForDevice(selectedSection, device);
+            const canUp = sectionMgr.canMoveUp(secId);
+            const canDown = sectionMgr.canMoveDown(secId);
+            const isConfirmingDelete = confirmDeleteSecId === secId;
+            const sectionBgSwatches = [
+              { label: "Theme Default", value: "" },
+              { label: "Theme Surface", value: theme.surface },
+              { label: "Pure White", value: "#FFFFFF" },
+              { label: "Warm Paper", value: "#FAF8F4" },
+              { label: "Noir Charcoal", value: "#111111" },
+              { label: "Midnight Slate", value: "#0B0F19" },
+            ];
 
-            <div className="control-group">
-              <label className="control-label">Column Width</label>
-              <div className="segmented-row">
-                {[
-                  { label: "Full", span: 12 },
-                  { label: "60%", span: 7 },
-                  { label: "50%", span: 6 },
-                  { label: "40%", span: 5 },
-                ].map((opt) => (
-                  <button
-                    key={opt.span}
-                    type="button"
-                    className={`seg-btn ${
-                      Number(selectedSection.data.colSpan || 12) === opt.span ? "active" : ""
-                    }`}
-                    onClick={() => setSectionSpan(selectedSection.id, opt.span)}
+            return (
+              <div id="sectionInspector">
+                <div className="inspector-header">
+                  <span className="insp-badge">{selectedSection.type.toUpperCase()}</span>
+                  <span
+                    style={{
+                      fontSize: "0.68rem",
+                      fontWeight: 600,
+                      color: "#64748B",
+                    }}
                   >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    #{selectedSectionIndex + 1} of {sections.length}
+                  </span>
+                </div>
 
-            <button
-              type="button"
-              className="btn-secondary-full"
-              onClick={() => selectSection(null)}
-            >
-              ← Back to Portfolio Overview
-            </button>
-          </div>
+                {/* Section Information */}
+                <div className="control-group">
+                  <label className="control-label" htmlFor="secRenameInput">
+                    Section Information
+                  </label>
+                  <label className="select-field" style={{ marginBottom: 8 }}>
+                    <span>Section Name</span>
+                    <input
+                      id="secRenameInput"
+                      type="text"
+                      className="text-input"
+                      value={selectedSection.name ?? ""}
+                      placeholder={getSectionTypeLabel(selectedSection.type)}
+                      onChange={(e) => sectionMgr.renameSection(secId, e.target.value, false)}
+                      onBlur={(e) => sectionMgr.renameSection(secId, e.target.value, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
+                    />
+                  </label>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 6,
+                      fontSize: "0.72rem",
+                      color: "#475569",
+                      padding: "6px 9px",
+                      borderRadius: 8,
+                      background: "var(--ui-panel-alt)",
+                      border: "1px solid var(--ui-border)",
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                      title={getSectionTypeLabel(selectedSection.type)}
+                    >
+                      Type: <strong>{getSectionTypeLabel(selectedSection.type)}</strong>
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                      <span
+                        style={{
+                          fontSize: "0.64rem",
+                          fontWeight: 700,
+                          color: secAdv.locked ? "#B45309" : secHiddenNow ? "#475569" : "#4E7276",
+                          background: secAdv.locked
+                            ? "rgba(217, 119, 6, 0.14)"
+                            : secHiddenNow
+                              ? "rgba(100, 116, 139, 0.16)"
+                              : "rgba(78, 114, 118, 0.14)",
+                          padding: "2px 6px",
+                          borderRadius: 999,
+                        }}
+                      >
+                        {secAdv.locked ? "Locked" : secHiddenNow ? "Hidden" : "Selected"}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Section Actions */}
+                <div className="control-group">
+                  <label className="control-label">Section Actions</label>
+                  <div
+                    className="insp-quick-actions"
+                    role="group"
+                    aria-label="Section management actions"
+                  >
+                    <button
+                      type="button"
+                      className="insp-qa-btn"
+                      title={
+                        secAdv.locked
+                          ? "Unlock section to reorder"
+                          : canUp
+                            ? "Move section up"
+                            : "Already first section"
+                      }
+                      disabled={!canUp}
+                      style={{ color: "#1E2226", opacity: canUp ? 1 : 0.4 }}
+                      onClick={() => sectionMgr.moveSectionUp(secId)}
+                    >
+                      <span className="insp-qa-ico" aria-hidden="true">
+                        ↑
+                      </span>
+                      <span>Move Up</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="insp-qa-btn"
+                      title={
+                        secAdv.locked
+                          ? "Unlock section to reorder"
+                          : canDown
+                            ? "Move section down"
+                            : "Already last section"
+                      }
+                      disabled={!canDown}
+                      style={{ color: "#1E2226", opacity: canDown ? 1 : 0.4 }}
+                      onClick={() => sectionMgr.moveSectionDown(secId)}
+                    >
+                      <span className="insp-qa-ico" aria-hidden="true">
+                        ↓
+                      </span>
+                      <span>Move Down</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="insp-qa-btn"
+                      title="Duplicate section (Ctrl+D)"
+                      style={{ color: "#1E2226" }}
+                      onClick={() => sectionMgr.duplicateSection(secId)}
+                    >
+                      <span className="insp-qa-ico" aria-hidden="true">
+                        ⧉
+                      </span>
+                      <span>Duplicate</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="insp-qa-btn"
+                      title={secAdv.locked ? "Unlock section to delete" : "Delete section"}
+                      disabled={Boolean(secAdv.locked)}
+                      style={{
+                        color: "#DC2626",
+                        opacity: secAdv.locked ? 0.4 : 1,
+                      }}
+                      onClick={() => setConfirmDeleteSecId(isConfirmingDelete ? null : secId)}
+                    >
+                      <span className="insp-qa-ico" aria-hidden="true">
+                        ✕
+                      </span>
+                      <span>Delete</span>
+                    </button>
+                  </div>
+
+                  {isConfirmingDelete && !secAdv.locked && (
+                    <div
+                      role="alertdialog"
+                      aria-label="Confirm section deletion"
+                      style={{
+                        marginTop: 8,
+                        padding: "9px 10px",
+                        borderRadius: 8,
+                        background: "rgba(220, 38, 38, 0.08)",
+                        border: "1px solid rgba(220, 38, 38, 0.28)",
+                        fontSize: "0.74rem",
+                        color: "#7F1D1D",
+                      }}
+                    >
+                      <div style={{ marginBottom: 7, fontWeight: 600 }}>
+                        Delete &ldquo;{secDisplayName}&rdquo; and its elements?
+                      </div>
+                      <div className="segmented-row">
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          style={{
+                            background: "#DC2626",
+                            color: "#FFFFFF",
+                            borderColor: "#DC2626",
+                          }}
+                          onClick={() => {
+                            setConfirmDeleteSecId(null);
+                            sectionMgr.deleteSection(secId);
+                          }}
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          onClick={() => setConfirmDeleteSecId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Section Appearance */}
+                <div className="control-group">
+                  <label className="control-label">Section Appearance</label>
+                  <div
+                    className="color-pickers-row"
+                    style={{ gridTemplateColumns: "1fr auto", alignItems: "center", marginBottom: 8 }}
+                  >
+                    <label className="color-field">
+                      <span>Background</span>
+                      <input
+                        type="color"
+                        aria-label="Section background color"
+                        value={
+                          secApp.bgColor && secApp.bgColor.startsWith("#")
+                            ? secApp.bgColor
+                            : theme.bg.startsWith("#")
+                              ? theme.bg
+                              : "#FFFFFF"
+                        }
+                        onChange={(e) =>
+                          sectionMgr.updateSectionData(secId, { bgColor: e.target.value }, true)
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      disabled={!secApp.bgColor}
+                      style={{ opacity: secApp.bgColor ? 1 : 0.45 }}
+                      onClick={() =>
+                        sectionMgr.updateSectionData(
+                          secId,
+                          { bgColor: undefined, sectionBg: undefined },
+                          true
+                        )
+                      }
+                    >
+                      Reset
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                    {sectionBgSwatches.map((sw) => {
+                      const active = (secApp.bgColor || "") === sw.value;
+                      return (
+                        <button
+                          key={sw.label}
+                          type="button"
+                          title={sw.label}
+                          onClick={() =>
+                            sectionMgr.updateSectionData(
+                              secId,
+                              { bgColor: sw.value || undefined, sectionBg: undefined },
+                              true
+                            )
+                          }
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: 999,
+                            border: active ? "2px solid #4E7276" : "1px solid rgba(128,128,128,0.4)",
+                            background:
+                              sw.value === ""
+                                ? "repeating-conic-gradient(#d4d4d8 0 25%, #fff 0 50%) 50% / 8px 8px"
+                                : sw.value,
+                            cursor: "pointer",
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <label className="select-field" style={{ marginBottom: 7 }}>
+                    <span>
+                      Vertical Padding:{" "}
+                      <strong>{secApp.paddingY !== undefined ? `${secApp.paddingY}px` : "Auto"}</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={160}
+                      step={4}
+                      value={secApp.paddingY ?? 0}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        sectionMgr.updateSectionData(secId, { paddingY: v > 0 ? v : undefined }, false);
+                      }}
+                      onMouseUp={() => useEditorStore.getState().recordHistory()}
+                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
+                    />
+                  </label>
+
+                  <label className="select-field" style={{ marginBottom: 7 }}>
+                    <span>
+                      Horizontal Padding:{" "}
+                      <strong>{secApp.paddingX !== undefined ? `${secApp.paddingX}px` : "Auto"}</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={120}
+                      step={4}
+                      value={secApp.paddingX ?? 0}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        sectionMgr.updateSectionData(secId, { paddingX: v > 0 ? v : undefined }, false);
+                      }}
+                      onMouseUp={() => useEditorStore.getState().recordHistory()}
+                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
+                    />
+                  </label>
+
+                  <label className="select-field" style={{ marginBottom: 9 }}>
+                    <span>
+                      Bottom Spacing: <strong>{secApp.spacingBottom ?? 0}px</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={160}
+                      step={4}
+                      value={secApp.spacingBottom ?? 0}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        sectionMgr.updateSectionData(
+                          secId,
+                          { spacingBottom: v > 0 ? v : undefined },
+                          false
+                        );
+                      }}
+                      onMouseUp={() => useEditorStore.getState().recordHistory()}
+                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
+                    />
+                  </label>
+
+                  <div>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: "0.72rem",
+                        color: "#475569",
+                        marginBottom: 5,
+                      }}
+                    >
+                      Alignment
+                    </span>
+                    <div
+                      className="segmented-row"
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                        gap: 4,
+                      }}
+                    >
+                      {(
+                        [
+                          { id: "auto", label: "Auto" },
+                          { id: "left", label: "Left" },
+                          { id: "center", label: "Center" },
+                          { id: "right", label: "Right" },
+                        ] as { id: SectionContentAlign; label: string }[]
+                      ).map((al) => (
+                        <button
+                          key={al.id}
+                          type="button"
+                          className={`seg-btn ${(secApp.contentAlign || "auto") === al.id ? "active" : ""}`}
+                          style={{ padding: "6px 2px", fontSize: "0.7rem" }}
+                          onClick={() =>
+                            sectionMgr.updateSectionData(
+                              secId,
+                              { contentAlign: al.id === "auto" ? undefined : al.id },
+                              true
+                            )
+                          }
+                        >
+                          {al.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section Layout (Column Width + Desktop/Mobile Responsive Controls) */}
+                <div className="control-group">
+                  <label className="control-label">Section Layout</label>
+                  <span
+                    style={{
+                      display: "block",
+                      fontSize: "0.72rem",
+                      color: "#475569",
+                      marginBottom: 5,
+                    }}
+                  >
+                    Column Width
+                  </span>
+                  <div className="segmented-row" style={{ flexWrap: "wrap", marginBottom: 10 }}>
+                    {[
+                      { label: "Full", span: 12 },
+                      { label: "2/3", span: 8 },
+                      { label: "60%", span: 7 },
+                      { label: "50%", span: 6 },
+                      { label: "40%", span: 5 },
+                      { label: "1/3", span: 4 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.span}
+                        type="button"
+                        className={`seg-btn ${secLayout.colSpan === opt.span ? "active" : ""}`}
+                        onClick={() => sectionMgr.setSectionSpan(secId, opt.span)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Responsive Device Switcher */}
+                  <div className="segmented-row" style={{ marginBottom: 9 }}>
+                    <button
+                      type="button"
+                      className={`seg-btn ${device === "desktop" ? "active" : ""}`}
+                      onClick={() => setDevice("desktop")}
+                    >
+                      Desktop Layout
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${device === "mobile" ? "active" : ""}`}
+                      onClick={() => setDevice("mobile")}
+                    >
+                      Mobile Layout
+                    </button>
+                  </div>
+
+                  {device === "desktop" ? (
+                    <div>
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: "0.72rem",
+                          color: "#475569",
+                          marginBottom: 5,
+                        }}
+                      >
+                        Desktop Max Width
+                      </span>
+                      <div
+                        className="segmented-row"
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                          gap: 4,
+                          marginBottom: 8,
+                        }}
+                      >
+                        {(
+                          [
+                            { id: "full", label: "Full" },
+                            { id: "wide", label: "Wide" },
+                            { id: "standard", label: "Std" },
+                            { id: "narrow", label: "Narrow" },
+                          ] as { id: SectionDesktopMaxWidth; label: string }[]
+                        ).map((mw) => (
+                          <button
+                            key={mw.id}
+                            type="button"
+                            className={`seg-btn ${(secLayout.desktopMaxWidth || "full") === mw.id ? "active" : ""}`}
+                            style={{ padding: "6px 2px", fontSize: "0.7rem" }}
+                            onClick={() =>
+                              sectionMgr.updateSectionData(
+                                secId,
+                                { desktopMaxWidth: mw.id === "full" ? undefined : mw.id },
+                                true
+                              )
+                            }
+                          >
+                            {mw.label}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="toggle-line" style={{ padding: "6px 9px", fontSize: "0.74rem" }}>
+                        <span>Hide on Desktop</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(secLayout.hideOnDesktop)}
+                          onChange={(e) =>
+                            sectionMgr.updateSectionData(
+                              secId,
+                              { hideOnDesktop: e.target.checked || undefined },
+                              true
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  ) : (
+                    <div>
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: "0.72rem",
+                          color: "#475569",
+                          marginBottom: 5,
+                        }}
+                      >
+                        Mobile Container Width
+                      </span>
+                      <div className="segmented-row" style={{ marginBottom: 8 }}>
+                        <button
+                          type="button"
+                          className={`seg-btn ${secLayout.mobileWidth === "full" ? "active" : ""}`}
+                          onClick={() =>
+                            sectionMgr.updateSectionData(secId, { mobileWidth: undefined }, true)
+                          }
+                        >
+                          Full (100%)
+                        </button>
+                        <button
+                          type="button"
+                          className={`seg-btn ${secLayout.mobileWidth === "compact" ? "active" : ""}`}
+                          onClick={() =>
+                            sectionMgr.updateSectionData(secId, { mobileWidth: "compact" }, true)
+                          }
+                        >
+                          Inset (92%)
+                        </button>
+                      </div>
+
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: "0.72rem",
+                          color: "#475569",
+                          marginBottom: 5,
+                        }}
+                      >
+                        Mobile Padding Density
+                      </span>
+                      <div className="segmented-row" style={{ marginBottom: 8 }}>
+                        {(
+                          [
+                            { id: "auto", label: "Auto" },
+                            { id: "compact", label: "Compact" },
+                            { id: "roomy", label: "Roomy" },
+                          ] as { id: SectionMobilePaddingMode; label: string }[]
+                        ).map((mp) => (
+                          <button
+                            key={mp.id}
+                            type="button"
+                            className={`seg-btn ${(secLayout.mobilePadding || "auto") === mp.id ? "active" : ""}`}
+                            onClick={() =>
+                              sectionMgr.updateSectionData(
+                                secId,
+                                { mobilePadding: mp.id === "auto" ? undefined : mp.id },
+                                true
+                              )
+                            }
+                          >
+                            {mp.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <label className="toggle-line" style={{ padding: "6px 9px", fontSize: "0.74rem" }}>
+                        <span>Hide on Mobile</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(secLayout.hideOnMobile)}
+                          onChange={(e) =>
+                            sectionMgr.updateSectionData(
+                              secId,
+                              { hideOnMobile: e.target.checked || undefined },
+                              true
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+
+                {/* Advanced Section Settings */}
+                <div className="control-group">
+                  <label className="control-label">Advanced</label>
+                  <label
+                    className="toggle-line"
+                    style={{ padding: "7px 9px", fontSize: "0.75rem", marginBottom: 6 }}
+                  >
+                    <span>Visible on Published Site</span>
+                    <input
+                      type="checkbox"
+                      checked={!secAdv.hidden}
+                      onChange={(e) =>
+                        sectionMgr.updateSectionData(
+                          secId,
+                          { hidden: e.target.checked ? undefined : true },
+                          true
+                        )
+                      }
+                    />
+                  </label>
+                  <label
+                    className="toggle-line"
+                    style={{ padding: "7px 9px", fontSize: "0.75rem", marginBottom: 8 }}
+                  >
+                    <span>Lock Section (Protect Order &amp; Content)</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(secAdv.locked)}
+                      onChange={(e) =>
+                        sectionMgr.updateSectionData(
+                          secId,
+                          { locked: e.target.checked ? true : undefined },
+                          true
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="seg-btn"
+                    style={{ width: "100%", textAlign: "center" }}
+                    onClick={() => sectionMgr.resetSectionStyles(secId)}
+                  >
+                    ↺ Reset Section Styles
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-secondary-full"
+                  onClick={() => sectionMgr.selectSection(null)}
+                >
+                  ← Back to Portfolio Overview
+                </button>
+              </div>
+            );
+          })()
         ) : (
           /* 3. Portfolio Overview Inspector */
           <div id="pageInspector">
@@ -866,16 +1497,26 @@ export function StudioInspector() {
                 ) : (
                   sections.map((sec) => {
                     const span = Number(sec.data.colSpan || 12);
+                    const adv = readSectionAdvanced(sec);
+                    const hiddenNow = isSectionHiddenForDevice(sec, device);
                     return (
                       <button
                         key={sec.id}
                         type="button"
                         className="layer-item"
-                        onClick={() => selectSection(sec.id)}
+                        onClick={() => sectionMgr.selectSection(sec.id)}
                       >
-                        <span>
-                          {sec.type.toUpperCase()}
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            opacity: hiddenNow ? 0.55 : 1,
+                          }}
+                        >
+                          {getSectionDisplayName(sec).toUpperCase()}
                           {span < 12 ? ` (${span}/12)` : ""}
+                          {adv.locked ? " 🔒" : ""}
                         </span>
                         <span>→</span>
                       </button>

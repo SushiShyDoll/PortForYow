@@ -32,11 +32,46 @@ export interface SidebarData {
   socials: string[];
 }
 
+export type SectionContentAlign = "auto" | "left" | "center" | "right";
+export type SectionDesktopMaxWidth = "full" | "wide" | "standard" | "narrow";
+export type SectionMobilePaddingMode = "auto" | "compact" | "roomy";
+
+export interface SectionAppearanceConfig {
+  bgColor?: string;
+  paddingY?: number;
+  paddingX?: number;
+  spacingBottom?: number;
+  contentAlign?: SectionContentAlign;
+}
+
+export interface SectionLayoutConfig {
+  colSpan?: number;
+  desktopMaxWidth?: SectionDesktopMaxWidth;
+  mobileWidth?: "full" | "compact";
+  mobilePadding?: SectionMobilePaddingMode;
+  hideOnDesktop?: boolean;
+  hideOnMobile?: boolean;
+}
+
+export interface SectionAdvancedConfig {
+  hidden?: boolean;
+  locked?: boolean;
+}
+
 export interface SectionInstance {
   id: string;
   type: string;
+  /** Optional user-defined display name (never mutates stable id or type) */
+  name?: string;
   data: Record<string, unknown>;
 }
+
+export type EditorSelectionKind =
+  | "none"
+  | "section"
+  | "element"
+  | "multi-element"
+  | "sub-part";
 
 export type FreeElementKind = "text" | "button" | "badge" | "card" | "image" | "divider" | "icon";
 
@@ -57,6 +92,24 @@ export interface FreeElement {
   appKey?: string;
   iconStyle?: string;
   [key: string]: unknown;
+}
+
+export type CornerKey = "topLeft" | "topRight" | "bottomRight" | "bottomLeft";
+export type CornerStyle = "square" | "rounded" | "beveled";
+export type CornerUnit = "px" | "%";
+
+export interface CornerValue {
+  style: CornerStyle;
+  value: number;
+  unit: CornerUnit;
+}
+
+export interface CornersConfig {
+  linked: boolean;
+  topLeft: CornerValue;
+  topRight: CornerValue;
+  bottomRight: CornerValue;
+  bottomLeft: CornerValue;
 }
 
 export interface ElementAnimationConfig {
@@ -83,6 +136,7 @@ export interface ElementOverride {
   borderWidth?: number;
   borderStyle?: string;
   radius?: number;
+  corners?: CornersConfig;
   shadow?: string;
   fontSize?: number;
   fontFamily?: string;

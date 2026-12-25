@@ -7,6 +7,7 @@ export interface RenderContext {
   theme: ThemeConfig;
   sidebarData: SidebarData;
   isEdit: boolean;
+  isExport?: boolean;
 }
 
 export function escapeHtml(str: unknown): string {
@@ -202,9 +203,13 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   <article class="faq-item pf-card-surface">
                     <button type="button" class="faq-q-btn" data-action="toggle-faq" data-idx="${i}">
                       <span><span class="faq-num">0${i + 1}</span><span ${ce} data-nested="items" data-idx="${i}" data-field="q">${escapeHtml(it.q)}</span></span>
-                      <span>${isOpen ? "−" : "+"}</span>
+                      <span data-faq-icon>${isOpen ? "−" : "+"}</span>
                     </button>
-                    ${isOpen ? `<p class="faq-answer" ${ce} data-nested="items" data-idx="${i}" data-field="a">${escapeHtml(it.a)}</p>` : ""}
+                    ${
+                      isOpen || ctx.isExport
+                        ? `<p class="faq-answer"${isOpen ? "" : " hidden"} ${ce} data-nested="items" data-idx="${i}" data-field="a">${escapeHtml(it.a)}</p>`
+                        : ""
+                    }
                   </article>`;
                 })
                 .join("")}
@@ -259,13 +264,33 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <div class="term-tabs" role="tablist">
                 ${cmds
                   .map((c: any, i: number) => `
-                  <button type="button" class="term-tab ${i === activeIdx ? "active" : ""}" data-action="switch-terminal-cmd" data-idx="${i}" ${ce} data-nested="commands" data-idx="${i}" data-field="label">
+                  <button type="button" class="term-tab ${i === activeIdx ? "active" : ""}" data-action="switch-terminal-cmd" ${ce} data-nested="commands" data-idx="${i}" data-field="label">
                     ${escapeHtml(c.label || `$ ${c.cmd}`)}
                   </button>
                 `
                   )
                   .join("")}
               </div>
+              ${
+                ctx.isExport
+                  ? cmds
+                      .map(
+                        (c: any, ci: number) => `
+              <div class="term-body" data-term-panel="${ci}"${ci === activeIdx ? "" : " hidden"}>
+                <div class="term-prompt-line">
+                  <span class="term-prompt-host">${escapeHtml(d.host)}:~$</span>
+                  <span class="term-prompt-cmd">${escapeHtml(c.cmd)}</span>
+                  <span class="term-cursor"></span>
+                </div>
+                <div class="term-output">
+                  ${(c.output || [])
+                    .map((line: any) => `<div class="term-line">${escapeHtml(line)}</div>`)
+                    .join("")}
+                </div>
+              </div>`
+                      )
+                      .join("")
+                  : `
               <div class="term-body">
                 <div class="term-prompt-line">
                   <span class="term-prompt-host">${escapeHtml(d.host)}:~$</span>
@@ -277,7 +302,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                     .map((line: any, li: number) => `<div class="term-line" ${ce} data-nested-list="commands" data-idx="${activeIdx}" data-field="output" data-sub-idx="${li}">${escapeHtml(line)}</div>`)
                     .join("")}
                 </div>
-              </div>
+              </div>`
+              }
             </div>
             <aside class="term-portrait-card">
               <div class="term-avatar-frame">
@@ -703,7 +729,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             </div>
             <div class="pf-bf-links">
               ${links.map((l: any, idx: number) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="links" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
-              ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="email">${escapeHtml(d.email)}</button>` : ""}
+              ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email)}" ${ce} data-bind="email">${escapeHtml(d.email)}</button>` : ""}
             </div>
           </div>
         </footer>
@@ -723,7 +749,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             <div class="pf-nav-actions">
               ${
                 d.showThemeToggle
-                  ? `<button class="pf-theme-toggle" data-action="toggle-pf-theme" title="Toggle Dark / Light Mode">${isDark ? "☀" : "☾"}</button>`
+                  ? `<button type="button" class="pf-theme-toggle" data-action="toggle-pf-theme" title="Toggle Dark / Light Mode">${isDark ? "☀" : "☾"}</button>`
                   : ""
               }
               <a class="pf-cta-pill" href="#pf-contact" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "CONTACT")}</a>
@@ -827,8 +853,9 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             <div class="bento-tile bento-hero-tile pf-card-surface">
               <div>
                 <div class="bento-avatar-row">
-                  <div class="bento-avatar" data-upload="bento-avatar" title="Click to upload avatar">
+                  <div class="bento-avatar">
                     ${d.portrait ? `<img src="${d.portrait}" alt="Avatar" />` : escapeHtml(d.initial || "A")}
+                    <button type="button" class="pf-upload-overlay" data-upload="bento-avatar">📷</button>
                   </div>
                   <div>
                     <h1 class="bento-name" ${ce} data-bind="name">${escapeHtml(d.name)}</h1>
@@ -1044,9 +1071,10 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
     case "index-table": {
       const cats = ["All", ...new Set((d.items || []).map((r: any) => r.category))];
       const activeCat = cats.includes(d.activeCategory) ? d.activeCategory : "All";
-      const rows = (d.items || [])
-        .map((item: any, origIdx: number) => ({ ...item, origIdx }))
-        .filter((r: any) => activeCat === "All" || r.category === activeCat);
+      const allRows = (d.items || []).map((item: any, origIdx: number) => ({ ...item, origIdx }));
+      const rows = ctx.isExport
+        ? allRows
+        : allRows.filter((r: any) => activeCat === "All" || r.category === activeCat);
 
       return `
         <section class="pf-container" id="${sec.id}">
@@ -1069,16 +1097,18 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           </div>
           <div>
             ${rows
-              .map((r: any) => `
-              <div class="pf-index-row">
+              .map((r: any) => {
+                const isRowHidden = ctx.isExport && activeCat !== "All" && r.category !== activeCat;
+                return `
+              <div class="pf-index-row" data-cat="${escapeHtml(r.category)}"${isRowHidden ? " hidden" : ""}>
                 <span class="idx-year" ${ce} data-nested="items" data-idx="${r.origIdx}" data-field="year">${escapeHtml(r.year)}</span>
                 <span class="idx-name" ${ce} data-nested="items" data-idx="${r.origIdx}" data-field="name">${escapeHtml(r.name)}</span>
                 <span class="idx-cat" ${ce} data-nested="items" data-idx="${r.origIdx}" data-field="category">${escapeHtml(r.category)}</span>
                 <span class="idx-stack" ${ce} data-nested="items" data-idx="${r.origIdx}" data-field="stack">${escapeHtml(r.stack)}</span>
                 <span class="idx-link" ${ce} data-nested="items" data-idx="${r.origIdx}" data-field="link">${escapeHtml(r.link)}</span>
               </div>
-            `
-              )
+            `;
+              })
               .join("")}
           </div>
         </section>
@@ -1121,8 +1151,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "about": {
       const storiesHtml =
-        d.showLearnMore && d.expanded
-          ? `<div class="pf-stories-list">
+        d.showLearnMore && (d.expanded || ctx.isExport)
+          ? `<div class="pf-stories-list"${d.expanded ? "" : " hidden"}>
               ${(d.stories || [])
                 .map((st: any, i: number) => `
                 <div class="pf-story-row pf-card-surface">
@@ -1159,7 +1189,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           </div>
           ${
             d.showLearnMore
-              ? `<div class="pf-learn-more-wrap"><button type="button" class="pf-learn-btn" data-action="toggle-learn-more" ${ce} data-bind="${d.expanded ? "showLessText" : "learnMoreText"}">${escapeHtml(d.expanded ? d.showLessText || "SHOW LESS ▲" : d.learnMoreText || "LEARN MORE ▼")}</button></div>${storiesHtml}`
+              ? `<div class="pf-learn-more-wrap"><button type="button" class="pf-learn-btn" data-action="toggle-learn-more" data-learn-more="${escapeHtml(d.learnMoreText || "LEARN MORE ▼")}" data-show-less="${escapeHtml(d.showLessText || "SHOW LESS ▲")}" ${ce} data-bind="${d.expanded ? "showLessText" : "learnMoreText"}">${escapeHtml(d.expanded ? d.showLessText || "SHOW LESS ▲" : d.learnMoreText || "LEARN MORE ▼")}</button></div>${storiesHtml}`
               : ""
           }
         </section>
@@ -1304,8 +1334,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                       <span class="proj-acc-toggle">${isOpen ? "−" : "+"}</span>
                     </button>
                     ${
-                      isOpen
-                        ? `<div class="proj-acc-panel">
+                      isOpen || ctx.isExport
+                        ? `<div class="proj-acc-panel"${isOpen ? "" : " hidden"}>
                             <div class="proj-acc-copy">
                               <p ${ce} data-nested="items" data-idx="${i}" data-field="desc">${escapeHtml(proj.desc)}</p>
                               <div class="pf-tech-chips">
@@ -1428,9 +1458,10 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
     case "certifications": {
       const categories = ["All", ...new Set((d.items || []).map((c: any) => c.category))];
       const activeCat = categories.includes(d.activeCategory) ? d.activeCategory : "All";
-      const visibleItems = (d.items || [])
-        .map((item: any, origIdx: number) => ({ ...item, origIdx }))
-        .filter((item: any) => activeCat === "All" || item.category === activeCat);
+      const allCerts = (d.items || []).map((item: any, origIdx: number) => ({ ...item, origIdx }));
+      const visibleItems = ctx.isExport
+        ? allCerts
+        : allCerts.filter((item: any) => activeCat === "All" || item.category === activeCat);
 
       return `
         <section class="pf-container" id="${sec.id}">
@@ -1449,8 +1480,10 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           </div>
           <div class="pf-certs-grid">
             ${visibleItems
-              .map((cert: any) => `
-              <article class="pf-cert-card pf-card-surface">
+              .map((cert: any) => {
+                const isCertHidden = ctx.isExport && activeCat !== "All" && cert.category !== activeCat;
+                return `
+              <article class="pf-cert-card pf-card-surface" data-cat="${escapeHtml(cert.category)}"${isCertHidden ? " hidden" : ""}>
                 <div>
                   <span class="pf-cert-cat" ${ce} data-nested="items" data-idx="${cert.origIdx}" data-field="category">${escapeHtml(cert.category)}</span>
                   <h3 class="pf-cert-name" ${ce} data-nested="items" data-idx="${cert.origIdx}" data-field="title">${escapeHtml(cert.title)}</h3>
@@ -1460,8 +1493,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   <span class="pf-cert-link" ${ce} data-nested="items" data-idx="${cert.origIdx}" data-field="linkLabel">${escapeHtml(cert.linkLabel || "View ↗")}</span>
                 </div>
               </article>
-            `
-              )
+            `;
+              })
               .join("")}
           </div>
         </section>
@@ -1494,7 +1527,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   </div>
                   <div class="ct-term-actions">
                     <button type="submit" class="ct-term-run" ${ce} data-bind="submitLabel">${escapeHtml(d.submitLabel || "RUN DISPATCH ↵")}</button>
-                    <button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email")}</button>
+                    <button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email")}</button>
                     <span class="ct-term-status" data-term-status ${ce} data-bind="statusNote">${escapeHtml(d.statusNote || `[READY] ${d.availability}`)}</span>
                   </div>
                 </form>
@@ -1515,7 +1548,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <p class="ct-big-lead" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
               <div class="ct-big-mail-row">
                 <span class="ct-big-address" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
-                <button type="button" class="ct-big-copy" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email ↗")}</button>
+                <button type="button" class="ct-big-copy" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Email ↗")}</button>
               </div>
               <div class="ct-big-foot">
                 <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span>
@@ -1547,7 +1580,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 </div>
                 <div class="ct-class-slip">
                   <span class="ct-slip-kicker" ${ce} data-bind="slipKicker">${escapeHtml(d.slipKicker || "DIRECT DISPATCH SLIP")}</span>
-                  <button type="button" class="pf-copy-btn" data-action="copy-email" style="width:100%;padding:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Editorial Address")}</button>
+                  <button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" style="width:100%;padding:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Editorial Address")}</button>
                   <small ${ce} data-bind="slipNote">${escapeHtml(d.slipNote || "Clip or write directly to request a private monograph & fee schedule.")}</small>
                 </div>
               </div>
@@ -1568,7 +1601,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 <span class="bento-kicker"><i class="pf-avail-dot"></i><span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
                 <h3 ${ce} data-bind="intro">${escapeHtml(d.intro)}</h3>
                 <div class="ct-bento-actions">
-                  <button type="button" class="pf-cta-pill" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || `Copy ${d.email}`)}</button>
+                  <button type="button" class="pf-cta-pill" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || `Copy ${d.email}`)}</button>
                 </div>
               </div>
               <div class="ct-bento-card pf-card-surface">
@@ -1608,7 +1641,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   <span class="ct-addr-line"><small>TEL:</small> <span ${ce} data-bind="phone">${escapeHtml(d.phone)}</span></span>
                   <span class="ct-addr-line"><small>STS:</small> <span ${ce} data-bind="availability">${escapeHtml(d.availability)}</span></span>
                 </div>
-                <button type="button" class="pf-copy-btn" data-action="copy-email" style="align-self:flex-start;margin-top:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Address")}</button>
+                <button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" style="align-self:flex-start;margin-top:12px" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy Address")}</button>
               </div>
             </div>
           </section>
@@ -1633,7 +1666,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                       <span class="pf-contact-val" ${ce} data-bind="email">${escapeHtml(d.email)}</span>
                     </div>
                   </div>
-                  <button type="button" class="pf-copy-btn" data-action="copy-email" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy")}</button>
+                  <button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email || "")}" ${ce} data-bind="copyLabel">${escapeHtml(d.copyLabel || "Copy")}</button>
                 </div>
                 <div class="pf-contact-row">
                   <div class="pf-contact-left">

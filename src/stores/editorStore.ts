@@ -3,11 +3,17 @@ import type { MeyuPose } from "@/components/common/MeyuMascot";
 import {
   buildPortfolioByArchitecture,
   createSection,
+  generateUniqueSectionId,
 } from "@/features/editor/sectionFactory";
+import {
+  cloneSectionWithDescendantRemap,
+  pruneDeletedSectionArtifacts,
+} from "@/features/editor/sectionManager";
 import { PALETTES } from "@/features/portfolios/palettes";
 import { getTemplateById } from "@/features/portfolios/templateRegistry";
 import { slugifyHandle } from "@/services/supabase/auth";
 import type {
+  CornerKey,
   EditorDevice,
   EditorDocumentSnapshot,
   EditorMode,
@@ -136,8 +142,13 @@ export interface EditorStoreState {
   selectedSectionId: string | null;
   selectedElementIds: string[];
   selectedSubPart: SelectedSubPart | null;
-  inspectorFocusTarget: { section: "colors" | "text" | "icon" | "position"; nonce: number } | null;
+  inspectorFocusTarget: {
+    section: "colors" | "text" | "icon" | "position" | "corners";
+    nonce: number;
+  } | null;
   copiedStyle: Partial<ElementOverride> | null;
+  cornerEditMode: boolean;
+  activeCorner: CornerKey;
 
   // History Stack
   historyStack: EditorDocumentSnapshot[];
@@ -171,8 +182,13 @@ export interface EditorStoreState {
 
   // Section Actions
   addSection: (type: string, overrides?: Record<string, unknown>, atIndex?: number) => SectionInstance;
-  deleteSection: (id: string) => void;
-  moveSection: (id: string, delta: number) => void;
+  deleteSection: (id: string) => boolean;
+  moveSection: (id: string, delta: number) => boolean;
+  moveSectionUp: (id: string) => boolean;
+  moveSectionDown: (id: string) => boolean;
+  duplicateSection: (id: string) => SectionInstance | null;
+  renameSection: (id: string, name: string, record?: boolean) => boolean;
+  resetSectionStyles: (id: string) => boolean;
   reorderSectionTo: (id: string, targetIndex: number) => void;
   updateSectionData: (id: string, patch: Record<string, unknown>, record?: boolean) => void;
   setSectionSpan: (id: string, colSpan: number) => void;
@@ -196,8 +212,10 @@ export interface EditorStoreState {
   ) => void;
   toggleLockSelectedElements: () => void;
   toggleGroupSelectedElements: () => void;
-  focusInspectorSection: (section: "colors" | "text" | "icon" | "position") => void;
+  focusInspectorSection: (section: "colors" | "text" | "icon" | "position" | "corners") => void;
   setCopiedStyle: (style: Partial<ElementOverride> | null) => void;
+  setCornerEditMode: (enabled: boolean) => void;
+  setActiveCorner: (corner: CornerKey) => void;
 
   // Selection & UI Actions
   selectSection: (id: string | null) => void;
@@ -274,6 +292,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   selectedSubPart: null,
   inspectorFocusTarget: null,
   copiedStyle: null,
+  cornerEditMode: false,
+  activeCorner: "topLeft",
 
   historyStack: [],
   historyIndex: -1,
@@ -314,6 +334,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
           ? s.selectedSectionId
           : null,
       selectedElementIds: [],
+      selectedSubPart: null,
       syncStatus: "dirty",
     });
     return true;
@@ -332,6 +353,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
           ? s.selectedSectionId
           : null,
       selectedElementIds: [],
+      selectedSubPart: null,
       syncStatus: "dirty",
     });
     return true;
@@ -584,7 +606,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   addSection: (type, overrides = {}, atIndex) => {
     if (get().historyStack.length === 0) get().recordHistory();
-    const newSec = createSection(type, overrides);
+    const existingIds = get().sections.map((sec) => sec.id);
+    const created = createSection(type, overrides);
+    const newSec: SectionInstance = {
+      ...created,
+      id: existingIds.includes(created.id) ? generateUniqueSectionId(existingIds) : created.id,
+    };
     set((s) => {
       const next = [...s.sections];
       if (typeof atIndex === "number" && atIndex >= 0 && atIndex <= next.length) {
@@ -594,58 +621,181 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       } else {
         next.push(newSec);
       }
-      return { sections: next, selectedSectionId: newSec.id, selectedElementIds: [] };
+      return {
+        sections: next,
+        selectedSectionId: newSec.id,
+        selectedElementIds: [],
+        selectedSubPart: null,
+      };
     });
     get().recordHistory();
     return newSec;
   },
 
   deleteSection: (id) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) => {
-      const next = s.sections.filter((sec) => sec.id !== id);
-      return {
-        sections: next,
-        selectedSectionId: s.selectedSectionId === id ? null : s.selectedSectionId,
-      };
+    const s = get();
+    const target = s.sections.find((sec) => sec.id === id);
+    if (!target) return false;
+    if (target.data?.locked) return false;
+    if (s.historyStack.length === 0) s.recordHistory();
+
+    const pruned = pruneDeletedSectionArtifacts(id, {
+      elementOverrides: s.elementOverrides,
+      inlineTextMap: s.inlineTextMap,
+      richTextMap: s.richTextMap,
+      groups: s.groups,
+      selectedElementIds: s.selectedElementIds,
+      selectedSubPart: s.selectedSubPart,
+    });
+
+    set({
+      sections: s.sections.filter((sec) => sec.id !== id),
+      elementOverrides: pruned.elementOverrides,
+      inlineTextMap: pruned.inlineTextMap,
+      richTextMap: pruned.richTextMap,
+      groups: pruned.groups,
+      selectedSectionId: s.selectedSectionId === id ? null : s.selectedSectionId,
+      selectedElementIds: pruned.selectedElementIds,
+      selectedSubPart: pruned.clearSubPart ? null : s.selectedSubPart,
     });
     get().recordHistory();
+    return true;
   },
 
   moveSection: (id, delta) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) => {
-      const idx = s.sections.findIndex((sec) => sec.id === id);
-      const target = idx + delta;
-      if (idx < 0 || target < 0 || target >= s.sections.length) return s;
-      const next = [...s.sections];
-      const [moved] = next.splice(idx, 1);
-      next.splice(target, 0, moved);
-      return { sections: next };
+    const s = get();
+    const idx = s.sections.findIndex((sec) => sec.id === id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= s.sections.length) return false;
+    if (s.sections[idx]?.data?.locked) return false;
+    if (s.historyStack.length === 0) s.recordHistory();
+
+    const next = [...s.sections];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    set({ sections: next });
+    get().recordHistory();
+    return true;
+  },
+
+  moveSectionUp: (id) => get().moveSection(id, -1),
+
+  moveSectionDown: (id) => get().moveSection(id, 1),
+
+  duplicateSection: (id) => {
+    const s = get();
+    const idx = s.sections.findIndex((sec) => sec.id === id);
+    if (idx < 0) return null;
+    if (s.historyStack.length === 0) s.recordHistory();
+
+    const cloned = cloneSectionWithDescendantRemap(s.sections[idx], s.sections, {
+      elementOverrides: s.elementOverrides,
+      inlineTextMap: s.inlineTextMap,
+      richTextMap: s.richTextMap,
+      groups: s.groups,
+    });
+
+    const nextSections = [...s.sections];
+    nextSections.splice(idx + 1, 0, cloned.duplicate);
+
+    set({
+      sections: nextSections,
+      elementOverrides: cloned.elementOverrides,
+      inlineTextMap: cloned.inlineTextMap,
+      richTextMap: cloned.richTextMap,
+      groups: cloned.groups,
+      selectedSectionId: cloned.duplicate.id,
+      selectedElementIds: [],
+      selectedSubPart: null,
     });
     get().recordHistory();
+    return cloned.duplicate;
+  },
+
+  renameSection: (id, name, record = true) => {
+    const s = get();
+    const target = s.sections.find((sec) => sec.id === id);
+    if (!target) return false;
+    if (record && s.historyStack.length === 0) s.recordHistory();
+
+    const trimmed = name.trim();
+    set({
+      sections: s.sections.map((sec) => {
+        if (sec.id !== id) return sec;
+        const nextSec: SectionInstance = { ...sec };
+        if (trimmed) {
+          nextSec.name = trimmed;
+        } else {
+          delete nextSec.name;
+        }
+        return nextSec;
+      }),
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    if (record) get().recordHistory();
+    return true;
+  },
+
+  resetSectionStyles: (id) => {
+    const s = get();
+    const target = s.sections.find((sec) => sec.id === id);
+    if (!target) return false;
+    if (s.historyStack.length === 0) s.recordHistory();
+
+    set({
+      sections: s.sections.map((sec) => {
+        if (sec.id !== id) return sec;
+        const nextData = { ...sec.data };
+        delete nextData.bgColor;
+        delete nextData.sectionBg;
+        delete nextData.paddingY;
+        delete nextData.paddingX;
+        delete nextData.spacingBottom;
+        delete nextData.contentAlign;
+        delete nextData.desktopMaxWidth;
+        delete nextData.mobileWidth;
+        delete nextData.mobilePadding;
+        delete nextData.hideOnDesktop;
+        delete nextData.hideOnMobile;
+        nextData.colSpan = 12;
+        return { ...sec, data: nextData };
+      }),
+    });
+    get().recordHistory();
+    return true;
   },
 
   reorderSectionTo: (id, targetIndex) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) => {
-      const idx = s.sections.findIndex((sec) => sec.id === id);
-      if (idx < 0) return s;
-      const next = [...s.sections];
-      const [moved] = next.splice(idx, 1);
+    const s = get();
+    const idx = s.sections.findIndex((sec) => sec.id === id);
+    if (idx < 0 || s.sections[idx]?.data?.locked) return;
+    if (s.historyStack.length === 0) s.recordHistory();
+    set((cur) => {
+      const curIdx = cur.sections.findIndex((sec) => sec.id === id);
+      if (curIdx < 0) return cur;
+      const next = [...cur.sections];
+      const [moved] = next.splice(curIdx, 1);
       const clamped = Math.max(0, Math.min(next.length, targetIndex));
       next.splice(clamped, 0, moved);
-      return { sections: next, selectedSectionId: id };
+      return { sections: next, selectedSectionId: id, selectedElementIds: [], selectedSubPart: null };
     });
     get().recordHistory();
   },
 
   updateSectionData: (id, patch, record = true) => {
-    if (record && get().historyStack.length === 0) get().recordHistory();
-    set((s) => ({
-      sections: s.sections.map((sec) =>
-        sec.id === id ? { ...sec, data: { ...sec.data, ...patch } } : sec
-      ),
+    const s = get();
+    if (!s.sections.some((sec) => sec.id === id)) return;
+    if (record && s.historyStack.length === 0) s.recordHistory();
+    set((cur) => ({
+      sections: cur.sections.map((sec) => {
+        if (sec.id !== id) return sec;
+        const nextData = { ...sec.data, ...patch };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === undefined) delete nextData[k];
+        }
+        return { ...sec, data: nextData };
+      }),
+      syncStatus: cur.syncStatus === "saving" ? "saving" : "dirty",
     }));
     if (record) get().recordHistory();
   },
@@ -774,22 +924,36 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     if (s.selectedElementIds.length === 0) return;
     const copies: FreeElement[] = [];
+    const nextDesktopOverrides = { ...(s.elementOverrides.desktop ?? {}) };
+    const nextMobileOverrides = { ...(s.elementOverrides.mobile ?? {}) };
+
     s.selectedElementIds.forEach((id) => {
       const free = s.freeElements.find((f) => f.id === id);
       if (free) {
+        const newId = `free-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
         copies.push({
           ...deepClone(free),
-          id: `free-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          id: newId,
           x: free.x + 24,
           y: free.y + 24,
           ...(free.cx !== undefined ? { cx: free.cx + 24 } : {}),
         });
+        if (nextDesktopOverrides[id]) {
+          nextDesktopOverrides[newId] = deepClone(nextDesktopOverrides[id]);
+        }
+        if (nextMobileOverrides[id]) {
+          nextMobileOverrides[newId] = deepClone(nextMobileOverrides[id]);
+        }
       }
     });
     if (copies.length === 0) return;
     if (s.historyStack.length === 0) s.recordHistory();
     set({
       freeElements: [...s.freeElements, ...copies],
+      elementOverrides: {
+        desktop: nextDesktopOverrides,
+        mobile: nextMobileOverrides,
+      },
       selectedElementIds: copies.map((c) => c.id),
     });
     get().recordHistory();
@@ -896,21 +1060,60 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   focusInspectorSection: (section) =>
     set({ inspectorFocusTarget: { section, nonce: Date.now() } }),
   setCopiedStyle: (copiedStyle) => set({ copiedStyle }),
+  setCornerEditMode: (cornerEditMode) => set({ cornerEditMode }),
+  setActiveCorner: (activeCorner) => set({ activeCorner }),
 
-  selectSection: (id) => set({ selectedSectionId: id, selectedElementIds: [], selectedSubPart: null }),
-  selectElements: (ids) => set({ selectedElementIds: ids, selectedSubPart: null }),
+  selectSection: (id) =>
+    set((s) => {
+      if (id === null) {
+        return {
+          selectedSectionId: null,
+          selectedElementIds: [],
+          selectedSubPart: null,
+          cornerEditMode: false,
+        };
+      }
+      const exists = s.sections.some((sec) => sec.id === id);
+      return {
+        selectedSectionId: exists ? id : null,
+        selectedElementIds: [],
+        selectedSubPart: null,
+        cornerEditMode: false,
+      };
+    }),
+  selectElements: (ids) =>
+    set((s) => ({
+      selectedSectionId: null,
+      selectedElementIds: ids,
+      selectedSubPart: null,
+      cornerEditMode: ids.length === 1 && s.selectedElementIds[0] === ids[0] ? s.cornerEditMode : false,
+    })),
   selectSubPart: (subPart) =>
     set((s) => ({
+      selectedSectionId: null,
       selectedSubPart: subPart,
       selectedElementIds: subPart ? [subPart.elId] : s.selectedElementIds,
+      cornerEditMode: subPart?.part === "container" ? s.cornerEditMode : false,
     })),
-  clearSelection: () => set({ selectedSectionId: null, selectedElementIds: [], selectedSubPart: null }),
-  setDevice: (device) => set({ device, selectedElementIds: [], selectedSubPart: null }),
+  clearSelection: () =>
+    set({
+      selectedSectionId: null,
+      selectedElementIds: [],
+      selectedSubPart: null,
+      cornerEditMode: false,
+    }),
+  setDevice: (device) =>
+    set({ device, selectedElementIds: [], selectedSubPart: null, cornerEditMode: false }),
   setEditMode: (editMode) =>
     set({
       editMode,
       ...(editMode === "preview"
-        ? { selectedSectionId: null, selectedElementIds: [], selectedSubPart: null }
+        ? {
+            selectedSectionId: null,
+            selectedElementIds: [],
+            selectedSubPart: null,
+            cornerEditMode: false,
+          }
         : {}),
     }),
   setIsEmbed: (isEmbed) => set({ isEmbed }),

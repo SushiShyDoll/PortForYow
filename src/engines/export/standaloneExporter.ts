@@ -12,6 +12,7 @@ import {
   renderStickySidebarHtml,
   type RenderContext,
 } from "@/engines/canvas/sectionRenderer";
+import { buildExportSectionStyleAttr } from "@/features/editor/sectionManager";
 import { getResolvedFonts, hexToRgba, isHexDark } from "@/features/editor/themeUtils";
 import { slugifyHandle } from "@/services/supabase/auth";
 import studioCssRaw from "@/styles/studio.css?raw";
@@ -38,29 +39,226 @@ const STANDALONE_RUNTIME_JS = `(() => {
       }, 70);
     }
   }
+
+  const tempTimers = new WeakMap();
+  const flashText = (el, text, ms) => {
+    const prev = tempTimers.get(el);
+    if (prev) clearTimeout(prev);
+    if (el.dataset.origLabel === undefined) el.dataset.origLabel = el.textContent || "";
+    el.textContent = text;
+    tempTimers.set(el, setTimeout(() => {
+      if (el.dataset.origLabel !== undefined) {
+        el.textContent = el.dataset.origLabel;
+        delete el.dataset.origLabel;
+      }
+      tempTimers.delete(el);
+    }, ms));
+  };
+
+  const copyText = (text) => {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+      return;
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    } catch {}
+  };
+
+  const isDarkHex = (hex) => {
+    const clean = String(hex || "#111111").trim().replace("#", "");
+    const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+    const r = parseInt(full.slice(0, 2), 16) || 0;
+    const g = parseInt(full.slice(2, 4), 16) || 0;
+    const b = parseInt(full.slice(4, 6), 16) || 0;
+    return (r * 299 + g * 587 + b * 114) / 1000 < 128;
+  };
+
+  let savedThemeVars = null;
+  const toggleTheme = () => {
+    const canvas = document.querySelector(".pf-canvas");
+    if (!canvas) return;
+    const keys = ["--pf-bg","--pf-surface","--pf-header-bg","--pf-text","--pf-muted","--pf-accent","--pf-on-accent","--pf-first-name","--pf-border","--pf-accent-tint"];
+    const cs = getComputedStyle(canvas);
+    if (!savedThemeVars) {
+      savedThemeVars = {};
+      keys.forEach((k) => { savedThemeVars[k] = cs.getPropertyValue(k).trim(); });
+    }
+    const inverted = canvas.dataset.pfThemeInverted === "1";
+    if (inverted) {
+      keys.forEach((k) => canvas.style.removeProperty(k));
+      document.body.style.background = savedThemeVars["--pf-bg"];
+      document.body.style.color = savedThemeVars["--pf-text"];
+      canvas.dataset.pfThemeInverted = "";
+      const origDark = isDarkHex(savedThemeVars["--pf-bg"]);
+      document.querySelectorAll('[data-action="toggle-pf-theme"]').forEach((b) => { b.textContent = origDark ? "☀" : "☾"; });
+    } else {
+      const origDark = isDarkHex(savedThemeVars["--pf-bg"]);
+      const next = origDark
+        ? { "--pf-bg": "#F7F5F0", "--pf-surface": "#FFFFFF", "--pf-header-bg": "rgba(247,245,240,0.92)", "--pf-text": "#181716", "--pf-muted": "#5C5852", "--pf-accent": "#181716", "--pf-on-accent": "#FFFFFF", "--pf-first-name": "#78736E", "--pf-border": "rgba(17,17,17,0.12)", "--pf-accent-tint": "rgba(24,23,22,0.07)" }
+        : { "--pf-bg": "#111111", "--pf-surface": "#1A1A1A", "--pf-header-bg": "rgba(17,17,17,0.92)", "--pf-text": "#EDEDEA", "--pf-muted": "#9A9690", "--pf-accent": "#E8E4DF", "--pf-on-accent": "#181716", "--pf-first-name": "#8F8A85", "--pf-border": "rgba(255,255,255,0.14)", "--pf-accent-tint": "rgba(232,228,223,0.09)" };
+      Object.entries(next).forEach(([k, v]) => canvas.style.setProperty(k, v));
+      document.body.style.background = next["--pf-bg"];
+      document.body.style.color = next["--pf-text"];
+      canvas.dataset.pfThemeInverted = "1";
+      document.querySelectorAll('[data-action="toggle-pf-theme"]').forEach((b) => { b.textContent = origDark ? "☾" : "☀"; });
+    }
+  };
+
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (!(t instanceof Element)) return;
-    const faq = t.closest(".pf-faq-q");
-    if (faq) faq.closest(".pf-faq-item")?.classList.toggle("is-open");
-    const term = t.closest("[data-term-cmd]");
-    if (term) {
-      const root = term.closest(".pf-terminal-shell, .pf-section-wrap");
-      const idx = term.getAttribute("data-term-cmd");
-      root?.querySelectorAll("[data-term-cmd]").forEach((b) => b.classList.remove("is-active"));
-      term.classList.add("is-active");
-      root?.querySelectorAll("[data-term-out]").forEach((o) => { o.hidden = o.getAttribute("data-term-out") !== idx; });
+
+    const actionEl = t.closest("[data-action]");
+    if (actionEl && actionEl.tagName !== "FORM") {
+      const action = actionEl.getAttribute("data-action");
+      const wrap = actionEl.closest(".pf-section-wrap");
+
+      if (action === "toggle-faq") {
+        e.preventDefault();
+        const item = actionEl.closest(".faq-item");
+        const list = actionEl.closest(".faq-list");
+        const ans = item && item.querySelector(".faq-answer");
+        const wasOpen = ans ? !ans.hidden : false;
+        list && list.querySelectorAll(".faq-item").forEach((it) => {
+          const a = it.querySelector(".faq-answer");
+          const ic = it.querySelector("[data-faq-icon]");
+          if (a) a.hidden = true;
+          if (ic) ic.textContent = "+";
+        });
+        if (!wasOpen && ans) {
+          ans.hidden = false;
+          const ic = item.querySelector("[data-faq-icon]");
+          if (ic) ic.textContent = "−";
+        }
+        return;
+      }
+
+      if (action === "toggle-proj-acc") {
+        e.preventDefault();
+        const row = actionEl.closest(".proj-acc-row");
+        const list = actionEl.closest(".pf-proj-accordion");
+        const panel = row && row.querySelector(".proj-acc-panel");
+        const wasOpen = panel ? !panel.hidden : false;
+        list && list.querySelectorAll(".proj-acc-row").forEach((r) => {
+          r.classList.remove("is-open");
+          const p = r.querySelector(".proj-acc-panel");
+          const ic = r.querySelector(".proj-acc-toggle");
+          if (p) p.hidden = true;
+          if (ic) ic.textContent = "+";
+        });
+        if (!wasOpen && row && panel) {
+          row.classList.add("is-open");
+          panel.hidden = false;
+          const ic = row.querySelector(".proj-acc-toggle");
+          if (ic) ic.textContent = "−";
+        }
+        return;
+      }
+
+      if (action === "switch-terminal-cmd") {
+        e.preventDefault();
+        const idx = actionEl.getAttribute("data-idx");
+        const win = actionEl.closest(".term-shell-win") || wrap;
+        if (!win) return;
+        win.querySelectorAll('[data-action="switch-terminal-cmd"]').forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-idx") === idx);
+        });
+        win.querySelectorAll("[data-term-panel]").forEach((p) => {
+          p.hidden = p.getAttribute("data-term-panel") !== idx;
+        });
+        return;
+      }
+
+      if (action === "filter-index") {
+        e.preventDefault();
+        const cat = actionEl.getAttribute("data-cat") || "All";
+        if (!wrap) return;
+        wrap.querySelectorAll('[data-action="filter-index"]').forEach((b) => {
+          b.classList.toggle("active", (b.getAttribute("data-cat") || "All") === cat);
+        });
+        wrap.querySelectorAll(".pf-index-row").forEach((r) => {
+          r.hidden = !(cat === "All" || r.getAttribute("data-cat") === cat);
+        });
+        return;
+      }
+
+      if (action === "filter-cert") {
+        e.preventDefault();
+        const cat = actionEl.getAttribute("data-cat") || "All";
+        if (!wrap) return;
+        wrap.querySelectorAll('[data-action="filter-cert"]').forEach((b) => {
+          b.classList.toggle("active", (b.getAttribute("data-cat") || "All") === cat);
+        });
+        wrap.querySelectorAll(".pf-cert-card").forEach((c) => {
+          c.hidden = !(cat === "All" || c.getAttribute("data-cat") === cat);
+        });
+        return;
+      }
+
+      if (action === "toggle-learn-more") {
+        e.preventDefault();
+        const stories = wrap && wrap.querySelector(".pf-stories-list");
+        if (!stories) return;
+        const willOpen = stories.hidden;
+        stories.hidden = !willOpen;
+        const moreLbl = actionEl.getAttribute("data-learn-more") || "LEARN MORE ▼";
+        const lessLbl = actionEl.getAttribute("data-show-less") || "SHOW LESS ▲";
+        actionEl.textContent = willOpen ? lessLbl : moreLbl;
+        return;
+      }
+
+      if (action === "copy-email") {
+        e.preventDefault();
+        const email = (actionEl.getAttribute("data-copy-email") || actionEl.textContent || "").trim();
+        copyText(email);
+        flashText(actionEl, "Copied ✓", 1800);
+        return;
+      }
+
+      if (action === "toggle-pf-theme") {
+        e.preventDefault();
+        toggleTheme();
+        return;
+      }
     }
-    const flt = t.closest("[data-idx-filter]");
-    if (flt) {
-      const cat = flt.getAttribute("data-idx-filter") || "all";
-      const root = flt.closest(".pf-section-wrap");
-      root?.querySelectorAll("[data-idx-filter]").forEach((b) => b.classList.remove("is-active"));
-      flt.classList.add("is-active");
-      root?.querySelectorAll(".pf-index-row").forEach((r) => {
-        r.style.display = cat === "all" || r.getAttribute("data-cat") === cat ? "" : "none";
-      });
+
+    const link = t.closest('a[href^="#"]');
+    if (link) {
+      const href = (link.getAttribute("href") || "").trim();
+      if (href === "#" || href === "#top") {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        const dest = document.getElementById(href.slice(1));
+        if (dest) {
+          e.preventDefault();
+          dest.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
     }
+  });
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const action = form.getAttribute("data-action");
+    if (action !== "demo-contact-form" && action !== "demo-terminal-contact") return;
+    e.preventDefault();
+    const isTerminal = action === "demo-terminal-contact";
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) flashText(btn, isTerminal ? "[DISPATCHED ✓]" : "Sent ✓", 2200);
+    const status = form.querySelector("[data-term-status]");
+    if (status) flashText(status, "[DISPATCHED ✓] Transmission logged", 2600);
+    form.reset();
   });
 })();`;
 
@@ -139,15 +337,17 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
     theme: t,
     sidebarData: snapshot.sidebarData,
     isEdit: false,
+    isExport: true,
   };
 
   const rows = groupSectionsIntoRows(snapshot.sections);
+  const extraSectionCssRules: string[] = [];
   const sectionsHtml = rows
     .map((row) => {
       const renderWrap = (sec: SectionInstance, inSplit: boolean) => {
-        const span = Number(sec.data.colSpan || 12);
-        const bgInline = sec.data.bgColor ? `;background:${escapeHtml(sec.data.bgColor)}` : "";
-        return `<div class="pf-section-wrap${inSplit ? " is-split-col" : ""}" data-sec-id="${escapeHtml(sec.id)}" data-sec-type="${escapeHtml(sec.type)}" style="--pf-col-span:${span}${bgInline}">${renderSectionContent(sec, ctx)}</div>`;
+        const { inlineCss, extraCssRule } = buildExportSectionStyleAttr(sec);
+        if (extraCssRule) extraSectionCssRules.push(extraCssRule);
+        return `<div class="pf-section-wrap${inSplit ? " is-split-col" : ""}" data-sec-id="${escapeHtml(sec.id)}" data-sec-type="${escapeHtml(sec.type)}" style="${escapeHtml(inlineCss)}">${renderSectionContent(sec, ctx)}</div>`;
       };
       if (row.length === 2) {
         return `<div class="pf-split-row">${renderWrap(row[0], true)}${renderWrap(row[1], true)}</div>`;
@@ -184,7 +384,10 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
 ${studioCssRaw}
 body{background:${t.bg};color:${t.text};height:auto;overflow:auto;margin:0}
 .pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${t.bg};--pf-surface:${t.surface};--pf-header-bg:${hexToRgba(t.bg, 0.92)};--pf-text:${t.text};--pf-muted:${t.muted};--pf-accent:${t.accent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${t.firstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(t.accent, bgDark ? 0.09 : 0.07)};--pf-radius:${t.radius};--pf-font-body:${fonts.body};--pf-font-heading:${fonts.heading};--pf-font-serif:${fonts.serif}}
+.pf-canvas [hidden]{display:none !important}
+.pf-blank-adder,.pf-blk-rm,.pf-upload-overlay{display:none !important}
 ${overridesCss}
+${extraSectionCssRules.join("\n")}
   </style>
 </head>
 <body>

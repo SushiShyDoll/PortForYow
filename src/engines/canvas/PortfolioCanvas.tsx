@@ -9,6 +9,16 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
+import {
+  CORNER_KEYS,
+  CORNER_LABELS,
+  CORNER_SHORT_LABELS,
+  computeCornerCss,
+  getCornerPixelRadii,
+  resolveEffectiveCorners,
+  supportsCornerCustomization,
+  updateCornersConfig,
+} from "@/engines/canvas/cornerEngine";
 import { tagCanvasElements } from "@/engines/canvas/elementTargets";
 import {
   applyOverrideToDom,
@@ -23,11 +33,168 @@ import {
   renderStickySidebarInnerHtml,
   type RenderContext,
 } from "@/engines/canvas/sectionRenderer";
-import { computeCanvasCssVars } from "@/features/editor/themeUtils";
+import {
+  buildSectionWrapperStyle,
+  getOwningSectionIdFromElementId,
+  getSectionDisplayName,
+  isSectionHiddenForDevice,
+  readSectionAdvanced,
+} from "@/features/editor/sectionManager";
+import { computeCanvasCssVars, isHexDark } from "@/features/editor/themeUtils";
 import { useEditorStore } from "@/stores/editorStore";
-import type { FreeElement, SectionInstance } from "@/types/editor";
+import type { CornerKey, FreeElement, SectionInstance, ThemeConfig } from "@/types/editor";
 
 const SNAP_THRESHOLD = 6;
+
+const EDITABLE_LEAF_SELECTOR =
+  "[data-ce-ready='true'], [data-bind], [data-nested], [data-list], [data-nested-list], [data-aside], [data-aside-social]";
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback for restricted clipboard contexts
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function buildSectionImagePatch(
+  sec: SectionInstance,
+  uploadKind: string,
+  idx: number,
+  dataUrl: string
+): Record<string, unknown> | null {
+  switch (uploadKind) {
+    case "about-photo":
+      return { photo: dataUrl };
+    case "hero-portrait":
+    case "bento-avatar":
+    case "terminal-portrait":
+    case "brutal-portrait":
+    case "zen-portrait":
+    case "polaroid-portrait":
+    case "cyber-portrait":
+    case "os-portrait":
+    case "broadsheet-portrait":
+      return { portrait: dataUrl };
+    case "zen-study": {
+      const studies = Array.isArray(sec.data.studies) ? [...sec.data.studies] : [];
+      if (idx < 0 || idx >= studies.length) return null;
+      studies[idx] = { ...(studies[idx] as Record<string, unknown>), image: dataUrl };
+      return { studies };
+    }
+    case "polaroid-shot": {
+      const polaroids = Array.isArray(sec.data.polaroids) ? [...sec.data.polaroids] : [];
+      if (idx < 0 || idx >= polaroids.length) return null;
+      polaroids[idx] = { ...(polaroids[idx] as Record<string, unknown>), image: dataUrl };
+      return { polaroids };
+    }
+    case "deck-card": {
+      const cards = Array.isArray(sec.data.cards) ? [...sec.data.cards] : [];
+      if (idx < 0 || idx >= cards.length) return null;
+      cards[idx] = { ...(cards[idx] as Record<string, unknown>), image: dataUrl };
+      return { cards };
+    }
+    case "masonry-shot":
+    case "project-cover": {
+      const items = Array.isArray(sec.data.items) ? [...sec.data.items] : [];
+      if (idx < 0 || idx >= items.length) return null;
+      items[idx] = { ...(items[idx] as Record<string, unknown>), image: dataUrl };
+      return { items };
+    }
+    case "blank-block-photo": {
+      const blocks = Array.isArray(sec.data.blocks) ? [...sec.data.blocks] : [];
+      if (idx < 0 || idx >= blocks.length) return null;
+      blocks[idx] = { ...(blocks[idx] as Record<string, unknown>), image: dataUrl };
+      return { blocks };
+    }
+    default:
+      return null;
+  }
+}
+
+function createDefaultBlankBlock(kind: string): Record<string, unknown> {
+  switch (kind) {
+    case "heading":
+      return { kind: "heading", text: "New Subheading" };
+    case "photo":
+      return { kind: "photo", image: "", caption: "Photo" };
+    case "button":
+      return { kind: "button", text: "Call to Action →" };
+    case "card":
+      return {
+        kind: "card",
+        title: "Highlight Card",
+        text: "Double-click to customize this card.",
+      };
+    default:
+      return {
+        kind: "text",
+        text: "Double-click to write your custom paragraph copy here.",
+      };
+  }
+}
+
+function buildBoundTextPatch(
+  sec: SectionInstance,
+  node: HTMLElement,
+  newText: string
+): Record<string, unknown> | null {
+  const d = node.dataset;
+  if (d.bind) {
+    return { [d.bind]: newText };
+  }
+  if (d.nestedList) {
+    const arrKey = d.nestedList;
+    const idx = Number(d.idx);
+    const field = d.field;
+    const subIdx = Number(d.subIdx);
+    const list = Array.isArray(sec.data[arrKey]) ? [...(sec.data[arrKey] as unknown[])] : [];
+    if (!field || Number.isNaN(idx) || idx < 0 || idx >= list.length) return null;
+    const entry = { ...(list[idx] as Record<string, unknown>) };
+    const subList = Array.isArray(entry[field]) ? [...(entry[field] as unknown[])] : [];
+    if (Number.isNaN(subIdx) || subIdx < 0 || subIdx >= subList.length) return null;
+    subList[subIdx] = newText;
+    entry[field] = subList;
+    list[idx] = entry;
+    return { [arrKey]: list };
+  }
+  if (d.nested) {
+    const arrKey = d.nested;
+    const idx = Number(d.idx);
+    const field = d.field;
+    const list = Array.isArray(sec.data[arrKey]) ? [...(sec.data[arrKey] as unknown[])] : [];
+    if (!field || Number.isNaN(idx) || idx < 0 || idx >= list.length) return null;
+    list[idx] = { ...(list[idx] as Record<string, unknown>), [field]: newText };
+    return { [arrKey]: list };
+  }
+  if (d.list) {
+    const arrKey = d.list;
+    const idx = Number(d.idx);
+    const list = Array.isArray(sec.data[arrKey]) ? [...(sec.data[arrKey] as unknown[])] : [];
+    if (Number.isNaN(idx) || idx < 0 || idx >= list.length) return null;
+    list[idx] = newText;
+    return { [arrKey]: list };
+  }
+  return null;
+}
 
 interface MarqueeBox {
   x: number;
@@ -42,6 +209,17 @@ interface SelectionRect {
   width: number;
   height: number;
   locked: boolean;
+}
+
+interface SectionOverlayRect {
+  secId: string;
+  label: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  locked: boolean;
+  hidden: boolean;
 }
 
 function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][] {
@@ -88,12 +266,18 @@ export function PortfolioCanvas({
   const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+  const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
+  const cornerEditMode = useEditorStore((s) => s.cornerEditMode);
+  const activeCorner = useEditorStore((s) => s.activeCorner);
 
   const selectSection = useEditorStore((s) => s.selectSection);
   const selectElements = useEditorStore((s) => s.selectElements);
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const setElementOverride = useEditorStore((s) => s.setElementOverride);
+  const setActiveCorner = useEditorStore((s) => s.setActiveCorner);
   const updateFreeElement = useEditorStore((s) => s.updateFreeElement);
+  const updateSectionData = useEditorStore((s) => s.updateSectionData);
+  const updateSidebarData = useEditorStore((s) => s.updateSidebarData);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
   const addSection = useEditorStore((s) => s.addSection);
   const deleteSelectedElements = useEditorStore((s) => s.deleteSelectedElements);
@@ -102,24 +286,89 @@ export function PortfolioCanvas({
   const commitBatchMove = useEditorStore((s) => s.commitBatchMove);
   const setInlineText = useEditorStore((s) => s.setInlineText);
   const openLauncher = useEditorStore((s) => s.openLauncher);
+  const showToast = useEditorStore((s) => s.showToast);
 
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
+  const [secSelRect, setSecSelRect] = useState<SectionOverlayRect | null>(null);
+  const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
+  const [secHoverRect, setSecHoverRect] = useState<SectionOverlayRect | null>(null);
+  const [previewSectionOverrides, setPreviewSectionOverrides] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
+  const [previewThemeInverted, setPreviewThemeInverted] = useState(false);
+  const [cornerDragTip, setCornerDragTip] = useState<{
+    corner: CornerKey;
+    label: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const hoveredSecIdRef = useRef<string | null>(null);
+  const isDraggingRef = useRef(false);
   const selOverlayRef = useRef<HTMLDivElement | null>(null);
   const quickBarRef = useRef<HTMLDivElement | null>(null);
   const rotHandleRef = useRef<HTMLButtonElement | null>(null);
   const guideXRef = useRef<HTMLDivElement | null>(null);
+  const feedbackTimersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
 
   const isEdit = editMode === "edit";
   const activeOverrides = elementOverrides[device] ?? {};
 
+  // Reset preview-only local state whenever returning to Edit mode (never mutates saved document or history)
+  useEffect(() => {
+    if (editMode === "edit") {
+      setPreviewSectionOverrides({});
+      setPreviewThemeInverted(false);
+    }
+  }, [editMode]);
+
+  const effectiveTheme = useMemo<ThemeConfig>(() => {
+    if (isEdit || !previewThemeInverted) return theme;
+    const currentlyDark = isHexDark(theme.bg);
+    if (currentlyDark) {
+      return {
+        ...theme,
+        bg: "#F7F5F0",
+        surface: "#FFFFFF",
+        text: "#181716",
+        muted: "#5C5852",
+        firstName: "#78736E",
+        accent: isHexDark(theme.accent) ? theme.accent : "#181716",
+      };
+    }
+    return {
+      ...theme,
+      bg: "#111111",
+      surface: "#1A1A1A",
+      text: "#EDEDEA",
+      muted: "#9A9690",
+      firstName: "#8F8A85",
+      accent: isHexDark(theme.accent) ? "#E8E4DF" : theme.accent,
+    };
+  }, [theme, isEdit, previewThemeInverted]);
+
+  const effectiveSections = useMemo(() => {
+    if (isEdit || Object.keys(previewSectionOverrides).length === 0) return sections;
+    return sections.map((sec) => {
+      const ov = previewSectionOverrides[sec.id];
+      if (!ov) return sec;
+      return { ...sec, data: { ...sec.data, ...ov } };
+    });
+  }, [sections, isEdit, previewSectionOverrides]);
+
+  const effectiveSectionsRef = useRef<SectionInstance[]>(effectiveSections);
+  effectiveSectionsRef.current = effectiveSections;
+
   const renderCtx: RenderContext = useMemo(
-    () => ({ sections, theme, sidebarData, isEdit }),
-    [sections, theme, sidebarData, isEdit]
+    () => ({ sections: effectiveSections, theme: effectiveTheme, sidebarData, isEdit }),
+    [effectiveSections, effectiveTheme, sidebarData, isEdit]
   );
 
-  const canvasVars = useMemo(() => computeCanvasCssVars(theme) as CSSProperties, [theme]);
-  const rows = useMemo(() => groupSectionsIntoRows(sections), [sections]);
+  const canvasVars = useMemo(
+    () => computeCanvasCssVars(effectiveTheme) as CSSProperties,
+    [effectiveTheme]
+  );
+  const rows = useMemo(() => groupSectionsIntoRows(effectiveSections), [effectiveSections]);
 
   // Expand selection to include group members
   const expandWithGroups = useCallback(
@@ -131,6 +380,45 @@ export function PortfolioCanvas({
   );
 
   const scale = canvasScale > 0 ? canvasScale : 1;
+
+  const isElementInLockedSection = useCallback(
+    (elId: string): boolean => {
+      const ownerId = getOwningSectionIdFromElementId(elId, sections);
+      if (!ownerId) return false;
+      const owner = sections.find((s) => s.id === ownerId);
+      return Boolean(owner?.data?.locked);
+    },
+    [sections]
+  );
+
+  // Measure a section wrapper in unscaled canvas coordinates (editor-only overlay)
+  const measureSectionOverlay = useCallback(
+    (secId: string | null): SectionOverlayRect | null => {
+      const canvasEl = canvasRef.current;
+      if (!canvasEl || !isEdit || !secId) return null;
+      const sec = sections.find((s) => s.id === secId);
+      if (!sec) return null;
+      const node = canvasEl.querySelector<HTMLElement>(
+        `.pf-section-wrap[data-sec-id="${CSS.escape(secId)}"]`
+      );
+      if (!node) return null;
+      const cRect = canvasEl.getBoundingClientRect();
+      const r = node.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      const adv = readSectionAdvanced(sec);
+      return {
+        secId,
+        label: getSectionDisplayName(sec),
+        left: (r.left - cRect.left) / scale + canvasEl.scrollLeft,
+        top: (r.top - cRect.top) / scale + canvasEl.scrollTop,
+        width: r.width / scale,
+        height: r.height / scale,
+        locked: Boolean(adv.locked),
+        hidden: isSectionHiddenForDevice(sec, device),
+      };
+    },
+    [canvasRef, isEdit, sections, scale, device]
+  );
 
   // Compute selection overlay bounding box (in unscaled canvas coordinates)
   const recomputeSelectionBox = useCallback(() => {
@@ -155,7 +443,7 @@ export function PortfolioCanvas({
       minT = Math.min(minT, (r.top - cRect.top) / scale + canvasEl.scrollTop);
       maxR = Math.max(maxR, (r.right - cRect.left) / scale + canvasEl.scrollLeft);
       maxB = Math.max(maxB, (r.bottom - cRect.top) / scale + canvasEl.scrollTop);
-      if (activeOverrides[id]?.locked) anyLocked = true;
+      if (activeOverrides[id]?.locked || isElementInLockedSection(id)) anyLocked = true;
       found++;
     });
 
@@ -170,7 +458,66 @@ export function PortfolioCanvas({
       height: Math.max(16, maxB - minT),
       locked: anyLocked,
     });
-  }, [canvasRef, isEdit, selectedElementIds, activeOverrides, scale]);
+  }, [canvasRef, isEdit, selectedElementIds, activeOverrides, scale, isElementInLockedSection]);
+
+  // Synchronize editor-only section selection & hover overlays with live DOM boundaries
+  useEffect(() => {
+    if (!isEdit) {
+      setSecSelRect(null);
+      setSecHoverRect(null);
+      setHoveredSectionId(null);
+      hoveredSecIdRef.current = null;
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      const nextSelected =
+        selectedSectionId && selectedElementIds.length === 0
+          ? measureSectionOverlay(selectedSectionId)
+          : null;
+      setSecSelRect(nextSelected);
+      const nextHovered =
+        hoveredSectionId && hoveredSectionId !== selectedSectionId && !marquee
+          ? measureSectionOverlay(hoveredSectionId)
+          : null;
+      setSecHoverRect(nextHovered);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [
+    isEdit,
+    selectedSectionId,
+    selectedElementIds.length,
+    hoveredSectionId,
+    marquee,
+    sections,
+    theme,
+    device,
+    scale,
+    measureSectionOverlay,
+  ]);
+
+  // Keep section & element overlays aligned if canvas/section layout resizes
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || !isEdit || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      recomputeSelectionBox();
+      if (selectedSectionId && selectedElementIds.length === 0) {
+        setSecSelRect(measureSectionOverlay(selectedSectionId));
+      }
+      if (hoveredSecIdRef.current && hoveredSecIdRef.current !== selectedSectionId) {
+        setSecHoverRect(measureSectionOverlay(hoveredSecIdRef.current));
+      }
+    });
+    ro.observe(canvasEl);
+    return () => ro.disconnect();
+  }, [
+    canvasRef,
+    isEdit,
+    selectedSectionId,
+    selectedElementIds.length,
+    recomputeSelectionBox,
+    measureSectionOverlay,
+  ]);
 
   // Tag manipulable elements, apply active device overrides, restore inline text, and bind interactive preview widgets
   useEffect(() => {
@@ -182,7 +529,14 @@ export function PortfolioCanvas({
     taggedNodes.forEach((node) => {
       const elId = node.dataset.elId;
       if (!elId) return;
-      if (inlineTextMap[elId] !== undefined && node.childElementCount === 0) {
+      const ownerSecId = node.closest<HTMLElement>(".pf-section-wrap")?.dataset.secId;
+      const hasPreviewOverride =
+        !isEdit && ownerSecId ? Boolean(previewSectionOverrides[ownerSecId]) : false;
+      if (
+        !hasPreviewOverride &&
+        inlineTextMap[elId] !== undefined &&
+        node.childElementCount === 0
+      ) {
         node.textContent = inlineTextMap[elId];
       }
       applyOverrideToDom(node, activeOverrides[elId]);
@@ -218,15 +572,16 @@ export function PortfolioCanvas({
     isEdit,
     device,
     theme.shell,
+    previewSectionOverrides,
+    previewThemeInverted,
     recomputeSelectionBox,
   ]);
 
-  // Interactive widgets inside canvas (Typewriter loop, FAQ accordion, Terminal commands, Swiss Archive filter)
+  // Typewriter loop animation on hero identity pill
   useEffect(() => {
     const canvasEl = canvasRef.current;
     if (!canvasEl) return;
 
-    // Typewriter loop
     let twTimer: number | null = null;
     const wordEl = canvasEl.querySelector<HTMLElement>(".tw-word");
     if (wordEl) {
@@ -262,53 +617,289 @@ export function PortfolioCanvas({
       }
     }
 
-    // Delegated click for FAQ accordion, Terminal CLI tabs, Swiss filter buttons
+    return () => {
+      if (twTimer) window.clearInterval(twTimer);
+    };
+  }, [canvasRef, sections]);
+
+  // Mode-gated delegated click & submit handlers:
+  // - Edit mode: authoring-only controls (image upload, blank block add/remove) work; all runtime buttons/links/forms are gated off.
+  // - Preview mode: all portfolio interactive controls work via preview-only local state (never mutating saved document state).
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl) return;
+
+    const scheduleTempText = (el: HTMLElement, nextText: string, durationMs: number) => {
+      const prevTimer = feedbackTimersRef.current.get(el);
+      if (prevTimer) window.clearTimeout(prevTimer);
+      if (el.dataset.origLabel === undefined) {
+        el.dataset.origLabel = el.textContent ?? "";
+      }
+      el.textContent = nextText;
+      const timer = window.setTimeout(() => {
+        if (el.dataset.origLabel !== undefined) {
+          el.textContent = el.dataset.origLabel;
+          delete el.dataset.origLabel;
+        }
+        feedbackTimersRef.current.delete(el);
+      }, durationMs);
+      feedbackTimersRef.current.set(el, timer);
+    };
+
+    const onCanvasSubmit = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      const form = target?.closest<HTMLFormElement>("form");
+      if (!form || !form.closest(".pf-section-wrap, .pf-sticky-aside")) return;
+
+      e.preventDefault();
+      if (isEdit) {
+        e.stopPropagation();
+        return;
+      }
+
+      const action = form.dataset.action;
+      if (action === "demo-contact-form" || action === "demo-terminal-contact") {
+        const isTerminal = action === "demo-terminal-contact";
+        const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (submitBtn) {
+          scheduleTempText(submitBtn, isTerminal ? "[DISPATCHED ✓]" : "Sent ✓", 2200);
+        }
+        const statusEl = form.querySelector<HTMLElement>("[data-term-status]");
+        if (statusEl) {
+          scheduleTempText(statusEl, "[DISPATCHED ✓] Transmission logged (preview)", 2600);
+        }
+        form.reset();
+        showToast({
+          pose: "celebrating",
+          tone: "success",
+          title: isTerminal ? "Dispatch sent" : "Message sent",
+          message: "Preview contact form submission verified.",
+          duration: 2200,
+        });
+      }
+    };
+
     const onCanvasClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-
-      const faqBtn = target.closest<HTMLElement>(".pf-faq-q, .faq-q-btn");
-      if (faqBtn) {
-        const item = faqBtn.closest(".pf-faq-item, .faq-item");
-        item?.classList.toggle("is-open");
+      if (
+        target.closest(
+          ".pf-sel-overlay, .pf-sec-overlay, .el-quick-bar, .el-rot-float, .blank-state"
+        )
+      ) {
+        return;
       }
 
-      const termBtn = target.closest<HTMLElement>("[data-term-cmd]");
-      if (termBtn) {
-        const termRoot = termBtn.closest(".pf-terminal-shell, .pf-section-wrap");
-        const cmdIdx = termBtn.dataset.termCmd;
-        termRoot?.querySelectorAll("[data-term-cmd]").forEach((b) => b.classList.remove("is-active"));
-        termBtn.classList.add("is-active");
-        termRoot?.querySelectorAll<HTMLElement>("[data-term-out]").forEach((out) => {
-          out.hidden = out.dataset.termOut !== cmdIdx;
-        });
+      // === EDIT MODE: Only Edit-only authoring controls fire; all runtime actions/links/submits are gated ===
+      if (isEdit) {
+        const uploadTrigger = target.closest<HTMLElement>("[data-upload]");
+        if (uploadTrigger) {
+          e.preventDefault();
+          e.stopPropagation();
+          const secWrap = uploadTrigger.closest<HTMLElement>(".pf-section-wrap");
+          const secId = secWrap?.dataset.secId;
+          const uploadKind = uploadTrigger.dataset.upload;
+          if (!secId || !uploadKind) return;
+          const currentSec = useEditorStore.getState().sections.find((s) => s.id === secId);
+          if (!currentSec || currentSec.data?.locked) return;
+          const idx = Number(uploadTrigger.dataset.idx);
+          onRequestImageUpload((dataUrl) => {
+            const latestSec = useEditorStore.getState().sections.find((s) => s.id === secId);
+            if (!latestSec || latestSec.data?.locked) return;
+            const patch = buildSectionImagePatch(latestSec, uploadKind, idx, dataUrl);
+            if (patch) {
+              updateSectionData(secId, patch, true);
+            }
+          });
+          return;
+        }
+
+        const addBlockBtn = target.closest<HTMLElement>('[data-action="add-blank-block"]');
+        if (addBlockBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const secId = addBlockBtn.closest<HTMLElement>(".pf-section-wrap")?.dataset.secId;
+          if (!secId) return;
+          const latestSec = useEditorStore.getState().sections.find((s) => s.id === secId);
+          if (!latestSec || latestSec.data?.locked) return;
+          const blocks = Array.isArray(latestSec.data.blocks) ? [...latestSec.data.blocks] : [];
+          blocks.push(createDefaultBlankBlock(addBlockBtn.dataset.kind || "text"));
+          updateSectionData(secId, { blocks }, true);
+          return;
+        }
+
+        const rmBlockBtn = target.closest<HTMLElement>('[data-action="rm-blank-block"]');
+        if (rmBlockBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const secId = rmBlockBtn.closest<HTMLElement>(".pf-section-wrap")?.dataset.secId;
+          const idx = Number(rmBlockBtn.dataset.idx);
+          if (!secId || Number.isNaN(idx)) return;
+          const latestSec = useEditorStore.getState().sections.find((s) => s.id === secId);
+          if (!latestSec || latestSec.data?.locked) return;
+          const blocks = Array.isArray(latestSec.data.blocks) ? [...latestSec.data.blocks] : [];
+          if (idx < 0 || idx >= blocks.length) return;
+          blocks.splice(idx, 1);
+          updateSectionData(secId, { blocks }, true);
+          return;
+        }
+
+        // Prevent all links, submit buttons, and portfolio runtime actions from firing in Edit mode
+        if (
+          target.closest(".pf-section-wrap, .pf-sticky-aside, .free-layer") &&
+          target.closest('a[href], button[type="submit"], [data-action]')
+        ) {
+          e.preventDefault();
+        }
+        return;
       }
 
-      const filterBtn = target.closest<HTMLElement>("[data-idx-filter]");
-      if (filterBtn) {
-        const cat = filterBtn.dataset.idxFilter || "all";
-        const root = filterBtn.closest(".pf-section-wrap");
-        root?.querySelectorAll("[data-idx-filter]").forEach((b) => b.classList.remove("is-active"));
-        filterBtn.classList.add("is-active");
-        root?.querySelectorAll<HTMLElement>(".pf-index-row").forEach((row) => {
-          row.style.display = cat === "all" || row.dataset.cat === cat ? "" : "none";
-        });
+      // === PREVIEW MODE: Authoring controls ignored; ALL portfolio interactive controls work ===
+      if (
+        target.closest(
+          '[data-upload], .pf-upload-overlay, [data-action="add-blank-block"], [data-action="rm-blank-block"]'
+        )
+      ) {
+        e.preventDefault();
+        return;
+      }
+
+      const actionEl = target.closest<HTMLElement>("[data-action]");
+      if (actionEl && actionEl.tagName !== "FORM") {
+        const action = actionEl.dataset.action;
+        const secId = actionEl.closest<HTMLElement>(".pf-section-wrap")?.dataset.secId;
+        const currentSec = secId
+          ? effectiveSectionsRef.current.find((s) => s.id === secId)
+          : undefined;
+
+        if (action === "switch-terminal-cmd") {
+          e.preventDefault();
+          const idx = Number(actionEl.dataset.idx);
+          if (secId && !Number.isNaN(idx)) {
+            setPreviewSectionOverrides((prev) => ({
+              ...prev,
+              [secId]: { ...(prev[secId] ?? {}), activeCmd: idx },
+            }));
+          }
+          return;
+        }
+
+        if (action === "toggle-faq") {
+          e.preventDefault();
+          const idx = Number(actionEl.dataset.idx);
+          if (secId && !Number.isNaN(idx)) {
+            const curOpen =
+              typeof currentSec?.data?.openIdx === "number" ? currentSec.data.openIdx : -1;
+            const nextOpen = curOpen === idx ? -1 : idx;
+            setPreviewSectionOverrides((prev) => ({
+              ...prev,
+              [secId]: { ...(prev[secId] ?? {}), openIdx: nextOpen },
+            }));
+          }
+          return;
+        }
+
+        if (action === "toggle-proj-acc") {
+          e.preventDefault();
+          const idx = Number(actionEl.dataset.idx);
+          if (secId && !Number.isNaN(idx)) {
+            const curOpen =
+              typeof currentSec?.data?.openIdx === "number" ? currentSec.data.openIdx : 0;
+            const nextOpen = curOpen === idx ? -1 : idx;
+            setPreviewSectionOverrides((prev) => ({
+              ...prev,
+              [secId]: { ...(prev[secId] ?? {}), openIdx: nextOpen },
+            }));
+          }
+          return;
+        }
+
+        if (action === "filter-index" || action === "filter-cert") {
+          e.preventDefault();
+          const cat = actionEl.dataset.cat || "All";
+          if (secId) {
+            setPreviewSectionOverrides((prev) => ({
+              ...prev,
+              [secId]: { ...(prev[secId] ?? {}), activeCategory: cat },
+            }));
+          }
+          return;
+        }
+
+        if (action === "toggle-learn-more") {
+          e.preventDefault();
+          if (secId) {
+            const curExpanded = Boolean(currentSec?.data?.expanded);
+            setPreviewSectionOverrides((prev) => ({
+              ...prev,
+              [secId]: { ...(prev[secId] ?? {}), expanded: !curExpanded },
+            }));
+          }
+          return;
+        }
+
+        if (action === "copy-email") {
+          e.preventDefault();
+          const email = String(
+            currentSec?.data?.email || actionEl.dataset.copyEmail || actionEl.textContent || ""
+          ).trim();
+          void copyTextToClipboard(email);
+          scheduleTempText(actionEl, "Copied ✓", 1800);
+          showToast({
+            pose: "celebrating",
+            tone: "success",
+            title: "Email copied",
+            message: email || "Copied to clipboard",
+            duration: 1800,
+          });
+          return;
+        }
+
+        if (action === "toggle-pf-theme") {
+          e.preventDefault();
+          setPreviewThemeInverted((prev) => !prev);
+          return;
+        }
+      }
+
+      // In-page anchor links scroll smoothly inside preview canvas without breaking Studio router URL
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
+      if (anchor) {
+        const href = (anchor.getAttribute("href") || "").trim();
+        if (href.startsWith("#")) {
+          e.preventDefault();
+          if (href === "#" || href === "#top") {
+            const vp = canvasEl.closest<HTMLElement>(".canvas-viewport");
+            vp?.scrollTo({ top: 0, behavior: "smooth" });
+            canvasEl.scrollTo({ top: 0, behavior: "smooth" });
+          } else {
+            const targetId = href.slice(1);
+            const dest =
+              canvasEl.querySelector<HTMLElement>(`[id="${CSS.escape(targetId)}"]`) ??
+              canvasEl.querySelector<HTMLElement>(`[data-sec-id="${CSS.escape(targetId)}"]`);
+            dest?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
       }
     };
 
     canvasEl.addEventListener("click", onCanvasClick);
+    canvasEl.addEventListener("submit", onCanvasSubmit);
     return () => {
-      if (twTimer) window.clearInterval(twTimer);
       canvasEl.removeEventListener("click", onCanvasClick);
+      canvasEl.removeEventListener("submit", onCanvasSubmit);
     };
-  }, [canvasRef, sections]);
+  }, [canvasRef, isEdit, onRequestImageUpload, updateSectionData, showToast]);
 
   // Dragging selected element(s) with zero-lag RAF GPU transforms + single atomic commit on drop
   const startDragSelected = (e: ReactPointerEvent, idsToDrag: string[]) => {
     const canvasEl = canvasRef.current;
     if (!canvasEl || !isEdit) return;
-    const unlocked = idsToDrag.filter((id) => !activeOverrides[id]?.locked);
+    const unlocked = idsToDrag.filter(
+      (id) => !activeOverrides[id]?.locked && !isElementInLockedSection(id)
+    );
     if (unlocked.length === 0) return;
+    isDraggingRef.current = true;
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -433,6 +1024,7 @@ export function PortfolioCanvas({
     const onUp = () => {
       if (finished) return;
       finished = true;
+      isDraggingRef.current = false;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -477,14 +1069,34 @@ export function PortfolioCanvas({
     window.addEventListener("blur", onUp);
   };
 
-  // Pointer down on canvas: select element, start drag, or start marquee selection
+  // Hover tracking for editor-only section highlight (zero re-renders unless hovered section changes)
+  const handleCanvasPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isEdit || isDraggingRef.current || marquee) return;
+    const target = e.target as HTMLElement | null;
+    const secWrap = target?.closest<HTMLElement>(".pf-section-wrap");
+    const nextId = secWrap?.dataset.secId ?? null;
+    if (nextId !== hoveredSecIdRef.current) {
+      hoveredSecIdRef.current = nextId;
+      setHoveredSectionId(nextId);
+    }
+  };
+
+  const handleCanvasPointerLeave = () => {
+    if (hoveredSecIdRef.current !== null) {
+      hoveredSecIdRef.current = null;
+      setHoveredSectionId(null);
+      setSecHoverRect(null);
+    }
+  };
+
+  // Pointer down on canvas: select element, select section, start drag, or start marquee selection
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isEdit || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (!target) return;
     if (
       target.closest(
-        ".pf-sel-overlay, .el-quick-bar, .el-rot-float, .selection-float-bar, .pf-float-bar, [contenteditable='true']:focus"
+        ".pf-sel-overlay, .pf-sec-overlay, .el-quick-bar, .el-rot-float, .selection-float-bar, .pf-float-bar, .pf-upload-overlay, [data-upload], .pf-blank-adder, .pf-blk-rm, [contenteditable='true']:focus"
       )
     ) {
       return;
@@ -493,12 +1105,7 @@ export function PortfolioCanvas({
     const elNode = target.closest<HTMLElement>("[data-el-id]");
     const secWrap = target.closest<HTMLElement>(".pf-section-wrap");
 
-    if (secWrap?.dataset.secId) {
-      if (secWrap.dataset.secId !== selectedSectionId) {
-        selectSection(secWrap.dataset.secId);
-      }
-    }
-
+    // 1. Clicking an actual child component selects the child component (never auto-selects parent section)
     if (elNode?.dataset.elId) {
       // Prevent browser native text-selection highlight & HTML5 ghost drag on Shift/Ctrl-click + drag
       e.preventDefault();
@@ -525,7 +1132,8 @@ export function PortfolioCanvas({
       return;
     }
 
-    // Clicked empty canvas background -> Marquee drag or clear selection
+    // 2. Clicked empty space inside a section or blank canvas -> support marquee drag OR section/canvas selection on click
+    const clickedSectionId = secWrap?.dataset.secId ?? null;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     const canvasEl = canvasRef.current;
@@ -554,7 +1162,11 @@ export function PortfolioCanvas({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       if (!dragged) {
-        clearSelection();
+        if (clickedSectionId) {
+          selectSection(clickedSectionId);
+        } else {
+          clearSelection();
+        }
         return;
       }
       const curX = (ev.clientX - cRect.left) / scale + canvasEl.scrollLeft;
@@ -577,47 +1189,195 @@ export function PortfolioCanvas({
         }
       });
       setMarquee(null);
-      selectElements(hits);
+      if (hits.length > 0) {
+        selectElements(hits);
+      } else if (clickedSectionId) {
+        selectSection(clickedSectionId);
+      } else {
+        clearSelection();
+      }
     };
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
 
-  // Double-click for inline text editing
+  // Double-click for universal inline text editing across all 15 templates & freeform elements
   const handleCanvasDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isEdit) return;
+    const canvasEl = canvasRef.current;
     const target = e.target as HTMLElement | null;
-    const elNode = target?.closest<HTMLElement>("[data-el-id]");
-    if (!elNode || !elNode.dataset.elId || elNode.tagName === "IMG") return;
+    if (!canvasEl || !target) return;
+    if (
+      target.closest(
+        ".pf-sel-overlay, .pf-sec-overlay, .el-quick-bar, .el-rot-float, .pf-upload-overlay, [data-upload], .pf-blank-adder, .pf-blk-rm, .blank-state"
+      ) ||
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT"
+    ) {
+      return;
+    }
 
-    const elId = elNode.dataset.elId;
-    if (activeOverrides[elId]?.locked) return;
+    const freeElNode = target.closest<HTMLElement>(".free-el[data-el-id]");
+    if (freeElNode?.dataset.elId) {
+      const freeId = freeElNode.dataset.elId;
+      if (activeOverrides[freeId]?.locked) return;
+      const free = freeElements.find((f) => f.id === freeId);
+      if (!free || free.kind === "image" || free.kind === "icon" || free.kind === "divider") return;
 
-    elNode.setAttribute("contenteditable", "true");
-    elNode.classList.add("is-inline-editing");
-    elNode.focus();
+      let editNode: HTMLElement = freeElNode;
+      let freeField: "text" | "title" | "body" = "text";
+      if (free.kind === "card") {
+        const bodyNode = freeElNode.querySelector<HTMLElement>("p");
+        const titleNode = freeElNode.querySelector<HTMLElement>("strong");
+        if (target.closest("p") && bodyNode) {
+          editNode = bodyNode;
+          freeField = "body";
+        } else if (titleNode) {
+          editNode = titleNode;
+          freeField = "title";
+        }
+      }
+
+      const initialText = editNode.textContent ?? "";
+      e.preventDefault();
+      e.stopPropagation();
+      editNode.setAttribute("contenteditable", "true");
+      editNode.classList.add("is-inline-editing");
+      editNode.focus();
+
+      const finishFreeEdit = () => {
+        editNode.setAttribute("contenteditable", "false");
+        editNode.classList.remove("is-inline-editing");
+        editNode.removeEventListener("blur", finishFreeEdit);
+        editNode.removeEventListener("keydown", onFreeEditKey);
+        const nextText = editNode.textContent ?? "";
+        if (nextText !== initialText) {
+          updateFreeElement(freeId, { [freeField]: nextText }, true);
+        }
+      };
+      const onFreeEditKey = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          editNode.blur();
+        }
+      };
+      editNode.addEventListener("blur", finishFreeEdit);
+      editNode.addEventListener("keydown", onFreeEditKey);
+      return;
+    }
+
+    // Locate the exact clicked editable leaf first, falling back to elNode or its first editable leaf
+    const directLeaf = target.closest<HTMLElement>(EDITABLE_LEAF_SELECTOR);
+    const elNode = target.closest<HTMLElement>("[data-el-id]");
+
+    let editNode: HTMLElement | null = null;
+    if (directLeaf && canvasEl.contains(directLeaf) && !directLeaf.querySelector(EDITABLE_LEAF_SELECTOR)) {
+      editNode = directLeaf;
+    } else if (elNode && canvasEl.contains(elNode) && elNode.tagName !== "IMG") {
+      if (elNode.matches(EDITABLE_LEAF_SELECTOR) && !elNode.querySelector(EDITABLE_LEAF_SELECTOR)) {
+        editNode = elNode;
+      } else {
+        const innerLeaves = Array.from(elNode.querySelectorAll<HTMLElement>(EDITABLE_LEAF_SELECTOR));
+        const firstLeaf = innerLeaves.find((n) => !n.querySelector(EDITABLE_LEAF_SELECTOR));
+        if (firstLeaf) {
+          editNode = firstLeaf;
+        } else if (elNode.childElementCount === 0) {
+          editNode = elNode;
+        }
+      }
+    } else if (directLeaf && canvasEl.contains(directLeaf)) {
+      editNode = directLeaf;
+    }
+
+    if (!editNode || editNode.tagName === "IMG") return;
+
+    const secWrap = editNode.closest<HTMLElement>(".pf-section-wrap");
+    const secId = secWrap?.dataset.secId;
+    const asideWrap = editNode.closest<HTMLElement>(".pf-sticky-aside");
+    const editElId = editNode.dataset.elId || (editNode === elNode ? elNode?.dataset.elId : undefined);
+
+    if (secId) {
+      const ownerSec = sections.find((s) => s.id === secId);
+      if (ownerSec?.data?.locked) return;
+    }
+    if (
+      (editElId && (activeOverrides[editElId]?.locked || isElementInLockedSection(editElId))) ||
+      (elNode?.dataset.elId &&
+        (activeOverrides[elNode.dataset.elId]?.locked || isElementInLockedSection(elNode.dataset.elId)))
+    ) {
+      return;
+    }
+
+    const initialText = editNode.textContent ?? "";
+    e.preventDefault();
+    e.stopPropagation();
+    editNode.setAttribute("contenteditable", "true");
+    editNode.classList.add("is-inline-editing");
+    editNode.focus();
 
     const finishEdit = () => {
-      elNode.setAttribute("contenteditable", "false");
-      elNode.classList.remove("is-inline-editing");
-      elNode.removeEventListener("blur", finishEdit);
-      elNode.removeEventListener("keydown", onEditKey);
-      const free = freeElements.find((f) => f.id === elId);
-      if (free) {
-        updateFreeElement(elId, { text: elNode.textContent ?? "" }, true);
-      } else {
-        setInlineText(elId, elNode.textContent ?? "", false);
+      editNode.setAttribute("contenteditable", "false");
+      editNode.classList.remove("is-inline-editing");
+      editNode.removeEventListener("blur", finishEdit);
+      editNode.removeEventListener("keydown", onEditKey);
+
+      const newText = editNode.textContent ?? "";
+      if (newText === initialText) return;
+
+      const store = useEditorStore.getState();
+
+      // 1. Sync bound section fields directly into sec.data (+ inlineTextMap if tagged)
+      if (secId) {
+        const latestSec = store.sections.find((s) => s.id === secId);
+        if (latestSec) {
+          const patch = buildBoundTextPatch(latestSec, editNode, newText);
+          if (patch) {
+            if (store.historyStack.length === 0) store.recordHistory();
+            if (editElId) {
+              updateSectionData(secId, patch, false);
+              setInlineText(editElId, newText, false);
+            } else {
+              updateSectionData(secId, patch, true);
+            }
+            return;
+          }
+        }
+      }
+
+      // 2. Sync sticky sidebar bound fields directly into sidebarData
+      if (asideWrap) {
+        if (editNode.dataset.aside) {
+          updateSidebarData({ [editNode.dataset.aside]: newText });
+          return;
+        }
+        if (editNode.dataset.asideSocial !== undefined) {
+          const idx = Number(editNode.dataset.asideSocial);
+          const nextSocials = [...(store.sidebarData.socials || [])];
+          if (!Number.isNaN(idx) && idx >= 0 && idx < nextSocials.length) {
+            nextSocials[idx] = newText;
+            updateSidebarData({ socials: nextSocials });
+            return;
+          }
+        }
+      }
+
+      // 3. Unbound leaf fallback -> inlineTextMap
+      if (editElId) {
+        setInlineText(editElId, newText, false);
       }
     };
+
     const onEditKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
-        elNode.blur();
+        editNode.blur();
       }
     };
-    elNode.addEventListener("blur", finishEdit);
-    elNode.addEventListener("keydown", onEditKey);
+
+    editNode.addEventListener("blur", finishEdit);
+    editNode.addEventListener("keydown", onEditKey);
   };
 
   // Pixel Resize Handle (adjusts actual px width/height or iconSize)
@@ -625,7 +1385,9 @@ export function PortfolioCanvas({
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
-    const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
+    const targets = selectedElementIds.filter(
+      (id) => !activeOverrides[id]?.locked && !isElementInLockedSection(id)
+    );
     if (!targets.length) return;
 
     const initial = targets.map((id) => {
@@ -706,7 +1468,9 @@ export function PortfolioCanvas({
     const cRect = canvasRef.current.getBoundingClientRect();
     const cx = cRect.left + (selRect.left + selRect.width / 2 - canvasRef.current.scrollLeft) * scale;
     const cy = cRect.top + (selRect.top + selRect.height / 2 - canvasRef.current.scrollTop) * scale;
-    const targets = selectedElementIds.filter((id) => !activeOverrides[id]?.locked);
+    const targets = selectedElementIds.filter(
+      (id) => !activeOverrides[id]?.locked && !isElementInLockedSection(id)
+    );
     if (!targets.length) return;
 
     const angleFromEvent = (ev: PointerEvent) =>
@@ -732,6 +1496,114 @@ export function PortfolioCanvas({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+  };
+
+  // Direct Canvas Corner Handle Drag (respects zoom, rotation, linked/independent mode, and live inspector sync)
+  const handleCornerDragPointerDown = (e: ReactPointerEvent, corner: CornerKey) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!isEdit || !selRect || selectedElementIds.length !== 1) return;
+    const primaryId = selectedElementIds[0];
+    const baseOv = activeOverrides[primaryId] ?? {};
+    if (baseOv.locked || isElementInLockedSection(primaryId)) return;
+
+    setActiveCorner(corner);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const primaryNode =
+      canvasRef.current?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(primaryId)}"]`) ??
+      null;
+    const baseCorners = resolveEffectiveCorners(baseOv, primaryNode);
+    const cornerBase = baseCorners[corner];
+    const rotDeg = baseOv.rot ?? 0;
+    const rad = (-rotDeg * Math.PI) / 180;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+    const inwardX = corner === "topLeft" || corner === "bottomLeft" ? 1 : -1;
+    const inwardY = corner === "topLeft" || corner === "topRight" ? 1 : -1;
+    const boxW = Math.max(16, selRect.width);
+    const boxH = Math.max(16, selRect.height);
+    const minDim = Math.min(boxW, boxH);
+    const unit = cornerBase.unit;
+    const rawBaseVal = cornerBase.style === "square" ? 0 : cornerBase.value;
+    const visualMaxPx = Math.round(minDim / 2);
+    const baseVal = unit === "px" && rawBaseVal > visualMaxPx ? visualMaxPx : rawBaseVal;
+    const baseStyle = cornerBase.style === "beveled" ? "beveled" : "rounded";
+
+    let changed = false;
+    let rafId: number | null = null;
+    let pendingEv: PointerEvent | null = null;
+
+    const applyAtEvent = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startX) / scale;
+      const dy = (ev.clientY - startY) / scale;
+      const localDx = dx * cosR - dy * sinR;
+      const localDy = dx * sinR + dy * cosR;
+      const inwardDeltaPx = (localDx * inwardX + localDy * inwardY) * 0.72;
+      if (!changed && Math.abs(inwardDeltaPx) < 1.5) return;
+      changed = true;
+
+      const deltaInUnit =
+        unit === "%" ? (inwardDeltaPx / Math.max(1, minDim)) * 100 : inwardDeltaPx;
+      const maxVal = unit === "%" ? 50 : Math.min(999, Math.round(minDim / 2));
+      const nextVal = Math.max(0, Math.min(maxVal, Math.round(baseVal + deltaInUnit)));
+      const nextStyle = nextVal <= 0 ? "square" : baseStyle;
+
+      const nextCorners = updateCornersConfig(baseCorners, corner, {
+        value: nextVal,
+        style: nextStyle,
+        unit,
+      });
+
+      const node = canvasRef.current?.querySelector<HTMLElement>(
+        `[data-el-id="${CSS.escape(primaryId)}"]`
+      );
+      if (node) {
+        applyOverrideToDom(node, { ...baseOv, corners: nextCorners, radius: undefined });
+      }
+      setElementOverride(primaryId, { corners: nextCorners, radius: undefined }, false);
+
+      const prefix = nextCorners.linked ? "All" : CORNER_SHORT_LABELS[corner];
+      const radii = getCornerPixelRadii(nextCorners, boxW, boxH);
+      const inset = Math.max(10, Math.min(Math.max(10, minDim / 2 - 6), Math.max(10, radii[corner])));
+      const tipLeft = corner === "topLeft" || corner === "bottomLeft" ? inset : boxW - inset;
+      const tipTop = corner === "topLeft" || corner === "topRight" ? inset - 24 : boxH - inset + 12;
+      setCornerDragTip({
+        corner,
+        label: `${prefix} · ${nextVal}${unit}`,
+        left: tipLeft,
+        top: tipTop,
+      });
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      pendingEv = ev;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          if (pendingEv) applyAtEvent(pendingEv);
+        });
+      }
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      applyAtEvent(ev);
+      setCornerDragTip(null);
+      if (changed) {
+        useEditorStore.getState().recordHistory();
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   // Quick Action Bar helpers (atomic single-step undo)
@@ -819,6 +1691,22 @@ export function PortfolioCanvas({
       );
     }
 
+    const ovForEl = activeOverrides[el.id];
+    const freeCornerCss = ovForEl?.corners ? computeCornerCss(ovForEl.corners) : null;
+    const getFreeCornerStyle = (defaultRadius: number | string): CSSProperties => {
+      if (freeCornerCss) {
+        return {
+          borderRadius: freeCornerCss.borderRadius,
+          clipPath: freeCornerCss.clipPath || undefined,
+          overflow: freeCornerCss.needsOverflowClip ? "hidden" : undefined,
+        };
+      }
+      if (ovForEl?.radius != null) {
+        return { borderRadius: ovForEl.radius };
+      }
+      return { borderRadius: defaultRadius };
+    };
+
     if (el.kind === "image") {
       return (
         <div
@@ -828,14 +1716,19 @@ export function PortfolioCanvas({
           style={{
             ...baseStyle,
             width: el.width ?? 220,
-            borderRadius: 12,
             overflow: "hidden",
             border: "1px solid var(--pf-border)",
             background: "var(--pf-surface)",
+            ...getFreeCornerStyle(12),
           }}
         >
           {el.src ? (
-            <img src={el.src} alt={el.title || "Uploaded"} style={{ width: "100%", display: "block" }} />
+            <img
+              src={el.src}
+              alt={el.title || "Uploaded"}
+              draggable={false}
+              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            />
           ) : (
             <button
               type="button"
@@ -870,12 +1763,12 @@ export function PortfolioCanvas({
           style={{
             ...baseStyle,
             padding: "10px 20px",
-            borderRadius: 999,
             background: "var(--pf-accent)",
             color: "var(--pf-on-accent)",
             fontWeight: 600,
             fontSize: 14,
             cursor: isEdit ? "move" : "pointer",
+            ...getFreeCornerStyle(999),
           }}
         >
           {el.text || "Explore Work →"}
@@ -892,12 +1785,12 @@ export function PortfolioCanvas({
           style={{
             ...baseStyle,
             padding: "6px 14px",
-            borderRadius: 999,
             border: "1px solid var(--pf-border)",
             background: "var(--pf-surface)",
             color: "var(--pf-text)",
             fontSize: 12,
             fontWeight: 600,
+            ...getFreeCornerStyle(999),
           }}
         >
           {el.text || "✦ Available for Q2"}
@@ -915,10 +1808,10 @@ export function PortfolioCanvas({
             ...baseStyle,
             width: el.width ?? 240,
             padding: 18,
-            borderRadius: "var(--pf-radius)",
             border: "1px solid var(--pf-border)",
             background: "var(--pf-surface)",
             color: "var(--pf-text)",
+            ...getFreeCornerStyle("var(--pf-radius)"),
           }}
         >
           <strong style={{ display: "block", marginBottom: 6 }}>
@@ -966,21 +1859,16 @@ export function PortfolioCanvas({
   };
 
   const renderSectionWrap = (sec: SectionInstance, inSplitRow: boolean) => {
-    const span = Number(sec.data.colSpan || 12);
-    const isSelected = isEdit && sec.id === selectedSectionId;
+    const isSelected = isEdit && sec.id === selectedSectionId && selectedElementIds.length === 0;
     const html = renderSectionContent(sec, renderCtx);
+    const wrapStyle = buildSectionWrapperStyle(sec, device, isEdit);
     return (
       <div
         key={sec.id}
         className={`pf-section-wrap${isSelected ? " is-selected" : ""}${inSplitRow ? " is-split-col" : ""}`}
         data-sec-id={sec.id}
         data-sec-type={sec.type}
-        style={
-          {
-            "--pf-col-span": String(span),
-            ...(sec.data.bgColor ? { background: String(sec.data.bgColor) } : {}),
-          } as CSSProperties
-        }
+        style={wrapStyle}
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
@@ -1070,6 +1958,8 @@ export function PortfolioCanvas({
       data-canvas-scale={String(scale)}
       style={scaledCanvasStyle}
       onPointerDown={handleCanvasPointerDown}
+      onPointerMove={handleCanvasPointerMove}
+      onPointerLeave={handleCanvasPointerLeave}
       onDoubleClick={handleCanvasDoubleClick}
       onDragStart={(e) => {
         if (isEdit) e.preventDefault();
@@ -1195,6 +2085,76 @@ export function PortfolioCanvas({
         />
       )}
 
+      {/* Editor-Only Hover Section Indicator (non-interactive, zero layout impact) */}
+      {isEdit && secHoverRect && secHoverRect.secId !== selectedSectionId && (
+        <div
+          className="pf-sec-overlay is-hover"
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: secHoverRect.left,
+            top: secHoverRect.top,
+            width: secHoverRect.width,
+            height: secHoverRect.height,
+            border: "1.5px dashed rgba(78, 114, 118, 0.72)",
+            borderRadius: 4,
+            pointerEvents: "none",
+            boxSizing: "border-box",
+            zIndex: 72,
+          }}
+        >
+          <span
+            className="pf-sec-overlay-label is-hover"
+            style={{
+              position: "absolute",
+              left: secHoverRect.top >= 24 ? -1 : 6,
+              top: secHoverRect.top >= 24 ? -22 : 6,
+            }}
+          >
+            {secHoverRect.label}
+          </span>
+        </div>
+      )}
+
+      {/* Editor-Only Selected Section Highlight Overlay + Section Label (zero layout impact) */}
+      {isEdit && secSelRect && selectedElementIds.length === 0 && (
+        <div
+          className="pf-sec-overlay is-selected"
+          data-selected-sec-overlay={secSelRect.secId}
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: secSelRect.left,
+            top: secSelRect.top,
+            width: secSelRect.width,
+            height: secSelRect.height,
+            border: secSelRect.locked
+              ? "2px dashed #D97706"
+              : secSelRect.hidden
+                ? "2px dashed #64748B"
+                : "2px solid #4E7276",
+            boxShadow: "inset 0 0 0 1px rgba(255, 255, 255, 0.55)",
+            borderRadius: 4,
+            pointerEvents: "none",
+            boxSizing: "border-box",
+            zIndex: 75,
+          }}
+        >
+          <span
+            className={`pf-sec-overlay-label${secSelRect.locked ? " is-locked" : ""}${secSelRect.hidden ? " is-hidden" : ""}`}
+            style={{
+              position: "absolute",
+              left: secSelRect.top >= 24 ? -2 : 6,
+              top: secSelRect.top >= 24 ? -24 : 6,
+            }}
+          >
+            <span>{secSelRect.label}</span>
+            {secSelRect.locked && <span style={{ opacity: 0.9 }}>· Locked</span>}
+            {secSelRect.hidden && <span style={{ opacity: 0.9 }}>· Hidden</span>}
+          </span>
+        </div>
+      )}
+
       {/* Selection Bounding Box + Resize/Rotate Handles + Clean White Quick Bar (matches Image 6 & 10) */}
       {isEdit && selRect && (
         <>
@@ -1214,6 +2174,100 @@ export function PortfolioCanvas({
               zIndex: 85,
             }}
           >
+            {/* Direct Canvas Corner Drag Handles (Editor-only, active in Corner Editing Mode) */}
+            {!selRect.locked &&
+              cornerEditMode &&
+              selectedElementIds.length === 1 &&
+              (() => {
+                const primaryId = selectedElementIds[0];
+                const freeEl = freeElements.find((f) => f.id === primaryId) ?? null;
+                const domNode =
+                  canvasRef.current?.querySelector<HTMLElement>(
+                    `[data-el-id="${CSS.escape(primaryId)}"]`
+                  ) ?? null;
+                if (!supportsCornerCustomization(domNode, freeEl, selectedSubPart)) return null;
+
+                const effCorners = resolveEffectiveCorners(activeOverrides[primaryId], domNode);
+                const boxW = selRect.width;
+                const boxH = selRect.height;
+                const maxInset = Math.max(11, Math.min(boxW, boxH) / 2 - 6);
+                const radii = getCornerPixelRadii(effCorners, boxW, boxH);
+
+                return (
+                  <>
+                    {CORNER_KEYS.map((corner) => {
+                      const cVal = effCorners[corner];
+                      const inset = Math.max(11, Math.min(maxInset, Math.max(11, radii[corner])));
+                      const left =
+                        corner === "topLeft" || corner === "bottomLeft"
+                          ? inset + 3
+                          : boxW + 3 - inset;
+                      const top =
+                        corner === "topLeft" || corner === "topRight"
+                          ? inset + 3
+                          : boxH + 3 - inset;
+                      const isActive = effCorners.linked || activeCorner === corner;
+                      const isBeveled = cVal.style === "beveled";
+
+                      return (
+                        <button
+                          key={corner}
+                          type="button"
+                          className="el-corner-handle"
+                          data-corner-handle={corner}
+                          title={`Drag to adjust ${CORNER_LABELS[corner]} (${cVal.style}: ${cVal.value}${cVal.unit})`}
+                          aria-label={`Adjust ${CORNER_LABELS[corner]} corner`}
+                          onPointerDown={(ev) => handleCornerDragPointerDown(ev, corner)}
+                          style={{
+                            position: "absolute",
+                            left: left - 6,
+                            top: top - 6,
+                            width: 12,
+                            height: 12,
+                            padding: 0,
+                            borderRadius: isBeveled ? 2 : "50%",
+                            transform: isBeveled ? "rotate(45deg)" : undefined,
+                            border: isActive ? "2px solid #4E7276" : "1.5px solid #64748B",
+                            background: isActive ? "#FFFFFF" : "rgba(255, 255, 255, 0.92)",
+                            boxShadow: "0 1px 4px rgba(15, 23, 42, 0.25)",
+                            cursor:
+                              corner === "topLeft" || corner === "bottomRight"
+                                ? "nwse-resize"
+                                : "nesw-resize",
+                            pointerEvents: "auto",
+                            zIndex: 88,
+                          }}
+                        />
+                      );
+                    })}
+                    {cornerDragTip && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          position: "absolute",
+                          left: cornerDragTip.left,
+                          top: cornerDragTip.top,
+                          transform: "translateX(-50%)",
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          background: "#1E2226",
+                          color: "#FFFFFF",
+                          fontFamily: "var(--font-mono, ui-monospace, monospace)",
+                          fontSize: "10px",
+                          fontWeight: 700,
+                          whiteSpace: "nowrap",
+                          pointerEvents: "none",
+                          boxShadow: "0 3px 10px rgba(15, 23, 42, 0.25)",
+                          zIndex: 96,
+                        }}
+                      >
+                        {cornerDragTip.label}
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
+
             {!selRect.locked && (
               <button
                 type="button"

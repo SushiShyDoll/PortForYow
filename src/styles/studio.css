@@ -1080,18 +1080,72 @@ button, input, textarea, select {
 
 .pf-section-wrap {
   position: relative;
-  transition: outline-color 0.15s ease;
 }
 
-.studio-app[data-viewport="edit"] .pf-section-wrap:hover {
-  outline: 1.5px dashed rgba(78, 114, 118, 0.65);
-  outline-offset: -2px;
+/* Editor-only section selection & hover overlays (never affect section layout or published output) */
+.pf-sec-overlay-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #4E7276;
+  color: #FFFFFF;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
 }
 
-.studio-app[data-viewport="edit"] .pf-section-wrap.is-selected {
-  outline: 2px solid var(--brand-accent);
-  outline-offset: -2px;
-  z-index: 5;
+.pf-sec-overlay-label.is-hover {
+  background: rgba(30, 34, 38, 0.82);
+  color: #F8FAFC;
+  font-weight: 600;
+  font-size: 10px;
+}
+
+.pf-sec-overlay-label.is-locked {
+  background: #D97706;
+}
+
+.pf-sec-overlay-label.is-hidden {
+  background: #475569;
+}
+
+/* Scrubbable Numeric Input & Interactive Corner Preview Handles */
+.pf-scrub-field:hover:not(.is-typing):not(.is-scrubbing) {
+  border-color: rgba(78, 114, 118, 0.55) !important;
+}
+
+.pf-scrub-field input[type="number"]::-webkit-inner-spin-button,
+.pf-scrub-field input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pf-scrub-field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.pf-preview-corner-handle:hover:not(:disabled) .pf-preview-corner-dot {
+  scale: 1.22;
+  background: #4E7276 !important;
+  border-color: #FFFFFF !important;
+  box-shadow: 0 0 0 2px rgba(78, 114, 118, 0.35) !important;
+}
+
+.pf-preview-corner-handle:focus-visible {
+  outline: none;
+}
+
+.pf-preview-corner-handle:focus-visible .pf-preview-corner-dot {
+  box-shadow: 0 0 0 2.5px rgba(78, 114, 118, 0.55) !important;
 }
 
 .sec-toolbar {
@@ -1430,6 +1484,7 @@ button, input, textarea, select {
   display: none;
   position: absolute;
   inset: auto 12px 12px 12px;
+  z-index: 6;
   background: rgba(17, 17, 17, 0.82);
   color: #FFFFFF;
   backdrop-filter: blur(8px);
@@ -1441,9 +1496,40 @@ button, input, textarea, select {
   cursor: pointer;
 }
 
+.os-avatar-chip .pf-upload-overlay {
+  inset: 4px;
+  padding: 2px;
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.bento-avatar .pf-upload-overlay {
+  inset: auto 6px 4px 6px;
+  padding: 1px 4px;
+  font-size: 0.64rem;
+  text-align: center;
+}
+
+.studio-app[data-viewport="edit"] .term-avatar-frame:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .brutal-photo-wrap:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .zen-portrait-frame:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .zen-study-img:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .pol-author-photo:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .pol-print-img:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .cyber-portrait-box:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .os-avatar-chip:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .bs-portrait-plate:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .deck-card:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .proj-spot-media:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .proj-bento-media:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .proj-acc-thumb:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .phud-media:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .pf-blk-photo:hover .pf-upload-overlay,
 .studio-app[data-viewport="edit"] .pf-portrait-box:hover .pf-upload-overlay,
 .studio-app[data-viewport="edit"] .pf-about-photo:hover .pf-upload-overlay,
-.studio-app[data-viewport="edit"] .pf-proj-media:hover .pf-upload-overlay {
+.studio-app[data-viewport="edit"] .pf-proj-media:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .masonry-media:hover .pf-upload-overlay,
+.studio-app[data-viewport="edit"] .bento-avatar:hover .pf-upload-overlay {
   display: inline-block;
 }
 
@@ -3788,6 +3874,21 @@ button, input, textarea, select {
 .studio-app[data-mode="preview"] .el-quick-bar,
 .studio-app[data-mode="preview"] .el-rot-float {
   display: none !important;
+}
+
+.pf-canvas [hidden] {
+  display: none !important;
+}
+
+.studio-app[data-mode="preview"] .pf-canvas [data-action]:not(form),
+.studio-app[data-mode="preview"] .pf-canvas a[href],
+.studio-app[data-mode="preview"] .pf-canvas button:not(:disabled) {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.studio-app[data-mode="edit"] .pf-canvas .is-inline-editing {
+  cursor: text !important;
 }
 
 /* Manipulable Portfolio Elements */

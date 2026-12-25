@@ -114,9 +114,23 @@ export function StudioPage() {
 
       // Delete / Backspace: Delete selected component(s) or section
       if (e.key === "Delete" || e.key === "Backspace") {
-        if (store.selectedElementIds.length > 0 || store.selectedSectionId) {
+        if (store.selectedElementIds.length > 0) {
           e.preventDefault();
           store.deleteSelectedElements();
+        } else if (store.selectedSectionId) {
+          e.preventDefault();
+          const sec = store.sections.find((s) => s.id === store.selectedSectionId);
+          if (sec?.data?.locked) {
+            showToast({
+              pose: "confused",
+              tone: "info",
+              title: "Section is locked",
+              message: "Unlock this section in the Inspector before deleting it.",
+              duration: 2400,
+            });
+          } else {
+            store.deleteSection(store.selectedSectionId);
+          }
         }
         return;
       }
@@ -133,11 +147,14 @@ export function StudioPage() {
         return;
       }
 
-      // Duplicate: Ctrl/Cmd + D
+      // Duplicate: Ctrl/Cmd + D (supports both selected elements and selected section)
       if (mod && key === "d") {
         if (store.selectedElementIds.length > 0) {
           e.preventDefault();
           store.duplicateSelectedElements();
+        } else if (store.selectedSectionId) {
+          e.preventDefault();
+          store.duplicateSection(store.selectedSectionId);
         }
         return;
       }
@@ -168,11 +185,17 @@ export function StudioPage() {
         return;
       }
 
-      // Lock / Unlock: Ctrl/Cmd + L
+      // Lock / Unlock: Ctrl/Cmd + L (elements or selected section)
       if (mod && key === "l") {
         if (store.selectedElementIds.length > 0) {
           e.preventDefault();
           store.toggleLockSelectedElements();
+        } else if (store.selectedSectionId) {
+          e.preventDefault();
+          const sec = store.sections.find((s) => s.id === store.selectedSectionId);
+          if (sec) {
+            store.updateSectionData(sec.id, { locked: !Boolean(sec.data?.locked) }, true);
+          }
         }
         return;
       }

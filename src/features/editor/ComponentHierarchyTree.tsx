@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { getAppIconMeta } from "@/engines/canvas/overrideEngine";
+import {
+  getSectionDisplayName,
+  isSectionHiddenForDevice,
+  readSectionAdvanced,
+} from "@/features/editor/sectionManager";
 import { useEditorStore, type SubPartKind } from "@/stores/editorStore";
 
 interface TreeNode {
@@ -8,6 +13,8 @@ interface TreeNode {
   secId?: string;
   label: string;
   kind: "section" | "container" | "logo" | "icon" | "button" | "text" | "image" | "element";
+  locked?: boolean;
+  hidden?: boolean;
   children: TreeNode[];
 }
 
@@ -223,13 +230,17 @@ export function ComponentHierarchyTree() {
 
       sections.forEach((sec, idx) => {
         const wrap = canvas?.querySelector<HTMLElement>(`[data-sec-id="${CSS.escape(sec.id)}"]`) ?? null;
-        const secLabel = `${sec.type.replace(/-/g, " ").toUpperCase()} (${idx + 1})`;
+        const displayName = getSectionDisplayName(sec);
+        const secLabel = `${displayName.toUpperCase()} (${idx + 1})`;
+        const adv = readSectionAdvanced(sec);
         const children = wrap ? buildContainerElementTree(wrap, sec.id) : [];
         roots.push({
           id: `sec-tree-${sec.id}`,
           secId: sec.id,
           label: secLabel,
           kind: "section",
+          locked: Boolean(adv.locked),
+          hidden: isSectionHiddenForDevice(sec, device),
           children,
         });
       });
@@ -389,7 +400,14 @@ export function ComponentHierarchyTree() {
             if (isSectionNode) {
               if (node.secId) {
                 selectSection(node.secId);
-                selectElements([]);
+                const canvas =
+                  document.getElementById("portfolioCanvas") ??
+                  document.querySelector<HTMLElement>(".pf-canvas");
+                canvas
+                  ?.querySelector<HTMLElement>(
+                    `.pf-section-wrap[data-sec-id="${CSS.escape(node.secId)}"]`
+                  )
+                  ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
               } else {
                 toggleCollapse(node.id);
               }
@@ -397,7 +415,6 @@ export function ComponentHierarchyTree() {
             }
             if (!node.elId) return;
             if (isPartNode) {
-              if (node.secId) selectSection(node.secId);
               selectSubPart({
                 nodeId: node.id,
                 elId: node.elId,
@@ -412,7 +429,6 @@ export function ComponentHierarchyTree() {
                 : [...selectedElementIds, node.elId];
               selectElements(next);
             } else {
-              if (node.secId) selectSection(node.secId);
               selectElements([node.elId]);
             }
           }}
@@ -472,11 +488,40 @@ export function ComponentHierarchyTree() {
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
               flex: 1,
+              opacity: node.hidden ? 0.55 : 1,
+              textDecoration: node.hidden ? "line-through" : "none",
             }}
             title={node.label}
           >
             {node.label}
           </span>
+          {node.locked && (
+            <span
+              title="Locked section"
+              style={{
+                fontSize: "0.62rem",
+                color: "#D97706",
+                flexShrink: 0,
+              }}
+            >
+              🔒
+            </span>
+          )}
+          {node.hidden && (
+            <span
+              title="Hidden section"
+              style={{
+                fontSize: "0.6rem",
+                color: "#64748B",
+                background: "rgba(100,116,139,0.14)",
+                padding: "0 4px",
+                borderRadius: 4,
+                flexShrink: 0,
+              }}
+            >
+              Hide
+            </span>
+          )}
           {isSelected && (
             <span
               style={{
@@ -525,7 +570,7 @@ export function ComponentHierarchyTree() {
         <label className="control-label" style={{ margin: 0 }}>
           Component Tree
         </label>
-        {selectedElementIds.length > 0 && (
+        {selectedElementIds.length > 0 ? (
           <span
             style={{
               fontSize: "0.66rem",
@@ -538,7 +583,20 @@ export function ComponentHierarchyTree() {
           >
             {selectedElementIds.length === 1 ? "Selected" : `${selectedElementIds.length} Selected`}
           </span>
-        )}
+        ) : selectedSectionId ? (
+          <span
+            style={{
+              fontSize: "0.66rem",
+              fontWeight: 700,
+              color: "#4E7276",
+              background: "rgba(78, 114, 118, 0.14)",
+              padding: "2px 7px",
+              borderRadius: 999,
+            }}
+          >
+            Section
+          </span>
+        ) : null}
       </div>
       <div
         ref={scrollBoxRef}

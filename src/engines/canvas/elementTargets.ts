@@ -136,12 +136,163 @@ export const ELEMENT_TARGETS: ElementTargetDef[] = [
   { sel: ".pf-aside-role", label: "Sidebar Role" },
   { sel: ".pf-aside-bio", label: "Sidebar Bio" },
   { sel: ".pf-aside-status", label: "Status Badge" },
+  // Wabi-Sabi Zen leaves
+  { sel: ".zen-roman", label: "Study Numeral" },
+  { sel: ".zen-study-meta strong", label: "Study Title" },
+  { sel: ".zen-study-meta small", label: "Study Meta" },
+  { sel: ".zen-study-img", label: "Study Photo" },
+  { sel: ".zen-author-line", label: "Author Line" },
+  // Terminal CLI leaves
+  { sel: ".term-host", label: "Terminal Host" },
+  { sel: ".term-uptime", label: "Uptime Label" },
+  { sel: ".term-prompt-cmd", label: "Command Text" },
+  { sel: ".term-line", label: "Terminal Output" },
+  { sel: ".term-avatar-frame", label: "Terminal Avatar" },
+  { sel: ".term-id-tag", label: "UID Tag" },
+  { sel: ".term-name", label: "Terminal Name" },
+  { sel: ".term-role", label: "Terminal Role" },
+  { sel: ".term-meta-rows strong", label: "Meta Value" },
+  { sel: ".term-meta-rows span", label: "Meta Label" },
+  // Polaroid leaves
+  { sel: ".pol-handwriting", label: "Polaroid Caption" },
+  { sel: ".pol-print-cap small", label: "Film Tag" },
+  { sel: ".pol-author-photo", label: "Author Photo" },
+  { sel: ".pol-print-img", label: "Polaroid Photo" },
+  // Cyber-HUD leaves
+  { sel: ".cyber-hud-bar > span", label: "HUD Telemetry" },
+  { sel: ".cm-code", label: "Metric Code" },
+  { sel: ".cm-val", label: "Metric Value" },
+  { sel: ".cm-label", label: "Metric Label" },
+  { sel: ".cyber-dossier-top span", label: "Dossier Header" },
+  { sel: ".cyber-dossier-foot strong", label: "Operator Name" },
+  { sel: ".cyber-portrait-box", label: "HUD Portrait" },
+  // Brutalist leaves
+  { sel: ".brutal-badge-row strong", label: "Creator Name" },
+  { sel: ".brutal-badge-row span", label: "Creator Role" },
+  { sel: ".brutal-photo-foot span", label: "Issue Meta" },
+  { sel: ".bz-num", label: "Card Number" },
+  { sel: ".bz-tag", label: "Card Tag" },
+  // Retro OS leaves
+  { sel: ".os-file-item", label: "OS File Item" },
+  { sel: ".os-win-bar > span:nth-child(2)", label: "Window Title" },
+  // Bento leaves
+  { sel: ".bento-name", label: "Bento Name" },
+  { sel: ".bento-role", label: "Bento Role" },
+  { sel: ".bento-bio", label: "Bento Bio" },
+  { sel: ".bento-kicker", label: "Bento Kicker" },
+  { sel: ".bento-stat", label: "Bento Stat" },
+  // Dedicated image containers across all templates & blank sections
+  { sel: ".brutal-photo-wrap", label: "Portrait Photo" },
+  { sel: ".os-avatar-chip", label: "OS Avatar" },
+  { sel: ".bs-portrait-plate", label: "Editorial Portrait" },
+  { sel: ".proj-spot-media", label: "Project Image" },
+  { sel: ".proj-bento-media", label: "Project Image" },
+  { sel: ".proj-acc-thumb", label: "Project Thumbnail" },
+  { sel: ".phud-media", label: "HUD Project Image" },
+  { sel: ".pf-proj-media", label: "Project Image" },
+  { sel: ".masonry-media", label: "Gallery Image" },
+  { sel: ".pf-blk-photo", label: "Photo Block" },
+  { sel: ".bento-avatar", label: "Bento Avatar" },
+  { sel: ".bento-feat-banner", label: "Featured Image" },
+  // Shared text & chip leaves
+  { sel: ".pf-tech-chip", label: "Tech Chip" },
+  { sel: ".pf-contact-val", label: "Contact Value" },
+  { sel: ".pf-contact-label", label: "Contact Label" },
+  { sel: ".pf-cert-cat", label: "Cert Category" },
+  { sel: ".pf-cert-name", label: "Cert Title" },
+  { sel: ".pf-tech-glyph", label: "Tech Glyph" },
+  { sel: ".pf-tech-name", label: "Tech Name" },
+  { sel: ".sf-email", label: "Footer Email" },
 ];
 
 export const STUDIO_CHROME_SELECTOR =
-  ".sec-toolbar, .pf-blank-adder, .pf-blk-rm, .pf-upload-overlay, .pf-split-slot, .el-quick-bar, .el-rot-float, .el-handle, .pf-sel-overlay, .icon-linked-badge";
+  ".sec-toolbar, .pf-blank-adder, .pf-blk-rm, .pf-upload-overlay, .pf-split-slot, .el-quick-bar, .el-rot-float, .el-handle, .el-corner-handle, .pf-sel-overlay, .pf-sec-overlay, .icon-linked-badge";
+
+/**
+ * Dedicated image containers whose inner `<img>` is owned by the container itself.
+ * Clicking anywhere on the photo selects & edits the container (position, size, border,
+ * background, shadow, and corners) rather than trapping selection on a clipped child `<img>`.
+ */
+export const DEDICATED_IMAGE_CONTAINER_SELECTOR =
+  ".pf-portrait-box, .pf-about-photo, .pf-aside-avatar, .zen-portrait-frame, .zen-study-img, .pol-author-photo, .pol-print-img, .term-avatar-frame, .brutal-photo-wrap, .cyber-portrait-box, .os-avatar-chip, .bs-portrait-plate, .proj-spot-media, .proj-bento-media, .proj-acc-thumb, .phud-media, .pf-proj-media, .masonry-media, .pf-blk-photo, .bento-avatar, .bento-feat-banner, .dual-center-avatar, .free-el-image";
+
+const EMBEDDED_IMG_OWNER_SELECTOR = `${DEDICATED_IMAGE_CONTAINER_SELECTOR}, .pf-pill-brand, .deck-cta-btn, .deck-card`;
+
+export const EDITABLE_LEAF_SELECTOR =
+  "[data-bind], [data-nested], [data-list], [data-nested-list], [data-aside], [data-aside-social], [data-ce-ready='true'], [contenteditable='true'], blockquote, figcaption";
+
+const NESTED_EDITABLE_DESCENDANT_SELECTOR =
+  "[data-bind], [data-nested], [data-list], [data-nested-list], [data-aside], [data-aside-social]";
 
 export const FALLBACK_SELECTABLE_SELECTOR = "a, button, h1, h2, h3, h4, p, figure, img";
+
+function humanizeFieldName(raw: string): string {
+  const spaced = raw
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ")
+    .trim();
+  if (!spaced) return "";
+  return spaced
+    .split(/\s+/)
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (["CTA", "UID", "ID", "OS", "HUD", "FAQ", "URL"].includes(upper)) return upper;
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
+function getEditableLeafMeta(el: HTMLElement): { key: string; label: string } {
+  const d = el.dataset;
+  const tag = el.tagName.toLowerCase();
+
+  let rawKey = tag;
+  let label = "";
+
+  if (d.bind) {
+    rawKey = d.bind;
+    label = humanizeFieldName(d.bind);
+  } else if (d.nestedList) {
+    rawKey = `${d.nestedList}-${d.field || "item"}-${d.idx ?? "0"}-${d.subIdx ?? "0"}`;
+    label = humanizeFieldName(d.field || d.nestedList);
+  } else if (d.nested) {
+    rawKey = `${d.nested}-${d.field || "item"}-${d.idx ?? "0"}`;
+    label = humanizeFieldName(d.field || d.nested);
+  } else if (d.list) {
+    rawKey = `${d.list}-${d.idx ?? "0"}`;
+    label = humanizeFieldName(d.list);
+  } else if (d.aside) {
+    rawKey = `aside-${d.aside}`;
+    label = humanizeFieldName(d.aside);
+  } else if (d.asideSocial !== undefined) {
+    rawKey = `aside-social-${d.asideSocial}`;
+    label = "Sidebar Social";
+  } else if (tag === "blockquote") {
+    rawKey = "blockquote";
+    label = "Quote";
+  } else if (tag === "figcaption") {
+    rawKey = "figcaption";
+    label = "Caption";
+  }
+
+  const key = rawKey.replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "") || "leaf";
+  if (!label) {
+    label =
+      tag === "a"
+        ? "Link"
+        : tag === "button"
+          ? "Button"
+          : tag.startsWith("h")
+            ? "Heading"
+            : tag === "strong" || tag === "b"
+              ? "Label"
+              : tag === "small"
+                ? "Caption"
+                : "Text";
+  }
+
+  return { key, label };
+}
 
 /**
  * Tags every manipulable element inside `.pf-section-wrap` and `.pf-sticky-aside`
@@ -170,17 +321,42 @@ export function tagCanvasElements(canvasEl: HTMLElement): HTMLElement[] {
         if (el.tagName === "A" || el.tagName === "IMG") {
           el.setAttribute("draggable", "false");
         }
+        if (el.matches(DEDICATED_IMAGE_CONTAINER_SELECTOR)) {
+          el.querySelectorAll("img").forEach((img) => img.setAttribute("draggable", "false"));
+        }
         tagged.push(el);
       });
     });
 
-    // Universal catch-all so no button, link, heading, paragraph, or image is ever unclickable
+    // Universal editable-leaf pass: guarantees 100% of bound/editable text, labels,
+    // captions, metrics, tags, and quotes across all 15 templates are selectable & editable.
+    const edKeyCounts = new Map<string, number>();
+    container.querySelectorAll<HTMLElement>(EDITABLE_LEAF_SELECTOR).forEach((el) => {
+      if (el.dataset.elId) return;
+      if (el.closest(STUDIO_CHROME_SELECTOR)) return;
+      if (el.querySelector(NESTED_EDITABLE_DESCENDANT_SELECTOR)) return;
+      const { key, label } = getEditableLeafMeta(el);
+      const keyIdx = edKeyCounts.get(key) ?? 0;
+      edKeyCounts.set(key, keyIdx + 1);
+      el.dataset.elId = `${prefix}__ed-${key}_${keyIdx}`;
+      el.dataset.elLabel = label;
+      if (el.tagName === "A" || el.tagName === "IMG") {
+        el.setAttribute("draggable", "false");
+      }
+      tagged.push(el);
+    });
+
+    // Universal catch-all so no button, link, heading, paragraph, or standalone image is ever unclickable
     let autoIdx = 0;
     container.querySelectorAll<HTMLElement>(FALLBACK_SELECTABLE_SELECTOR).forEach((el) => {
       if (el.dataset.elId) return;
       if (el.closest(STUDIO_CHROME_SELECTOR)) return;
-      // Skip inner nodes inside already-tagged compact atomic widgets (e.g. inside a button or portrait box upload button)
       if (el.classList.contains("pf-upload-overlay")) return;
+      // Do not shadow already-tagged image containers or compact avatar widgets with a separate inner <img> target
+      if (el.tagName === "IMG" && el.parentElement?.closest(EMBEDDED_IMG_OWNER_SELECTOR)) {
+        el.setAttribute("draggable", "false");
+        return;
+      }
       const cleanTag = el.tagName.toLowerCase();
       el.dataset.elId = `${prefix}__auto-${cleanTag}_${autoIdx++}`;
       el.dataset.elLabel =

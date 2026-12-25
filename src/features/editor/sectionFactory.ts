@@ -267,7 +267,17 @@ export const ROLE_DATA: Record<string, any> = {
    ========================================================================== */
 
 let secIdCounter = 1;
-const nextSecId = () => `sec_${secIdCounter++}`;
+const nextSecId = () =>
+  `sec_${Date.now().toString(36)}_${secIdCounter++}_${Math.random().toString(36).slice(2, 6)}`;
+
+export function generateUniqueSectionId(existingIds: Iterable<string>): string {
+  const taken = new Set(existingIds);
+  let candidate = nextSecId();
+  while (taken.has(candidate)) {
+    candidate = nextSecId();
+  }
+  return candidate;
+}
 
 export function createSection(type: string, overrides: Record<string, any> = {}): SectionInstance {
   const r = ROLE_DATA.engineer;

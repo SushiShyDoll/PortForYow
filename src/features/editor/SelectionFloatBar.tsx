@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import {
+  cloneCorners,
+  createUniformCorners,
+  resolveEffectiveCorners,
+} from "@/engines/canvas/cornerEngine";
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
 import { useEditorStore, type SubPartKind } from "@/stores/editorStore";
@@ -101,6 +106,7 @@ export function SelectionFloatBar() {
   const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
   const toggleGroupSelectedElements = useEditorStore((s) => s.toggleGroupSelectedElements);
   const focusInspectorSection = useEditorStore((s) => s.focusInspectorSection);
+  const setCornerEditMode = useEditorStore((s) => s.setCornerEditMode);
   const setCopiedStyle = useEditorStore((s) => s.setCopiedStyle);
   const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
   const showToast = useEditorStore((s) => s.showToast);
@@ -166,6 +172,7 @@ export function SelectionFloatBar() {
       borderWidth: primaryOv.borderWidth,
       borderStyle: primaryOv.borderStyle,
       radius: primaryOv.radius,
+      corners: primaryOv.corners ? cloneCorners(primaryOv.corners) : undefined,
       shadow: primaryOv.shadow,
       opacity: primaryOv.opacity,
       fontFamily: primaryOv.fontFamily,
@@ -673,21 +680,62 @@ export function SelectionFloatBar() {
             </div>
           )}
 
-          {pop === "radius" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.74rem", fontWeight: 700 }}>
-                <span>Corner Rounding</span>
-                <span>{primaryOv.radius ?? 0}px</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={48}
-                value={primaryOv.radius ?? 0}
-                onChange={(e) => applyPatch({ radius: Number(e.target.value) })}
-              />
-            </div>
-          )}
+          {pop === "radius" &&
+            (() => {
+              const canvas =
+                document.getElementById("portfolioCanvas") ??
+                document.querySelector<HTMLElement>(".pf-canvas");
+              const primaryNode = primaryId
+                ? canvas?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(primaryId)}"]`) ??
+                  null
+                : null;
+              const eff = resolveEffectiveCorners(primaryOv, primaryNode);
+              const curVal = eff.topLeft.unit === "px" ? eff.topLeft.value : 0;
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      fontSize: "0.74rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    <span>Corner Rounding</span>
+                    <span>
+                      {eff.topLeft.value}
+                      {eff.topLeft.unit}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={80}
+                    value={Math.min(80, curVal)}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      applyPatch({
+                        radius: undefined,
+                        corners: createUniformCorners(val > 0 ? "rounded" : "square", val, "px", true),
+                      });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="seg-btn"
+                    style={{ width: "100%", fontSize: "0.7rem", padding: "5px 8px" }}
+                    onClick={() => {
+                      setPop(null);
+                      setCornerEditMode(true);
+                      focusInspectorSection("corners");
+                    }}
+                  >
+                    Customize Individual Corners →
+                  </button>
+                </div>
+              );
+            })()}
 
           {pop === "opacity" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

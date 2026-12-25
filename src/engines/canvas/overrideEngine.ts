@@ -1,4 +1,10 @@
 import type { ElementOverride, ResponsiveElementOverrides } from "@/types/editor";
+import {
+  boxShadowToDropShadow,
+  computeCornerCss,
+  computeInnerImageCornerCss,
+} from "./cornerEngine";
+import { DEDICATED_IMAGE_CONTAINER_SELECTOR } from "./elementTargets";
 export {
   APP_ICONS,
   APP_ICON_LIST,
@@ -70,6 +76,24 @@ export const GRADIENT_SWATCHES = [
   { name: "Rose Velvet", value: "linear-gradient(135deg, #E11D48 0%, #8B5CF6 100%)" },
 ];
 
+const IMAGE_FRAME_WRAPPER_SELECTORS = DEDICATED_IMAGE_CONTAINER_SELECTOR;
+
+function getPairedImageFrame(el: HTMLElement): HTMLElement | null {
+  if (el.tagName !== "IMG") return null;
+  const parent = el.parentElement;
+  if (!parent) return null;
+  return parent.matches(IMAGE_FRAME_WRAPPER_SELECTORS) ? parent : null;
+}
+
+function getDirectChildImage(el: HTMLElement): HTMLImageElement | null {
+  if (!el.matches(IMAGE_FRAME_WRAPPER_SELECTORS)) return null;
+  for (let i = 0; i < el.children.length; i++) {
+    const child = el.children[i];
+    if (child.tagName === "IMG") return child as HTMLImageElement;
+  }
+  return null;
+}
+
 export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefined): void {
   const x = ov?.x ?? 0;
   const y = ov?.y ?? 0;
@@ -111,8 +135,68 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
     el.style.borderWidth = "";
   }
 
-  el.style.borderRadius = ov?.radius != null ? `${ov.radius}px` : "";
-  el.style.boxShadow = ov?.shadow || "";
+  const cornerTarget =
+    el.classList.contains("free-el-icon")
+      ? (el.querySelector<HTMLElement>(".pf-app-icon-link") ?? el)
+      : el;
+  const pairedFrame = getPairedImageFrame(el);
+  const directChildImg = getDirectChildImage(el);
+
+  if (ov?.corners) {
+    const cornerCss = computeCornerCss(ov.corners);
+    cornerTarget.style.borderRadius = cornerCss.borderRadius;
+    cornerTarget.style.clipPath = cornerCss.clipPath;
+    if (cornerCss.needsOverflowClip) {
+      cornerTarget.style.overflow = "hidden";
+    } else {
+      cornerTarget.style.overflow = "";
+    }
+    // For padded image frames (e.g. `.zen-portrait-frame` with an 8px mat), curve/bevel the inner <img> concentrically
+    if (directChildImg) {
+      const pad =
+        typeof window !== "undefined"
+          ? parseFloat(window.getComputedStyle(el).paddingTop || "0") || 0
+          : 0;
+      if (pad > 0) {
+        const innerCss = computeInnerImageCornerCss(ov.corners, pad);
+        directChildImg.style.borderRadius = innerCss.borderRadius;
+        directChildImg.style.clipPath = innerCss.clipPath;
+      } else {
+        directChildImg.style.borderRadius = "";
+        directChildImg.style.clipPath = "";
+      }
+    }
+    if (pairedFrame) {
+      pairedFrame.dataset.cornerDrivenByImg = el.dataset.elId || "1";
+      pairedFrame.style.borderRadius = cornerCss.borderRadius;
+      pairedFrame.style.clipPath = cornerCss.clipPath;
+      pairedFrame.style.overflow = cornerCss.needsOverflowClip ? "hidden" : "";
+    }
+    if (cornerCss.hasBevel && ov.shadow) {
+      const ds = boxShadowToDropShadow(ov.shadow);
+      el.style.boxShadow = "";
+      el.style.filter = ds || "";
+    } else {
+      el.style.boxShadow = ov.shadow || "";
+      el.style.filter = "";
+    }
+  } else {
+    cornerTarget.style.borderRadius = ov?.radius != null ? `${ov.radius}px` : "";
+    cornerTarget.style.clipPath = "";
+    cornerTarget.style.overflow = "";
+    if (directChildImg) {
+      directChildImg.style.borderRadius = "";
+      directChildImg.style.clipPath = "";
+    }
+    if (pairedFrame && pairedFrame.dataset.cornerDrivenByImg === (el.dataset.elId || "1")) {
+      delete pairedFrame.dataset.cornerDrivenByImg;
+      pairedFrame.style.borderRadius = ov?.radius != null ? `${ov.radius}px` : "";
+      pairedFrame.style.clipPath = "";
+      pairedFrame.style.overflow = "";
+    }
+    el.style.boxShadow = ov?.shadow || "";
+    el.style.filter = "";
+  }
   el.style.fontSize = ov?.fontSize ? `${ov.fontSize}px` : "";
   el.style.fontFamily = ov?.fontFamily || "";
   el.style.fontWeight = ov?.fontWeight ? String(ov.fontWeight) : "";
@@ -170,8 +254,34 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
           `border-color:${ov.border}!important;border-style:${ov.borderStyle || "solid"};border-width:${ov.borderWidth || 1.5}px`
         );
       }
-      if (ov.radius != null) decls.push(`border-radius:${ov.radius}px!important`);
-      if (ov.shadow) decls.push(`box-shadow:${ov.shadow}!important`);
+      let extraIconCornerRule = "";
+      if (ov.corners) {
+        const cornerCss = computeCornerCss(ov.corners);
+        decls.push(`border-radius:${cornerCss.borderRadius}!important`);
+        if (cornerCss.clipPath) {
+          decls.push(`clip-path:${cornerCss.clipPath}!important`);
+        }
+        if (cornerCss.needsOverflowClip) {
+          decls.push(`overflow:hidden!important`);
+        }
+        if (cornerCss.hasBevel && ov.shadow) {
+          const ds = boxShadowToDropShadow(ov.shadow);
+          if (ds) decls.push(`filter:${ds}!important`);
+        } else if (ov.shadow) {
+          decls.push(`box-shadow:${ov.shadow}!important`);
+        }
+        const iconDecls = [`border-radius:${cornerCss.borderRadius}!important`];
+        if (cornerCss.clipPath) iconDecls.push(`clip-path:${cornerCss.clipPath}!important`);
+        if (cornerCss.needsOverflowClip) iconDecls.push(`overflow:hidden!important`);
+        const frameDecls = iconDecls.join(";");
+        const zenInnerCss = computeInnerImageCornerCss(ov.corners, 8);
+        const zenInnerDecls = [`border-radius:${zenInnerCss.borderRadius}!important`];
+        if (zenInnerCss.clipPath) zenInnerDecls.push(`clip-path:${zenInnerCss.clipPath}!important`);
+        extraIconCornerRule = `\n.pf-canvas [data-el-id="${id}"].free-el-icon > .pf-app-icon-link{${frameDecls}}\n.pf-canvas .zen-portrait-frame[data-el-id="${id}"] > img{${zenInnerDecls.join(";")}}\n.pf-canvas :is(${IMAGE_FRAME_WRAPPER_SELECTORS}):has(> img[data-el-id="${id}"]){${frameDecls}}`;
+      } else {
+        if (ov.radius != null) decls.push(`border-radius:${ov.radius}px!important`);
+        if (ov.shadow) decls.push(`box-shadow:${ov.shadow}!important`);
+      }
       if (ov.opacity != null && ov.opacity !== 100) {
         decls.push(`opacity:${op}${hasAnim ? "" : "!important"}`);
       }
@@ -184,7 +294,7 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
       if (ov.align) decls.push(`text-align:${ov.align}!important`);
       if (ov.hidden) decls.push(`display:none!important`);
 
-      return decls.length ? `.pf-canvas [data-el-id="${id}"]{${decls.join(";")}}` : "";
+      return decls.length ? `.pf-canvas [data-el-id="${id}"]{${decls.join(";")}}${extraIconCornerRule}` : "";
     })
     .filter(Boolean)
     .join("\n");
