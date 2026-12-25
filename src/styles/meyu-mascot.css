@@ -1,0 +1,136 @@
+/* ==========================================================================
+   MEYU — Reusable Mascot Component Stylesheet
+   Supports both React `.meyu-mascot` and legacy `<meyu-mascot>` elements.
+   ========================================================================== */
+
+.meyu-mascot,
+meyu-mascot {
+  --meyu-width: auto;
+  --meyu-height: auto;
+  --meyu-max-width: 100%;
+  --meyu-max-height: none;
+  --meyu-fit: contain;
+  --meyu-shadow: none;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: var(--meyu-width);
+  height: var(--meyu-height);
+  max-width: var(--meyu-max-width);
+  max-height: var(--meyu-max-height);
+  line-height: 0;
+  vertical-align: middle;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.meyu-mascot .meyu-mascot-img,
+meyu-mascot .meyu-mascot-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: var(--meyu-fit);
+  object-position: center bottom;
+  filter: var(--meyu-shadow);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meyu-mascot[data-shadow="soft"],
+meyu-mascot[shadow="soft"] {
+  --meyu-shadow: drop-shadow(0 14px 18px rgba(30, 34, 38, 0.14));
+}
+
+.meyu-mascot[data-shadow="subtle"],
+meyu-mascot[shadow="subtle"] {
+  --meyu-shadow: drop-shadow(0 6px 10px rgba(30, 34, 38, 0.12));
+}
+
+.meyu-mascot[data-shadow="dark"],
+meyu-mascot[shadow="dark"] {
+  --meyu-shadow: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.38));
+}
+
+.meyu-mascot[data-animation="float"] .meyu-mascot-img,
+meyu-mascot[animation="float"] .meyu-mascot-img {
+  animation: meyuFloat 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.meyu-mascot[data-animation="breathe"] .meyu-mascot-img,
+meyu-mascot[animation="breathe"] .meyu-mascot-img {
+  animation: meyuBreathe 4.2s ease-in-out infinite;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.meyu-mascot[data-animation="nod"] .meyu-mascot-img,
+meyu-mascot[animation="nod"] .meyu-mascot-img {
+  animation: meyuNod 2.6s ease-in-out infinite;
+  transform-origin: center 70%;
+}
+
+.meyu-mascot[data-animation="celebrate"] .meyu-mascot-img,
+meyu-mascot[animation="celebrate"] .meyu-mascot-img {
+  animation: meyuCelebrate 1.8s cubic-bezier(0.22, 1, 0.36, 1) 1,
+    meyuFloat 5.5s ease-in-out 1.8s infinite;
+  transform-origin: center bottom;
+}
+
+.meyu-mascot[data-animation="tilt"] .meyu-mascot-img,
+meyu-mascot[animation="tilt"] .meyu-mascot-img {
+  animation: meyuTilt 3.2s ease-in-out infinite;
+  transform-origin: center 75%;
+}
+
+.meyu-mascot[data-animation="pop"] .meyu-mascot-img,
+meyu-mascot[animation="pop"] .meyu-mascot-img {
+  animation: meyuPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes meyuFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes meyuBreathe {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-2px) scale(1.018); }
+}
+
+@keyframes meyuNod {
+  0%, 100% { transform: rotate(0deg) translateY(0px); }
+  35% { transform: rotate(-2.5deg) translateY(-2px); }
+  70% { transform: rotate(2deg) translateY(0px); }
+}
+
+@keyframes meyuCelebrate {
+  0% { transform: translateY(6px) scale(0.92); }
+  40% { transform: translateY(-8px) scale(1.04); }
+  68% { transform: translateY(0px) scale(0.99); }
+  100% { transform: translateY(0px) scale(1); }
+}
+
+@keyframes meyuTilt {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-3.5deg); }
+}
+
+@keyframes meyuPop {
+  from { opacity: 0; transform: scale(0.88) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meyu-mascot .meyu-mascot-img,
+  meyu-mascot .meyu-mascot-img {
+    animation: none !important;
+    transition: none !important;
+  }
+}
