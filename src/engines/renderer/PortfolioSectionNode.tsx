@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
-import type { RenderContext } from "@/engines/canvas/sectionRenderer";
 import { buildSectionWrapperStyle } from "@/features/editor/sectionManager";
 import type { EditorDevice, SectionInstance } from "@/types/editor";
+import type { RenderContext } from "./navHelpers";
 import { getReactSectionRenderer } from "./SectionRendererRegistry";
 
 export interface PortfolioSectionNodeProps {

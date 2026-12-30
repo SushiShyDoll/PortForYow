@@ -2,10 +2,6 @@ import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } fro
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { isAllowedUploadImageFile } from "@/domain/security/sanitizers";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
-import {
-  downloadStandaloneHtml,
-  downloadStandaloneHtmlWithAssets,
-} from "@/engines/export/standaloneExporter";
 import { collectAssetIdsFromValue } from "@/services/assets/assetResolver";
 import { useAuth } from "@/features/auth/AuthContext";
 import { SelectionFloatBar } from "@/features/editor/SelectionFloatBar";
@@ -365,32 +361,42 @@ export function StudioPage() {
       return;
     }
     const snap = useEditorStore.getState().serializeSnapshot();
-    if (collectAssetIdsFromValue(snap).size > 0) {
-      void downloadStandaloneHtmlWithAssets(snap).then(({ filename, failedAssetIds }) => {
+    void import("@/engines/export/standaloneExporter")
+      .then(({ downloadStandaloneHtml, downloadStandaloneHtmlWithAssets }) => {
+        if (collectAssetIdsFromValue(snap).size > 0) {
+          return downloadStandaloneHtmlWithAssets(snap).then(({ filename, failedAssetIds }) => {
+            showToast({
+              pose: failedAssetIds.length > 0 ? "confused" : "celebrating",
+              tone: failedAssetIds.length > 0 ? "info" : "success",
+              title:
+                failedAssetIds.length > 0
+                  ? `Portfolio exported (${failedAssetIds.length} asset skipped)`
+                  : "Portfolio exported!",
+              message:
+                failedAssetIds.length > 0
+                  ? `Saved ${filename}. Re-open Studio online and retry if any private assets were skipped.`
+                  : `Saved ${filename} — self-contained HTML/CSS/JS with inlined assets ready to host anywhere.`,
+              duration: 3800,
+            });
+          });
+        }
+        const filename = downloadStandaloneHtml(snap);
         showToast({
-          pose: failedAssetIds.length > 0 ? "confused" : "celebrating",
-          tone: failedAssetIds.length > 0 ? "info" : "success",
-          title:
-            failedAssetIds.length > 0
-              ? `Portfolio exported (${failedAssetIds.length} asset skipped)`
-              : "Portfolio exported!",
-          message:
-            failedAssetIds.length > 0
-              ? `Saved ${filename}. Re-open Studio online and retry if any private assets were skipped.`
-              : `Saved ${filename} — self-contained HTML/CSS/JS with inlined assets ready to host anywhere.`,
-          duration: 3800,
+          pose: "celebrating",
+          tone: "success",
+          title: "Portfolio exported!",
+          message: `Saved ${filename} — standalone HTML/CSS/JS ready to host anywhere.`,
+          duration: 3600,
+        });
+      })
+      .catch(() => {
+        showToast({
+          pose: "confused",
+          tone: "error",
+          title: "Export failed to load",
+          message: "Could not load the standalone exporter bundle. Please try again.",
         });
       });
-      return;
-    }
-    const filename = downloadStandaloneHtml(snap);
-    showToast({
-      pose: "celebrating",
-      tone: "success",
-      title: "Portfolio exported!",
-      message: `Saved ${filename} — standalone HTML/CSS/JS ready to host anywhere.`,
-      duration: 3600,
-    });
   };
 
   useEffect(() => {

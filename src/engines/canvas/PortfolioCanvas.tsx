@@ -28,7 +28,7 @@ import {
   type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
-import type { RenderContext } from "@/engines/canvas/sectionRenderer";
+import type { RenderContext } from "@/engines/renderer/navHelpers";
 import { PortfolioSectionNode } from "@/engines/renderer/PortfolioSectionNode";
 import { StickySidebarView } from "@/engines/renderer/StickySidebarView";
 import {

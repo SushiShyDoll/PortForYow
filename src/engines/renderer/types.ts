@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
-import type { RenderContext } from "@/engines/canvas/sectionRenderer";
 import type { SectionInstance } from "@/types/editor";
+import type { RenderContext } from "./navHelpers";
 
 export interface SectionRenderProps {
   sec: SectionInstance;

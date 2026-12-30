@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { sanitizeDomId } from "@/domain/security/sanitizers";
-import { getNavLinksFromSections, type RenderContext } from "@/engines/canvas/sectionRenderer";
 import { isHexDark } from "@/features/editor/themeUtils";
+import { getNavLinksFromSections, type RenderContext } from "./navHelpers";
 import { ceProps, rawText, resolveSafeImageUrl, SafeImg } from "./renderHelpers";
 
 export interface StickySidebarViewProps {

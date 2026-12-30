@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { memo } from "react";
 import { sanitizeDomId, sanitizeHref } from "@/domain/security/sanitizers";
-import { resolveNavOptions } from "@/engines/canvas/sectionRenderer";
 import { isHexDark } from "@/features/editor/themeUtils";
+import { resolveNavOptions } from "../navHelpers";
 import { ceProps, rawText, resolveSafeImageUrl, SafeImg, textVal } from "../renderHelpers";
 import type { SectionRenderProps } from "../types";
 

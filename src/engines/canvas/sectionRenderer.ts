@@ -6,11 +6,16 @@ import {
   sanitizeHref,
   sanitizeImageUrl,
 } from "@/domain/security/sanitizers";
+import {
+  getNavLinksFromSections,
+  resolveNavOptions,
+  type RenderContext,
+} from "@/engines/renderer/navHelpers";
 import { isHexDark } from "@/features/editor/themeUtils";
 import { extractAssetId, resolveAssetUrlSync } from "@/services/assets/assetResolver";
-import type { SectionInstance, SidebarData, ThemeConfig } from "@/types/editor";
+import type { SectionInstance } from "@/types/editor";
 
-export { escapeHtml };
+export { escapeHtml, getNavLinksFromSections, resolveNavOptions, type RenderContext };
 
 function _resolveSafeImgUrl(src: unknown, isExport = false): string {
   const assetId = extractAssetId(src);
@@ -31,78 +36,6 @@ function _renderSafeImg(src: unknown, alt: unknown, fallbackHtml = "", isExport 
   if (!safeSrc) return fallbackHtml;
   const assetAttr = !isExport && assetId ? ` data-asset-id="${escapeHtml(assetId)}"` : "";
   return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}"${assetAttr} />`;
-}
-
-export interface RenderContext {
-  sections: SectionInstance[];
-  theme: ThemeConfig;
-  sidebarData: SidebarData;
-  isEdit: boolean;
-  isExport?: boolean;
-}
-
-export function getNavLinksFromSections(ctx: RenderContext): { id: string; label: string }[] {
-  const labelMap: Record<string, string> = {
-    bento: "Overview",
-    "deck-hero": "Home",
-    "os-desktop": "Desktop",
-    "broadsheet-hero": "Edition",
-    "terminal-hero": "Shell",
-    "brutal-hero": "Zine",
-    "zen-hero": "Monograph",
-    "polaroid-board": "Desk",
-    "cyber-hero": "HUD",
-    about: "About",
-    projects: "Projects",
-    services: "Services",
-    experience: "Experience",
-    masonry: "Gallery",
-    "index-table": "Archive",
-    skills: "Skills",
-    technologies: "Tech",
-    certifications: "Certs",
-    "faq-split": "FAQ",
-    contact: "Contact",
-    "statement-footer": "Contact",
-  };
-  const seen = new Set();
-  const out: { id: string; label: string }[] = [];
-  ctx.sections.forEach((s: any) => {
-    const label = labelMap[s.type];
-    if (!label || seen.has(label)) return;
-    seen.add(label);
-    out.push({
-      id: s.type === "contact" || s.type === "statement-footer" ? "pf-contact" : s.id,
-      label,
-    });
-  });
-  return out;
-}
-
-export function resolveNavOptions(sec: SectionInstance, ctx: RenderContext, targetCount = 4): { label: string; href: string }[] {
-  if (Array.isArray(sec.data.navItems) && sec.data.navItems.length > 0) {
-    return sec.data.navItems;
-  }
-  const base = getNavLinksFromSections(ctx)
-    .filter((l: any) => l.label !== "Contact")
-    .map((l: any) => ({ label: l.label, href: `#${l.id}` }));
-
-  const fallbacks = [
-    { label: "Home", href: "#top" },
-    { label: "Work", href: "#top" },
-    { label: "About", href: "#top" },
-    { label: "Services", href: "#top" },
-    { label: "Resume", href: "#top" },
-  ];
-  const used = new Set(base.map((b: any) => b.label.toLowerCase()));
-  for (const fb of fallbacks) {
-    if (base.length >= targetCount) break;
-    if (!used.has(fb.label.toLowerCase())) {
-      base.push(fb);
-      used.add(fb.label.toLowerCase());
-    }
-  }
-  return base.slice(0, targetCount);
 }
 
 export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): string {
