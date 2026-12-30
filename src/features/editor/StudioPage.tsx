@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { isAllowedUploadImageFile } from "@/domain/security/sanitizers";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
@@ -9,8 +9,14 @@ import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
-import { VersionHistoryModal } from "@/features/editor/VersionHistoryModal";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
+
+const VersionHistoryModal = lazy(() =>
+  import("@/features/editor/VersionHistoryModal").then((m) => ({ default: m.VersionHistoryModal }))
+);
+const AuditModal = lazy(() =>
+  import("@/features/editor/AuditModal").then((m) => ({ default: m.AuditModal }))
+);
 import {
   isR2AssetEngineEnabled,
   uploadFileToAssetEngine,
@@ -38,6 +44,7 @@ export function StudioPage() {
   const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
   const [customZoom, setCustomZoom] = useState<number>(0.68);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [zipExportState, setZipExportState] = useState<{
     busy: boolean;
     percent: number;
@@ -804,6 +811,16 @@ export function StudioPage() {
               >
                 Copy Handle
               </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => {
+                  setPublishModalOpen(false);
+                  setAuditModalOpen(true);
+                }}
+              >
+                Run Audit
+              </button>
               <button type="button" className="btn-deploy" onClick={handleExportZip}>
                 Download ZIP
               </button>
@@ -975,11 +992,21 @@ export function StudioPage() {
         </div>
       )}
 
-      <VersionHistoryModal
-        open={versionHistoryOpen}
-        portfolioId={useEditorStore.getState().activePortfolioId}
-        onClose={() => setVersionHistoryOpen(false)}
-      />
+      {versionHistoryOpen && (
+        <Suspense fallback={null}>
+          <VersionHistoryModal
+            open={versionHistoryOpen}
+            portfolioId={useEditorStore.getState().activePortfolioId}
+            onClose={() => setVersionHistoryOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {auditModalOpen && (
+        <Suspense fallback={null}>
+          <AuditModal open={auditModalOpen} onClose={() => setAuditModalOpen(false)} />
+        </Suspense>
+      )}
 
       {pendingConflict && (
         <div
