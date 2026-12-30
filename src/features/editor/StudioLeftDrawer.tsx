@@ -107,7 +107,7 @@ const SECTION_CATEGORIES: SectionCategory[] = [
     dot: "□",
     label: "Blank Sections",
     items: [
-      { type: "blank-section", icon: "□", name: "Blank Full Section", desc: "Empty full-width container for free composition" },
+      { type: "blank-full", icon: "□", name: "Blank Full Section", desc: "Empty full-width container for free composition" },
       { type: "blank-hero", icon: "▯", name: "Blank Hero", desc: "Tall empty hero frame" },
       { type: "blank-navbar", icon: "▭", name: "Blank Navbar", desc: "Minimal empty header bar" },
       { type: "blank-footer", icon: "▬", name: "Blank Footer", desc: "Minimal empty footer bar" },

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { sanitizeCssColor, sanitizeDomId } from "@/domain/security/sanitizers";
 import { generateUniqueSectionId } from "@/features/editor/sectionFactory";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
@@ -268,7 +269,8 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   const adv = readSectionAdvanced(sec);
   const decls: string[] = [`--pf-col-span:${lay.colSpan || 12}`];
 
-  if (app.bgColor) decls.push(`background:${app.bgColor}`);
+  const safeBgColor = sanitizeCssColor(app.bgColor);
+  if (safeBgColor) decls.push(`background:${safeBgColor}`);
   if (app.paddingY !== undefined && app.paddingY > 0) {
     decls.push(`padding-top:${app.paddingY}px`, `padding-bottom:${app.paddingY}px`);
   }
@@ -278,7 +280,7 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   if (app.spacingBottom !== undefined && app.spacingBottom > 0) {
     decls.push(`margin-bottom:${app.spacingBottom}px`);
   }
-  if (app.contentAlign && app.contentAlign !== "auto") {
+  if (app.contentAlign && app.contentAlign !== "auto" && /^(left|center|right)$/.test(app.contentAlign)) {
     decls.push(`text-align:${app.contentAlign}`);
   }
   if (adv.hidden) {
@@ -286,7 +288,7 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   }
 
   const rules: string[] = [];
-  const escapedId = sec.id.replace(/"/g, '\\"');
+  const escapedId = sanitizeDomId(sec.id);
   if (lay.desktopMaxWidth && lay.desktopMaxWidth !== "full") {
     const mw = DESKTOP_MAX_WIDTH_MAP[lay.desktopMaxWidth];
     if (mw) {

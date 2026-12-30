@@ -1,4 +1,12 @@
 import {
+  escapeHtml,
+  sanitizeCssColor,
+  sanitizeCssValue,
+  sanitizeDomId,
+  sanitizeHref,
+  sanitizeImageUrl,
+} from "@/domain/security/sanitizers";
+import {
   buildExportOverridesCss,
   getAppIconMeta,
   normalizeUserUrl,
@@ -7,7 +15,6 @@ import {
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
 import {
-  escapeHtml,
   renderSectionContent,
   renderStickySidebarHtml,
   type RenderContext,
@@ -284,9 +291,15 @@ function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][]
 }
 
 function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): string {
+  const safeCx = Number.isFinite(el.cx) ? Number(el.cx) : 0;
+  const safeX = Number.isFinite(el.x) ? Number(el.x) : 0;
+  const safeY = Number.isFinite(el.y) ? Number(el.y) : 0;
+  const safeWidth = (fallback: number) =>
+    Number.isFinite(el.width) && Number(el.width) > 0 ? Number(el.width) : fallback;
   const leftCss =
-    useCenterAnchor && el.cx !== undefined ? `calc(50% + ${el.cx}px)` : `${el.x}px`;
-  const pos = `position:absolute;left:${leftCss};top:${el.y}px;z-index:25;`;
+    useCenterAnchor && el.cx !== undefined ? `calc(50% + ${safeCx}px)` : `${safeX}px`;
+  const pos = `position:absolute;left:${leftCss};top:${safeY}px;z-index:25;`;
+  const safeId = escapeHtml(sanitizeDomId(el.id));
   if (el.kind === "icon") {
     const meta = getAppIconMeta(String(el.appKey || "website"));
     const shape = (el.iconShape as IconShape) || "circle";
@@ -299,27 +312,32 @@ function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): strin
       el.iconBg ? String(el.iconBg) : undefined,
       el.iconFg ? String(el.iconFg) : undefined
     );
-    const href = escapeHtml(normalizeUserUrl(el.href, meta.key) || meta.placeholder);
-    const shapeCls = shape !== "circle" ? ` shape-${shape}` : "";
-    const borderCss = vis.border ? `;border:${escapeHtml(vis.border)}` : "";
-    return `<div class="free-el free-el-icon" data-el-id="${escapeHtml(el.id)}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(vis.bg)};--icon-fg:${escapeHtml(vis.fg)}${borderCss}">${vis.svg}</a></div>`;
+    const href = escapeHtml(sanitizeHref(normalizeUserUrl(el.href, meta.key) || meta.placeholder));
+    const shapeCls = shape !== "circle" ? ` shape-${escapeHtml(shape)}` : "";
+    const safeBorder = vis.border ? sanitizeCssValue(vis.border) : "";
+    const borderCss = safeBorder ? `;border:${escapeHtml(safeBorder)}` : "";
+    const safeBg = sanitizeCssColor(vis.bg) || "transparent";
+    const safeFg = sanitizeCssColor(vis.fg) || "currentColor";
+    return `<div class="free-el free-el-icon" data-el-id="${safeId}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(safeBg)};--icon-fg:${escapeHtml(safeFg)}${borderCss}">${vis.svg}</a></div>`;
   }
   if (el.kind === "image" && el.src) {
-    return `<div class="free-el free-el-image" data-el-id="${escapeHtml(el.id)}" style="${pos}width:${el.width ?? 220}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border)"><img src="${escapeHtml(el.src)}" alt="${escapeHtml(el.title || "Portfolio image")}" style="width:100%;display:block" /></div>`;
+    const safeImgSrc = sanitizeImageUrl(el.src);
+    if (!safeImgSrc) return "";
+    return `<div class="free-el free-el-image" data-el-id="${safeId}" style="${pos}width:${safeWidth(220)}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border)"><img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(el.title || "Portfolio image")}" style="width:100%;display:block" /></div>`;
   }
   if (el.kind === "button") {
-    return `<div class="free-el free-el-button" data-el-id="${escapeHtml(el.id)}" style="${pos}padding:10px 20px;border-radius:999px;background:var(--pf-accent);color:var(--pf-on-accent);font-weight:600;font-size:14px">${escapeHtml(el.text || "Explore Work →")}</div>`;
+    return `<div class="free-el free-el-button" data-el-id="${safeId}" style="${pos}padding:10px 20px;border-radius:999px;background:var(--pf-accent);color:var(--pf-on-accent);font-weight:600;font-size:14px">${escapeHtml(el.text || "Explore Work →")}</div>`;
   }
   if (el.kind === "badge") {
-    return `<div class="free-el free-el-badge" data-el-id="${escapeHtml(el.id)}" style="${pos}padding:6px 14px;border-radius:999px;border:1px solid var(--pf-border);background:var(--pf-surface);color:var(--pf-text);font-size:12px;font-weight:600">${escapeHtml(el.text || "✦ Available")}</div>`;
+    return `<div class="free-el free-el-badge" data-el-id="${safeId}" style="${pos}padding:6px 14px;border-radius:999px;border:1px solid var(--pf-border);background:var(--pf-surface);color:var(--pf-text);font-size:12px;font-weight:600">${escapeHtml(el.text || "✦ Available")}</div>`;
   }
   if (el.kind === "card") {
-    return `<div class="free-el free-el-card" data-el-id="${escapeHtml(el.id)}" style="${pos}width:${el.width ?? 240}px;padding:18px;border-radius:var(--pf-radius);border:1px solid var(--pf-border);background:var(--pf-surface);color:var(--pf-text)"><strong style="display:block;margin-bottom:6px">${escapeHtml(el.title || "Card")}</strong><p style="margin:0;font-size:13px;opacity:0.78">${escapeHtml(el.body || "")}</p></div>`;
+    return `<div class="free-el free-el-card" data-el-id="${safeId}" style="${pos}width:${safeWidth(240)}px;padding:18px;border-radius:var(--pf-radius);border:1px solid var(--pf-border);background:var(--pf-surface);color:var(--pf-text)"><strong style="display:block;margin-bottom:6px">${escapeHtml(el.title || "Card")}</strong><p style="margin:0;font-size:13px;opacity:0.78">${escapeHtml(el.body || "")}</p></div>`;
   }
   if (el.kind === "divider") {
-    return `<div class="free-el free-el-divider" data-el-id="${escapeHtml(el.id)}" style="${pos}width:${el.width ?? 280}px;height:2px;background:var(--pf-border)"></div>`;
+    return `<div class="free-el free-el-divider" data-el-id="${safeId}" style="${pos}width:${safeWidth(280)}px;height:2px;background:var(--pf-border)"></div>`;
   }
-  return `<div class="free-el free-el-text" data-el-id="${escapeHtml(el.id)}" style="${pos}font-size:22px;font-weight:700;font-family:var(--pf-font-heading);color:var(--pf-text)">${escapeHtml(el.text || "")}</div>`;
+  return `<div class="free-el free-el-text" data-el-id="${safeId}" style="${pos}font-size:22px;font-weight:700;font-family:var(--pf-font-heading);color:var(--pf-text)">${escapeHtml(el.text || "")}</div>`;
 }
 
 /**
@@ -370,6 +388,16 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
       : "";
 
   const overridesCss = buildExportOverridesCss(snapshot.elementOverrides);
+  const safeBg = sanitizeCssColor(t.bg) || "#F8F7F4";
+  const safeSurface = sanitizeCssColor(t.surface) || "#FFFFFF";
+  const safeText = sanitizeCssColor(t.text) || "#181716";
+  const safeMuted = sanitizeCssColor(t.muted) || "#6B6760";
+  const safeAccent = sanitizeCssColor(t.accent) || "#181716";
+  const safeFirstName = sanitizeCssColor(t.firstName) || safeText;
+  const safeRadius = sanitizeCssValue(t.radius) || "14px";
+  const safeFontBody = sanitizeCssValue(fonts.body) || "Inter, sans-serif";
+  const safeFontHeading = sanitizeCssValue(fonts.heading) || safeFontBody;
+  const safeFontSerif = sanitizeCssValue(fonts.serif) || "Georgia, serif";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -382,8 +410,8 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
   <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
   <style>
 ${studioCssRaw}
-body{background:${t.bg};color:${t.text};height:auto;overflow:auto;margin:0}
-.pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${t.bg};--pf-surface:${t.surface};--pf-header-bg:${hexToRgba(t.bg, 0.92)};--pf-text:${t.text};--pf-muted:${t.muted};--pf-accent:${t.accent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${t.firstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(t.accent, bgDark ? 0.09 : 0.07)};--pf-radius:${t.radius};--pf-font-body:${fonts.body};--pf-font-heading:${fonts.heading};--pf-font-serif:${fonts.serif}}
+body{background:${safeBg};color:${safeText};height:auto;overflow:auto;margin:0}
+.pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${safeBg};--pf-surface:${safeSurface};--pf-header-bg:${hexToRgba(safeBg, 0.92)};--pf-text:${safeText};--pf-muted:${safeMuted};--pf-accent:${safeAccent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${safeFirstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(safeAccent, bgDark ? 0.09 : 0.07)};--pf-radius:${safeRadius};--pf-font-body:${safeFontBody};--pf-font-heading:${safeFontHeading};--pf-font-serif:${safeFontSerif}}
 .pf-canvas [hidden]{display:none !important}
 .pf-blank-adder,.pf-blk-rm,.pf-upload-overlay{display:none !important}
 ${overridesCss}

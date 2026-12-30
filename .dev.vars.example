@@ -1,0 +1,23 @@
+# PortForYow — Local Cloudflare Worker Secret Conventions (.dev.vars.example)
+# Copy this file to `.dev.vars` (gitignored) for local `wrangler dev` testing ONLY.
+# NEVER commit `.dev.vars` or real production secrets to Git.
+# For production, always use `wrangler secret put <NAME>`.
+
+APP_ENV=development
+
+# Zero-Budget MVP Feature Flags
+FLAG_R2_UPLOADS=false
+FLAG_MANAGED_PUBLISH=false
+FLAG_MEYU_LLM=false
+FLAG_BYOA_PUBLISH=false
+FLAG_BETA_INVITE_ONLY=true
+
+# Phase 2+ Server-Side Supabase Verification (uncomment when Phase 2 is approved)
+# SUPABASE_URL=https://<project-ref>.supabase.co
+# SUPABASE_JWT_SECRET=<set-via-wrangler-secret-put-only>
+
+# Phase 2+ Cloudflare R2 Presigned URL Credentials (uncomment when Phase 2 is approved)
+# R2_ACCOUNT_ID=<cloudflare-account-id>
+# R2_BUCKET_NAME=<private-bucket-name>
+# R2_ACCESS_KEY_ID=<bucket-scoped-access-key>
+# R2_SECRET_ACCESS_KEY=<bucket-scoped-secret-key>

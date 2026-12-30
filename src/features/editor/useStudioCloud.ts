@@ -234,17 +234,5 @@ export function useStudioCloud() {
     }
   }, [authLoading, searchParams, user, navigate, setSearchParams, saveToCloud]);
 
-  // Ctrl+S / Cmd+S cloud save shortcut
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void saveToCloud();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [saveToCloud]);
-
   return { saveToCloud };
 }

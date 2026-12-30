@@ -30,7 +30,10 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
 
   const handleDeviceChange = (next: "desktop" | "mobile") => {
     setDevice(next);
-    iframeRef.current?.contentWindow?.postMessage({ type: "pf-embed-device", device: next }, "*");
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "pf-embed-device", device: next },
+      window.location.origin
+    );
   };
 
   if (!item) return null;
@@ -131,7 +134,7 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
               if (device === "mobile") {
                 iframeRef.current?.contentWindow?.postMessage(
                   { type: "pf-embed-device", device: "mobile" },
-                  "*"
+                  window.location.origin
                 );
               }
             }}

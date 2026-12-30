@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
+import { isAllowedUploadImageFile } from "@/domain/security/sanitizers";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
 import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
 import { SelectionFloatBar } from "@/features/editor/SelectionFloatBar";
@@ -61,10 +62,11 @@ export function StudioPage() {
     ]);
   }, []);
 
-  // Listen for iframe device sync when embedded in Marketing InspectModal
+  // Listen for iframe device sync when embedded in Marketing InspectModal (same-origin verified)
   useEffect(() => {
     if (!isEmbed) return;
     const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       if (event.data && event.data.type === "pf-embed-device") {
         setDevice(event.data.device === "mobile" ? "mobile" : "desktop");
       }
@@ -76,6 +78,16 @@ export function StudioPage() {
   // Standard Desktop Editing Keyboard Shortcuts (Figma / Canva / Framer conventions)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      // Save: Ctrl/Cmd + S (single canonical handler across Studio, works even while editing text)
+      if (mod && key === "s") {
+        e.preventDefault();
+        void saveToCloud();
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -87,8 +99,6 @@ export function StudioPage() {
         return;
       }
 
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
       const store = useEditorStore.getState();
 
       // Undo: Ctrl/Cmd + Z
@@ -101,12 +111,6 @@ export function StudioPage() {
       if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
         e.preventDefault();
         redo();
-        return;
-      }
-      // Save: Ctrl/Cmd + S
-      if (mod && key === "s") {
-        e.preventDefault();
-        void saveToCloud();
         return;
       }
 
@@ -257,12 +261,17 @@ export function StudioPage() {
     pendingUploadCbRef.current = null;
     if (!file || !cb) return;
 
-    if (!file.type.startsWith("image/")) {
+    if (!isAllowedUploadImageFile(file.type, file.name)) {
+      const isSvg =
+        file.type.toLowerCase() === "image/svg+xml" ||
+        file.name.toLowerCase().endsWith(".svg");
       showToast({
         pose: "confused",
         tone: "error",
-        title: "That doesn't look like an image",
-        message: "Meyu can place PNG, JPG, WebP, GIF, or SVG images in your portfolio.",
+        title: isSvg ? "SVG uploads are disabled for security" : "Unsupported image format",
+        message: isSvg
+          ? "Please upload a raster image (PNG, JPG, WebP, AVIF, or GIF) instead of raw SVG."
+          : "Meyu supports PNG, JPG, WebP, AVIF, and GIF images in your portfolio.",
       });
       return;
     }
@@ -291,7 +300,7 @@ export function StudioPage() {
     reader.readAsDataURL(file);
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (sections.length === 0 && freeElements.length === 0) {
       showToast({
         pose: "confused",
@@ -304,8 +313,9 @@ export function StudioPage() {
     }
     const clean = slugifyHandle(handle, "your-name");
     setHandle(clean);
+    const saved = await saveToCloud({ statusOverride: "published", silent: true });
+    if (!saved) return;
     setPublishModalOpen(true);
-    void saveToCloud({ statusOverride: "published", silent: true });
   };
 
   const handleExportHtml = () => {
@@ -439,7 +449,7 @@ export function StudioPage() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
         hidden
         onChange={handleImageFileChange}
       />
@@ -620,9 +630,9 @@ export function StudioPage() {
               ✕
             </button>
             <MeyuMascot pose="celebrating" width={104} animation="celebrate" shadow="soft" />
-            <h2 style={{ margin: "12px 0 6px" }}>Your PortForYow is marked Published!</h2>
-            <p style={{ opacity: 0.75, margin: "0 0 16px" }}>
-              Synced to your account with handle:
+            <h2 style={{ margin: "12px 0 6px" }}>Saved & Ready to Share!</h2>
+            <p style={{ opacity: 0.78, margin: "0 0 12px", fontSize: 13.5, lineHeight: 1.5 }}>
+              Your portfolio is synced to your account with reserved handle:
             </p>
             <div
               style={{
@@ -630,12 +640,16 @@ export function StudioPage() {
                 borderRadius: 10,
                 background: "rgba(0,0,0,0.06)",
                 fontFamily: "monospace",
-                marginBottom: 16,
+                marginBottom: 10,
                 wordBreak: "break-all",
               }}
             >
               {publishedUrl}
             </div>
+            <p style={{ opacity: 0.68, margin: "0 0 16px", fontSize: 12, lineHeight: 1.45 }}>
+              Hosted public URLs are launching in a future update. Download your standalone HTML file
+              now to host anywhere immediately.
+            </p>
             <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
               <button
                 type="button"
@@ -645,19 +659,19 @@ export function StudioPage() {
                   showToast({
                     pose: "celebrating",
                     tone: "success",
-                    title: "Copied link",
+                    title: "Copied reserved handle",
                     message: publishedUrl,
                   });
                 }}
               >
-                Copy Link
+                Copy Handle
               </button>
-              <button type="button" className="btn-topbar" onClick={handleExportHtml}>
+              <button type="button" className="btn-deploy" onClick={handleExportHtml}>
                 Download HTML
               </button>
               <button
                 type="button"
-                className="btn-deploy"
+                className="btn-topbar"
                 onClick={() => setPublishModalOpen(false)}
               >
                 Done

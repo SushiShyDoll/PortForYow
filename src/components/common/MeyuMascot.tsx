@@ -25,47 +25,47 @@ const BASE_DIR = "/assets/Meyu";
 export const MEYU_POSES: Record<MeyuPose, PoseMeta> = {
   welcome: {
     id: "welcome",
-    src: `${BASE_DIR}/Meyu_welcome.png`,
+    src: `${BASE_DIR}/Meyu_welcome.webp`,
     alt: "Meyu welcoming you to PortForYow with an open gesture and warm smile",
   },
   presenting: {
     id: "presenting",
-    src: `${BASE_DIR}/Meyu_presenting.png`,
+    src: `${BASE_DIR}/Meyu_presenting.webp`,
     alt: "Meyu presenting portfolio options with a confident smile",
   },
   working: {
     id: "working",
-    src: `${BASE_DIR}/Meyu_working.png`,
+    src: `${BASE_DIR}/Meyu_working.webp`,
     alt: "Meyu sitting with a tablet and stylus, working alongside you on your portfolio",
   },
   encouraging: {
     id: "encouraging",
-    src: `${BASE_DIR}/Meyu_encouraging.png`,
+    src: `${BASE_DIR}/Meyu_encouraging.webp`,
     alt: "Meyu cheering you on with an encouraging smile",
   },
   celebrating: {
     id: "celebrating",
-    src: `${BASE_DIR}/Meyu_celebrating.png`,
+    src: `${BASE_DIR}/Meyu_celebrating.webp`,
     alt: "Meyu happily celebrating your portfolio milestone",
   },
   thinking: {
     id: "thinking",
-    src: `${BASE_DIR}/Meyu_thinking.png`,
+    src: `${BASE_DIR}/Meyu_thinking.webp`,
     alt: "Meyu thoughtfully resting her chin on her hand while working on ideas",
   },
   confused: {
     id: "confused",
-    src: `${BASE_DIR}/Meyu_confused.png`,
+    src: `${BASE_DIR}/Meyu_confused.webp`,
     alt: "Meyu looking gently puzzled while helping resolve an issue",
   },
   sleeping: {
     id: "sleeping",
-    src: `${BASE_DIR}/Meyu_sleeping.png`,
+    src: `${BASE_DIR}/Meyu_sleeping.webp`,
     alt: "Meyu resting peacefully while waiting for you to start",
   },
   default: {
     id: "default",
-    src: `${BASE_DIR}/Meyu_default.png`,
+    src: `${BASE_DIR}/Meyu_default.webp`,
     alt: "Meyu serving a sizzling dish with the caption Let Us Cook",
   },
 };
@@ -130,8 +130,8 @@ export function MeyuMascot({
         className="meyu-mascot-img"
         src={meta.src}
         alt={decorative ? "" : (alt ?? meta.alt)}
-        width={2048}
-        height={2048}
+        width={512}
+        height={512}
         decoding="async"
       />
     </span>

@@ -1,6 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  escapeHtml,
+  sanitizeCssValue,
+  sanitizeDomId,
+  sanitizeHref,
+  sanitizeImageUrl,
+} from "@/domain/security/sanitizers";
 import { isHexDark } from "@/features/editor/themeUtils";
 import type { SectionInstance, SidebarData, ThemeConfig } from "@/types/editor";
+
+export { escapeHtml };
+
+function renderSafeImg(src: unknown, alt: unknown, fallbackHtml = ""): string {
+  const safeSrc = sanitizeImageUrl(src);
+  if (!safeSrc) return fallbackHtml;
+  return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" />`;
+}
 
 export interface RenderContext {
   sections: SectionInstance[];
@@ -8,15 +23,6 @@ export interface RenderContext {
   sidebarData: SidebarData;
   isEdit: boolean;
   isExport?: boolean;
-}
-
-export function escapeHtml(str: unknown): string {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 export function getNavLinksFromSections(ctx: RenderContext): { id: string; label: string }[] {
@@ -85,6 +91,7 @@ export function resolveNavOptions(sec: SectionInstance, ctx: RenderContext, targ
 
 export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): string {
   const d: Record<string, any> = sec.data;
+  const safeSecId = sanitizeDomId(sec.id);
   const isEdit = ctx.isEdit;
   const ce = isEdit ? `contenteditable="true" spellcheck="false"` : "";
 
@@ -95,11 +102,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
         <div class="pf-pill-nav-wrap">
           <header class="pf-pill-nav">
             <div class="pf-pill-brand">
-              <span class="pf-pill-avatar">${d.avatar ? `<img src="${d.avatar}" alt="Avatar" />` : escapeHtml(d.initial || "R")}</span>
+              <span class="pf-pill-avatar">${renderSafeImg(d.avatar, "Avatar", escapeHtml(d.initial || "R"))}</span>
               <span ${ce} data-bind="brand">${escapeHtml(d.brand || "studio")}</span>
             </div>
             <nav class="pf-nav-links">
-              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(l.href)}" data-nav-idx="${idx}">${escapeHtml(l.label)}</a>`).join("")}
+              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(sanitizeHref(l.href, "#top"))}" data-nav-idx="${idx}">${escapeHtml(l.label)}</a>`).join("")}
             </nav>
             <a class="pf-pill-contact" href="#pf-contact" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "Contact")}</a>
           </header>
@@ -124,7 +131,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 <span class="deck-kicker" ${ce} data-bind="kicker">${escapeHtml(d.kicker)}</span>
                 <p class="deck-intro" ${ce} data-bind="intro">${escapeHtml(d.intro)}</p>
                 <a href="#pf-contact" class="deck-cta-btn">
-                  <span class="deck-cta-av">${d.portrait ? `<img src="${d.portrait}" alt="${escapeHtml(d.initial || "R")}" />` : escapeHtml(d.initial || "R")}</span>
+                  <span class="deck-cta-av">${renderSafeImg(d.portrait, d.initial || "R", escapeHtml(d.initial || "R"))}</span>
                   <span ${ce} data-bind="ctaText">${escapeHtml(d.ctaText)}</span>
                 </a>
               </div>
@@ -133,7 +140,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   .slice(0, 3)
                   .map((c: any, i: number) => `
                   <article class="deck-card dc-${i}">
-                    ${c.image ? `<img src="${c.image}" alt="${escapeHtml(c.title)}" />` : ""}
+                    ${renderSafeImg(c.image, c.title)}
                     <span class="deck-card-tag" ${ce} data-nested="cards" data-idx="${i}" data-field="tag">${escapeHtml(c.tag)}</span>
                     <span class="deck-card-title" ${ce} data-nested="cards" data-idx="${i}" data-field="title">${escapeHtml(c.title)}</span>
                     <button type="button" class="pf-upload-overlay" data-upload="deck-card" data-idx="${i}">📷 Photo</button>
@@ -155,7 +162,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "services":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <div class="pf-services-grid">
             <div>
               <h2 class="pf-sec-title" style="margin-bottom:14px">
@@ -189,7 +196,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "faq-split":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingDim">${escapeHtml(d.headingDim)}</span>
             <span class="tone-accent" ${ce} data-bind="headingBold">${escapeHtml(d.headingBold)}</span>
@@ -253,7 +260,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       const activeIdx = Math.max(0, Math.min(Number(d.activeCmd) || 0, Math.max(0, cmds.length - 1)));
       const activeCmd = cmds[activeIdx] || { cmd: "whoami", label: "$ whoami", output: [] };
       return `
-        <section class="pf-terminal-section" id="${sec.id}">
+        <section class="pf-terminal-section" id="${safeSecId}">
           <div class="term-grid">
             <div class="term-shell-win">
               <div class="term-topbar">
@@ -308,9 +315,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             <aside class="term-portrait-card">
               <div class="term-avatar-frame">
                 ${
-                  d.portrait
-                    ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
-                    : `<span class="term-avatar-init">${escapeHtml((d.name || "D").charAt(0))}</span>`
+                  renderSafeImg(
+                    d.portrait,
+                    d.name,
+                    `<span class="term-avatar-init">${escapeHtml((d.name || "D").charAt(0))}</span>`
+                  )
                 }
                 <button type="button" class="pf-upload-overlay" data-upload="terminal-portrait">📷 Photo</button>
               </div>
@@ -329,7 +338,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "brutal-hero":
       return `
-        <section class="pf-brutal-section" id="${sec.id}">
+        <section class="pf-brutal-section" id="${safeSecId}">
           <div class="brutal-ticker">
             ${(d.stickers || [])
               .map((st: any, i: number) => `<span class="brutal-sticker" ${ce} data-list="stickers" data-idx="${i}">${escapeHtml(st)}</span>`)
@@ -348,9 +357,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             <div class="brutal-portrait-card">
               <div class="brutal-photo-wrap">
                 ${
-                  d.portrait
-                    ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
-                    : `<span class="brutal-photo-init">${escapeHtml((d.name || "M").charAt(0))}</span>`
+                  renderSafeImg(
+                    d.portrait,
+                    d.name,
+                    `<span class="brutal-photo-init">${escapeHtml((d.name || "M").charAt(0))}</span>`
+                  )
                 }
                 <button type="button" class="pf-upload-overlay" data-upload="brutal-portrait">📷 Photo</button>
               </div>
@@ -380,7 +391,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "zen-hero":
       return `
-        <section class="pf-zen-section" id="${sec.id}">
+        <section class="pf-zen-section" id="${safeSecId}">
           <div class="zen-layout">
             <div class="zen-marginalia" aria-hidden="true">
               <span class="zen-vertical-text" ${ce} data-bind="vertical">${escapeHtml(d.vertical)}</span>
@@ -399,9 +410,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 </div>
                 <div class="zen-portrait-frame">
                   ${
-                    d.portrait
-                      ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
-                      : `<div class="pf-photo-placeholder"><span class="big-init">${escapeHtml((d.name || "H").charAt(0))}</span><span>Portrait</span></div>`
+                    renderSafeImg(
+                      d.portrait,
+                      d.name,
+                      `<div class="pf-photo-placeholder"><span class="big-init">${escapeHtml((d.name || "H").charAt(0))}</span><span>Portrait</span></div>`
+                    )
                   }
                   <button type="button" class="pf-upload-overlay" data-upload="zen-portrait">📷 Photo</button>
                 </div>
@@ -411,7 +424,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                   .map((st: any, i: number) => `
                   <article class="zen-study-card">
                     <div class="zen-study-img">
-                      ${st.image ? `<img src="${st.image}" alt="${escapeHtml(st.title)}" />` : `<span class="zen-study-num">${escapeHtml(st.num)}</span>`}
+                      ${renderSafeImg(st.image, st.title, `<span class="zen-study-num">${escapeHtml(st.num)}</span>`)}
                       <button type="button" class="pf-upload-overlay" data-upload="zen-study" data-idx="${i}">📷 Photo</button>
                     </div>
                     <div class="zen-study-meta">
@@ -433,7 +446,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "polaroid-board":
       return `
-        <section class="pf-polaroid-section" id="${sec.id}">
+        <section class="pf-polaroid-section" id="${safeSecId}">
           <div class="pol-desk-header">
             <div class="pol-desk-note">
               <span class="pol-kicker" ${ce} data-bind="kicker">${escapeHtml(d.kicker)}</span>
@@ -444,9 +457,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <div class="pol-tape"></div>
               <div class="pol-author-photo">
                 ${
-                  d.portrait
-                    ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
-                    : `<span class="pol-init">${escapeHtml((d.name || "C").charAt(0))}</span>`
+                  renderSafeImg(
+                    d.portrait,
+                    d.name,
+                    `<span class="pol-init">${escapeHtml((d.name || "C").charAt(0))}</span>`
+                  )
                 }
                 <button type="button" class="pf-upload-overlay" data-upload="polaroid-portrait">📷 Photo</button>
               </div>
@@ -456,13 +471,15 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           <div class="pol-prints-grid">
             ${(d.polaroids || [])
               .map((p: any, i: number) => `
-              <figure class="pol-print-card" style="--pol-tilt:${escapeHtml(p.tilt || "0deg")}">
+              <figure class="pol-print-card" style="--pol-tilt:${escapeHtml(sanitizeCssValue(p.tilt, "0deg"))}">
                 <span class="pol-tape"></span>
                 <div class="pol-print-img">
                   ${
-                    p.image
-                      ? `<img src="${p.image}" alt="${escapeHtml(p.caption)}" />`
-                      : `<span class="pol-placeholder">${escapeHtml(p.tag || "FILM")}</span>`
+                    renderSafeImg(
+                      p.image,
+                      p.caption,
+                      `<span class="pol-placeholder">${escapeHtml(p.tag || "FILM")}</span>`
+                    )
                   }
                   <button type="button" class="pf-upload-overlay" data-upload="polaroid-shot" data-idx="${i}">📷 Photo</button>
                 </div>
@@ -480,7 +497,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "cyber-hero":
       return `
-        <section class="pf-cyber-section" id="${sec.id}">
+        <section class="pf-cyber-section" id="${safeSecId}">
           <div class="cyber-hud-bar">
             <span ${ce} data-bind="coords">${escapeHtml(d.coords)}</span>
             <span class="cyber-live-badge"><i class="pf-avail-dot"></i><span ${ce} data-bind="status">${escapeHtml(d.status)}</span></span>
@@ -511,9 +528,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               </div>
               <div class="cyber-portrait-box">
                 ${
-                  d.portrait
-                    ? `<img src="${d.portrait}" alt="${escapeHtml(d.name)}" />`
-                    : `<span class="cyber-init">${escapeHtml((d.name || "T").charAt(0))}</span>`
+                  renderSafeImg(
+                    d.portrait,
+                    d.name,
+                    `<span class="cyber-init">${escapeHtml((d.name || "T").charAt(0))}</span>`
+                  )
                 }
                 <button type="button" class="pf-upload-overlay" data-upload="cyber-portrait">📷 Photo</button>
               </div>
@@ -528,7 +547,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "os-desktop":
       return `
-        <section class="pf-os-section" id="${sec.id}">
+        <section class="pf-os-section" id="${safeSecId}">
           <div class="os-menubar">
             <div class="os-menu-items">
               <span>❖</span>
@@ -547,8 +566,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <div class="os-win-body">
                 <div class="os-readme-head">
                   ${
-                    d.portrait
-                      ? `<div class="os-avatar-chip"><img src="${d.portrait}" alt="${escapeHtml(d.readmeTitle)}" /><button type="button" class="pf-upload-overlay" data-upload="os-portrait">📷</button></div>`
+                    sanitizeImageUrl(d.portrait)
+                      ? `<div class="os-avatar-chip">${renderSafeImg(d.portrait, d.readmeTitle)}<button type="button" class="pf-upload-overlay" data-upload="os-portrait">📷</button></div>`
                       : ""
                   }
                   <h2 ${ce} data-bind="readmeTitle">${escapeHtml(d.readmeTitle)}</h2>
@@ -609,7 +628,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "broadsheet-hero":
       return `
-        <section class="pf-broadsheet" id="${sec.id}">
+        <section class="pf-broadsheet" id="${safeSecId}">
           <div class="bs-top-meta">
             <span ${ce} data-bind="vol">${escapeHtml(d.vol)}</span>
             <span ${ce} data-bind="edition">${escapeHtml(d.edition)}</span>
@@ -622,8 +641,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           <div class="bs-columns">
             <article class="bs-col">
               ${
-                d.portrait
-                  ? `<figure class="bs-portrait-plate"><img src="${d.portrait}" alt="${escapeHtml(d.masthead)}" /><button type="button" class="pf-upload-overlay" data-upload="broadsheet-portrait">📷 Photo</button></figure>`
+                sanitizeImageUrl(d.portrait)
+                  ? `<figure class="bs-portrait-plate">${renderSafeImg(d.portrait, d.masthead)}<button type="button" class="pf-upload-overlay" data-upload="broadsheet-portrait">📷 Photo</button></figure>`
                   : ""
               }
               <h3 ${ce} data-bind="leadHead">${escapeHtml(d.leadHead)}</h3>
@@ -648,7 +667,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           <div class="pf-blank-nav-inner">
             <strong class="pf-blank-brand" ${ce} data-bind="brand">${escapeHtml(d.brand || "Your Brand")}</strong>
             <nav class="pf-nav-links">
-              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="navItems" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
+              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(sanitizeHref(l.href, "#top"))}" ${ce} data-nested="navItems" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
             </nav>
             ${d.showCta ? `<a class="pf-blank-cta" href="#pf-contact" ${ce} data-bind="ctaText">${escapeHtml(d.ctaText || "Get in Touch")}</a>` : ""}
           </div>
@@ -664,7 +683,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       const alignClass = `ba-${escapeHtml(d.align || "left")}`;
       const blocks = Array.isArray(d.blocks) ? d.blocks : [];
       return `
-        <section class="pf-container pf-blank-sec ${heightClass} ${alignClass} ${d.showBorder ? "has-frame" : ""}" id="${sec.id}">
+        <section class="pf-container pf-blank-sec ${heightClass} ${alignClass} ${d.showBorder ? "has-frame" : ""}" id="${safeSecId}">
           <div class="pf-blank-box">
             <span class="pf-blank-kicker" ${ce} data-bind="label">${escapeHtml(d.label || "BLANK SECTION")}</span>
             <h2 class="pf-blank-title" ${ce} data-bind="title">${escapeHtml(d.title || "Section Title")}</h2>
@@ -682,7 +701,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                           return `<div class="pf-blk-item">${rmBtn}<a href="#pf-contact" class="pf-cta-pill" ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</a></div>`;
                         }
                         if (blk.kind === "photo") {
-                          return `<div class="pf-blk-item pf-blk-photo-wrap">${rmBtn}<div class="pf-blk-photo">${blk.image ? `<img src="${blk.image}" alt="${escapeHtml(blk.caption || "Photo")}" />` : `<span>Upload photo</span>`}<button type="button" class="pf-upload-overlay" data-upload="blank-block-photo" data-idx="${i}">📷 Photo</button></div></div>`;
+                          return `<div class="pf-blk-item pf-blk-photo-wrap">${rmBtn}<div class="pf-blk-photo">${renderSafeImg(blk.image, blk.caption || "Photo", `<span>Upload photo</span>`)}<button type="button" class="pf-upload-overlay" data-upload="blank-block-photo" data-idx="${i}">📷 Photo</button></div></div>`;
                         }
                         if (blk.kind === "card") {
                           return `<div class="pf-blk-item pf-blk-card pf-card-surface">${rmBtn}<strong ${ce} data-nested="blocks" data-idx="${i}" data-field="title">${escapeHtml(blk.title)}</strong><p ${ce} data-nested="blocks" data-idx="${i}" data-field="text">${escapeHtml(blk.text)}</p></div>`;
@@ -710,7 +729,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       const h = Number(d.height) || 48;
       const st = d.style || "line";
       return `
-        <div class="pf-blank-divider style-${escapeHtml(st)}" style="min-height:${h}px" id="${sec.id}">
+        <div class="pf-blank-divider style-${escapeHtml(st)}" style="min-height:${h}px" id="${safeSecId}">
           ${st !== "spacer" ? `<span class="pf-div-rule"></span>` : ""}
           ${d.label ? `<span class="pf-div-label" ${ce} data-bind="label">${escapeHtml(d.label)}</span>` : ""}
           ${st !== "spacer" && d.label ? `<span class="pf-div-rule"></span>` : ""}
@@ -728,7 +747,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <span class="pf-bf-copy" ${ce} data-bind="copy">${escapeHtml(d.copy || "© 2026 All rights reserved.")}</span>
             </div>
             <div class="pf-bf-links">
-              ${links.map((l: any, idx: number) => `<a href="${escapeHtml(l.href || "#top")}" ${ce} data-nested="links" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
+              ${links.map((l: any, idx: number) => `<a href="${escapeHtml(sanitizeHref(l.href, "#top"))}" ${ce} data-nested="links" data-idx="${idx}" data-field="label">${escapeHtml(l.label)}</a>`).join("")}
               ${d.email ? `<button type="button" class="pf-copy-btn" data-action="copy-email" data-copy-email="${escapeHtml(d.email)}" ${ce} data-bind="email">${escapeHtml(d.email)}</button>` : ""}
             </div>
           </div>
@@ -744,7 +763,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           <div class="pf-nav-inner">
             <div class="pf-monogram" ${ce} data-bind="monogram">${escapeHtml(d.monogram || "A")}</div>
             <nav class="pf-nav-links">
-              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(l.href)}" data-nav-idx="${idx}">${escapeHtml(l.label)}</a>`).join("")}
+              ${navLinks.map((l: any, idx: number) => `<a href="${escapeHtml(sanitizeHref(l.href, "#top"))}" data-nav-idx="${idx}">${escapeHtml(l.label)}</a>`).join("")}
             </nav>
             <div class="pf-nav-actions">
               ${
@@ -764,9 +783,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       const portraitHtml = `
         <div class="pf-portrait-box">
           ${
-            d.portrait
-              ? `<img src="${d.portrait}" alt="${escapeHtml(d.firstName)} portrait" />`
-              : `<div class="pf-photo-placeholder"><span class="big-init">${escapeHtml(init)}</span><span>Upload portrait</span></div>`
+            renderSafeImg(
+              d.portrait,
+              `${String(d.firstName ?? "")} portrait`,
+              `<div class="pf-photo-placeholder"><span class="big-init">${escapeHtml(init)}</span><span>Upload portrait</span></div>`
+            )
           }
           <button type="button" class="pf-upload-overlay" data-upload="hero-portrait">📷 Upload Photo</button>
         </div>
@@ -832,9 +853,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           </div>
           <div class="dual-center-avatar">
             ${
-              d.portrait
-                ? `<img src="${d.portrait}" alt="Portrait" />`
-                : `<span style="font-weight:900;font-size:2rem;color:var(--pf-accent)">${escapeHtml(d.initial || "A")}</span>`
+              renderSafeImg(
+                d.portrait,
+                "Portrait",
+                `<span style="font-weight:900;font-size:2rem;color:var(--pf-accent)">${escapeHtml(d.initial || "A")}</span>`
+              )
             }
           </div>
           <div class="dual-half dual-right">
@@ -847,14 +870,14 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "bento":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <div class="pf-bento-grid">
             <!-- Main 2x2 Profile Tile -->
             <div class="bento-tile bento-hero-tile pf-card-surface">
               <div>
                 <div class="bento-avatar-row">
                   <div class="bento-avatar">
-                    ${d.portrait ? `<img src="${d.portrait}" alt="Avatar" />` : escapeHtml(d.initial || "A")}
+                    ${renderSafeImg(d.portrait, "Avatar", escapeHtml(d.initial || "A"))}
                     <button type="button" class="pf-upload-overlay" data-upload="bento-avatar">📷</button>
                   </div>
                   <div>
@@ -897,7 +920,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
             <!-- Featured Case Study Tile -->
             <div class="bento-tile bento-feature-tile pf-card-surface">
               <div class="bento-feat-banner">
-                ${d.featuredImage ? `<img src="${d.featuredImage}" alt="Featured work" />` : ""}
+                ${renderSafeImg(d.featuredImage, "Featured work")}
                 <span ${ce} data-bind="featuredTag">${escapeHtml(d.featuredTag)}</span>
               </div>
               <div>
@@ -934,7 +957,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       if (variant === "git-log") {
         const hashes = ["a8f9b2c", "e41d70f", "9c3a51e", "7b2e04a", "4d8f19c"];
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-git-log">
               <div class="git-cmd-bar"><span>$ git log --graph --decorate --stat career/main</span><span>BRANCH: main</span></div>
@@ -968,7 +991,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "roadmap") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-roadmap-track">
               ${(d.items || [])
@@ -995,7 +1018,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "ledger") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-exp-ledger">
               ${(d.items || [])
@@ -1021,7 +1044,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "stickers") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-exp-stickers">
               ${(d.items || [])
@@ -1044,7 +1067,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       }
 
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           ${headingHtml}
           <div class="pf-timeline">
             ${(d.items || [])
@@ -1077,7 +1100,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
         : allRows.filter((r: any) => activeCat === "All" || r.category === activeCat);
 
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
             <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
@@ -1117,7 +1140,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "masonry":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
             <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
@@ -1128,9 +1151,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <article class="pf-masonry-card pf-card-surface">
                 <div class="masonry-media ratio-${escapeHtml(m.ratio || "square")}">
                   ${
-                    m.image
-                      ? `<img src="${m.image}" alt="${escapeHtml(m.title)}" />`
-                      : `<span class="pf-proj-placeholder-tag" style="margin-top:0">${escapeHtml(m.title)}</span>`
+                    renderSafeImg(
+                      m.image,
+                      m.title,
+                      `<span class="pf-proj-placeholder-tag" style="margin-top:0">${escapeHtml(m.title)}</span>`
+                    )
                   }
                   <button type="button" class="pf-upload-overlay" data-upload="masonry-shot" data-idx="${i}">📷 Upload Shot</button>
                 </div>
@@ -1171,14 +1196,14 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           : "";
 
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
             <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
           </h2>
           <div class="pf-about-grid">
             <div class="pf-about-photo">
-              ${d.photo ? `<img src="${d.photo}" alt="About photo" />` : `<div class="pf-photo-placeholder"><span style="font-size:2rem;opacity:.5">✦</span><span>About Photo</span></div>`}
+              ${renderSafeImg(d.photo, "About photo", `<div class="pf-photo-placeholder"><span style="font-size:2rem;opacity:.5">✦</span><span>About Photo</span></div>`)}
               <button type="button" class="pf-upload-overlay" data-upload="about-photo">📷 Upload Photo</button>
             </div>
             <div>
@@ -1198,7 +1223,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "skills":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span>
             <span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
@@ -1219,7 +1244,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
     case "technologies":
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span><span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
           </h2>
@@ -1248,7 +1273,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "spotlight") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-proj-spotlights">
               ${(d.items || [])
@@ -1256,9 +1281,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 <article class="proj-spotlight-row ${i % 2 === 1 ? "is-flipped" : ""}">
                   <div class="proj-spot-media">
                     ${
-                      proj.image
-                        ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />`
-                        : `<div class="proj-spot-fallback"><span>0${i + 1}</span><strong>${escapeHtml(proj.title)}</strong></div>`
+                      renderSafeImg(
+                        proj.image,
+                        proj.title,
+                        `<div class="proj-spot-fallback"><span>0${i + 1}</span><strong>${escapeHtml(proj.title)}</strong></div>`
+                      )
                     }
                     <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Upload Cover</button>
                   </div>
@@ -1284,7 +1311,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "bento-projects") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-proj-bento">
               ${(d.items || [])
@@ -1292,9 +1319,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                 <article class="proj-bento-tile pf-card-surface ${i === 0 ? "is-featured" : ""}">
                   <div class="proj-bento-media">
                     ${
-                      proj.image
-                        ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />`
-                        : `<span class="pf-proj-placeholder-tag">${escapeHtml(proj.title)}</span>`
+                      renderSafeImg(
+                        proj.image,
+                        proj.title,
+                        `<span class="pf-proj-placeholder-tag">${escapeHtml(proj.title)}</span>`
+                      )
                     }
                     <span class="proj-bento-idx">0${i + 1}</span>
                     <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Cover</button>
@@ -1319,7 +1348,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       if (variant === "accordion") {
         const openIdx = typeof d.openIdx === "number" ? d.openIdx : 0;
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-proj-accordion">
               ${(d.items || [])
@@ -1343,7 +1372,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                               </div>
                             </div>
                             <div class="proj-acc-thumb">
-                              ${proj.image ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />` : `<span>${escapeHtml(proj.title)}</span>`}
+                              ${renderSafeImg(proj.image, proj.title, `<span>${escapeHtml(proj.title)}</span>`)}
                               <button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷 Photo</button>
                             </div>
                           </div>`
@@ -1359,7 +1388,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "brutal-posters") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-proj-brutal">
               ${(d.items || [])
@@ -1386,7 +1415,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 
       if (variant === "hud-modules") {
         return `
-          <section class="pf-container" id="${sec.id}">
+          <section class="pf-container" id="${safeSecId}">
             ${headingHtml}
             <div class="pf-proj-hud">
               ${(d.items || [])
@@ -1397,8 +1426,8 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                     <span class="phud-status" ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || (proj.status === "dev" ? "● BETA" : "● ONLINE"))}</span>
                   </div>
                   ${
-                    proj.image
-                      ? `<div class="phud-media"><img src="${proj.image}" alt="${escapeHtml(proj.title)}" /><button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷</button></div>`
+                    sanitizeImageUrl(proj.image)
+                      ? `<div class="phud-media">${renderSafeImg(proj.image, proj.title)}<button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷</button></div>`
                       : ""
                   }
                   <h3 class="phud-title" ${ce} data-nested="items" data-idx="${i}" data-field="title">${escapeHtml(proj.title)}</h3>
@@ -1417,7 +1446,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
       }
 
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           ${headingHtml}
           <div class="pf-projects-grid ${d.columns === 2 ? "cols-2" : ""}">
             ${(d.items || [])
@@ -1425,9 +1454,11 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <article class="pf-project-card pf-card-surface">
                 <div class="pf-proj-media">
                   ${
-                    proj.image
-                      ? `<img src="${proj.image}" alt="${escapeHtml(proj.title)}" />`
-                      : `<span class="pf-proj-placeholder-tag">${escapeHtml(proj.title)}</span>`
+                    renderSafeImg(
+                      proj.image,
+                      proj.title,
+                      `<span class="pf-proj-placeholder-tag">${escapeHtml(proj.title)}</span>`
+                    )
                   }
                   ${
                     proj.status === "dev"
@@ -1464,7 +1495,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
         : allCerts.filter((item: any) => activeCat === "All" || item.category === activeCat);
 
       return `
-        <section class="pf-container" id="${sec.id}">
+        <section class="pf-container" id="${safeSecId}">
           <h2 class="pf-sec-title">
             <span class="tone-muted" ${ce} data-bind="headingFirst">${escapeHtml(d.headingFirst)}</span><span class="tone-accent" ${ce} data-bind="headingSecond">${escapeHtml(d.headingSecond)}</span>
           </h2>
@@ -1733,8 +1764,8 @@ export function renderStickySidebarInnerHtml(ctx: RenderContext): string {
       <div class="pf-aside-top">
         <div class="pf-aside-head">
           ${
-            s.portrait
-              ? `<div class="pf-aside-avatar"><img src="${s.portrait}" alt="${escapeHtml(s.name)}" /></div>`
+            sanitizeImageUrl(s.portrait)
+              ? `<div class="pf-aside-avatar">${renderSafeImg(s.portrait, s.name)}</div>`
               : `<div class="pf-monogram" ${ce} data-aside="monogram">${escapeHtml(s.monogram)}</div>`
           }
           <button type="button" class="pf-theme-toggle" data-action="toggle-pf-theme" title="Toggle Dark / Light Mode">${isDark ? "☀" : "☾"}</button>
@@ -1743,7 +1774,7 @@ export function renderStickySidebarInnerHtml(ctx: RenderContext): string {
         <p class="pf-aside-role" ${ce} data-aside="role">${escapeHtml(s.role)}</p>
         <p class="pf-aside-bio" ${ce} data-aside="bio">${escapeHtml(s.bio)}</p>
         <nav class="pf-aside-nav">
-          ${navLinks.map((l: any) => `<a href="#${l.id}">${escapeHtml(l.label)}</a>`).join("")}
+          ${navLinks.map((l: any) => `<a href="#${sanitizeDomId(l.id)}">${escapeHtml(l.label)}</a>`).join("")}
         </nav>
       </div>
       <div class="pf-aside-bottom">

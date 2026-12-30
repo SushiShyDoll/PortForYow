@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portforyow-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-10-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "APP_ENV": "development",
+    "FLAG_R2_UPLOADS": "false",
+    "FLAG_MANAGED_PUBLISH": "false",
+    "FLAG_MEYU_LLM": "false",
+    "FLAG_BYOA_PUBLISH": "false",
+    "FLAG_BETA_INVITE_ONLY": "true"
+  }
+  // Phase 2 (requires explicit owner approval before activating):
+  // "r2_buckets": [
+  //   {
+  //     "binding": "PORTFOLIO_ASSETS",
+  //     "bucket_name": "<configured-in-phase-2>"
+  //   }
+  // ]
+}
