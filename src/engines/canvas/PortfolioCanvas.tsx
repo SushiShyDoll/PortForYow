@@ -28,13 +28,10 @@ import {
   type IconColorMode,
   type IconShape,
 } from "@/engines/canvas/overrideEngine";
+import type { RenderContext } from "@/engines/canvas/sectionRenderer";
+import { PortfolioSectionNode } from "@/engines/renderer/PortfolioSectionNode";
+import { StickySidebarView } from "@/engines/renderer/StickySidebarView";
 import {
-  renderSectionContent,
-  renderStickySidebarInnerHtml,
-  type RenderContext,
-} from "@/engines/canvas/sectionRenderer";
-import {
-  buildSectionWrapperStyle,
   getOwningSectionIdFromElementId,
   getSectionDisplayName,
   isSectionHiddenForDevice,
@@ -1905,16 +1902,15 @@ export function PortfolioCanvas({
 
   const renderSectionWrap = (sec: SectionInstance, inSplitRow: boolean) => {
     const isSelected = isEdit && sec.id === selectedSectionId && selectedElementIds.length === 0;
-    const html = renderSectionContent(sec, renderCtx);
-    const wrapStyle = buildSectionWrapperStyle(sec, device, isEdit);
     return (
-      <div
+      <PortfolioSectionNode
         key={sec.id}
-        className={`pf-section-wrap${isSelected ? " is-selected" : ""}${inSplitRow ? " is-split-col" : ""}`}
-        data-sec-id={sec.id}
-        data-sec-type={sec.type}
-        style={wrapStyle}
-        dangerouslySetInnerHTML={{ __html: html }}
+        sec={sec}
+        ctx={renderCtx}
+        device={device}
+        isSelected={isSelected}
+        inSplitRow={inSplitRow}
+        assetCacheVersion={assetCacheVersion}
       />
     );
   };
@@ -2076,10 +2072,7 @@ export function PortfolioCanvas({
         </div>
       ) : theme.shell === "sidebar" ? (
         <div className="pf-shell-layout">
-          <aside
-            className="pf-sticky-aside"
-            dangerouslySetInnerHTML={{ __html: renderStickySidebarInnerHtml(renderCtx) }}
-          />
+          <StickySidebarView ctx={renderCtx} assetCacheVersion={assetCacheVersion} />
           <div className="pf-main-scroll" id="sectionsRoot" style={{ minWidth: 0 }}>
             {renderRows()}
           </div>
