@@ -217,11 +217,23 @@ export function StudioInspector() {
     applyToSelectedEls(axis === "w" ? { width: cleanPx } : { height: cleanPx });
   };
 
-  const applyToSelectedEls = (patch: Record<string, unknown>) => {
+  const applyToSelectedEls = (patch: Record<string, unknown>, record = true) => {
     selectedElementIds.forEach((id, idx) => {
-      setElementOverride(id, patch, idx === selectedElementIds.length - 1);
+      setElementOverride(id, patch, record && idx === selectedElementIds.length - 1);
     });
   };
+
+  const rangeTxProps = (label: string) => ({
+    onPointerDown: () => useEditorStore.getState().beginTransaction(label, "inspector"),
+    onPointerUp: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onBlur: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        useEditorStore.getState().cancelTransaction();
+      }
+    },
+  });
 
   const handleDuplicateSelected = () => duplicateSelectedElements();
   const handleDeleteSelected = () => deleteSelectedElements();
@@ -483,8 +495,9 @@ export function StudioInspector() {
                     min={28}
                     max={92}
                     value={Number(selectedIcon.iconSize) || 48}
+                    {...rangeTxProps("Resize Icon")}
                     onChange={(e) =>
-                      updateFreeElement(selectedIcon.id, { iconSize: Number(e.target.value) }, true)
+                      updateFreeElement(selectedIcon.id, { iconSize: Number(e.target.value) }, false)
                     }
                   />
                 </label>
@@ -611,7 +624,8 @@ export function StudioInspector() {
                   min={10}
                   max={96}
                   value={primaryOv.fontSize ?? metrics.computedFontSize}
-                  onChange={(e) => applyToSelectedEls({ fontSize: Number(e.target.value) })}
+                  {...rangeTxProps("Adjust Font Size")}
+                  onChange={(e) => applyToSelectedEls({ fontSize: Number(e.target.value) }, false)}
                 />
               </label>
 
@@ -625,7 +639,8 @@ export function StudioInspector() {
                   min={-6}
                   max={24}
                   value={primaryOv.letterSpacing ?? 0}
-                  onChange={(e) => applyToSelectedEls({ letterSpacing: Number(e.target.value) })}
+                  {...rangeTxProps("Adjust Letter Spacing")}
+                  onChange={(e) => applyToSelectedEls({ letterSpacing: Number(e.target.value) }, false)}
                 />
               </label>
             </div>
@@ -1100,12 +1115,11 @@ export function StudioInspector() {
                       max={160}
                       step={4}
                       value={secApp.paddingY ?? 0}
+                      {...rangeTxProps("Adjust Section Padding")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(secId, { paddingY: v > 0 ? v : undefined }, false);
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 
@@ -1120,12 +1134,11 @@ export function StudioInspector() {
                       max={120}
                       step={4}
                       value={secApp.paddingX ?? 0}
+                      {...rangeTxProps("Adjust Section Padding")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(secId, { paddingX: v > 0 ? v : undefined }, false);
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 
@@ -1139,6 +1152,7 @@ export function StudioInspector() {
                       max={160}
                       step={4}
                       value={secApp.spacingBottom ?? 0}
+                      {...rangeTxProps("Adjust Section Spacing")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(
@@ -1147,8 +1161,6 @@ export function StudioInspector() {
                           false
                         );
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 

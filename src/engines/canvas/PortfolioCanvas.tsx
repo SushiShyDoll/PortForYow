@@ -1375,10 +1375,11 @@ export function PortfolioCanvas({
         if (latestSec) {
           const patch = buildBoundTextPatch(latestSec, editNode, newText);
           if (patch) {
-            if (store.historyStack.length === 0) store.recordHistory();
             if (editElId) {
+              store.beginTransaction("Edit Text", "manual");
               updateSectionData(secId, patch, false);
               setInlineText(editElId, newText, false);
+              store.commitTransaction("Edit Text", "manual");
             } else {
               updateSectionData(secId, patch, true);
             }

@@ -14,16 +14,21 @@
 --      existing V1 portfolios remain completely untouched and readable.
 --   2. `public.portfolio_versions` is ONLY written for explicit manual checkpoints,
 --      pre-migration backups, pre-publish freezes, or restore backups — NEVER on autosave.
---      Bounded retention automatically prunes unpinned versions beyond 10 per portfolio
---      so database growth stays well within Supabase Free's 500 MB limit.
+--      Bounded retention automatically enforces:
+--      - Max 10 unpinned versions per portfolio (auto-prunes oldest unpinned)
+--      - Max 5 pinned versions per portfolio (rejects overflow with PINNED_LIMIT_REACHED)
+--      - Max 2 MiB serialized snapshot size (prevents legacy Base64 payloads from bloating Supabase Free's 500 MB DB).
 --   3. `public.p3_save_portfolio_with_assets` atomically enforces:
 --      - Portfolio ownership (`user_id = v_actor_id`)
 --      - Optimistic concurrency (`doc_revision = p_expected_revision`)
 --      - Referenced asset ownership (`user` owned by actor or verified `platform` asset)
 --      - Draft `public.asset_references` reconciliation in a single transaction.
+--      NOTE: Once `p3_save_portfolio_with_assets` is verified live across all Studio save paths,
+--            a follow-up hardening migration will restrict direct `authenticated` UPDATE on
+--            `public.portfolios.data` so direct REST PATCH calls cannot bypass atomic asset sync.
 --
 -- Rollback Strategy (safe only before production version rows exist):
---   DROP FUNCTION IF EXISTS public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer);
+--   DROP FUNCTION IF EXISTS public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer, integer);
 --   DROP FUNCTION IF EXISTS public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb);
 --   DROP TABLE IF EXISTS public.portfolio_versions;
 --   ALTER TABLE public.portfolios DROP COLUMN IF EXISTS doc_revision;
@@ -239,7 +244,7 @@ END;
 $$;
 
 -- ============================================================================
--- 4. Bounded Portfolio Version Checkpoint RPC (Max 10 Unpinned Versions / Portfolio)
+-- 4. Bounded Portfolio Version Checkpoint RPC (Max 10 Unpinned + Max 5 Pinned + 2 MiB Cap)
 -- ============================================================================
 CREATE OR REPLACE FUNCTION public.p3_create_portfolio_version(
   p_portfolio_id uuid,
@@ -247,7 +252,8 @@ CREATE OR REPLACE FUNCTION public.p3_create_portfolio_version(
   p_reason text DEFAULT 'manual',
   p_label text DEFAULT '',
   p_pinned boolean DEFAULT false,
-  p_max_unpinned integer DEFAULT 10
+  p_max_unpinned integer DEFAULT 10,
+  p_max_pinned integer DEFAULT 5
 )
 RETURNS TABLE (
   ok boolean,
@@ -266,6 +272,9 @@ DECLARE
   v_next_ver integer;
   v_ver_id uuid;
   v_cap integer := GREATEST(1, LEAST(COALESCE(p_max_unpinned, 10), 25));
+  v_pinned_cap integer := GREATEST(1, LEAST(COALESCE(p_max_pinned, 5), 10));
+  v_pinned_count integer := 0;
+  v_snapshot_bytes integer := 0;
   v_pruned integer := 0;
 BEGIN
   IF auth.uid() IS NOT NULL THEN
@@ -301,6 +310,26 @@ BEGIN
   IF v_row.user_id <> v_actor_id THEN
     RETURN QUERY SELECT false, 'FORBIDDEN', NULL::uuid, NULL::integer, 0;
     RETURN;
+  END IF;
+
+  -- Guard Supabase Free 500 MB DB against oversized legacy Base64 snapshots (2 MiB max per version)
+  v_snapshot_bytes := octet_length(v_row.data::text);
+  IF v_snapshot_bytes > 2097152 THEN
+    RETURN QUERY SELECT false, 'SNAPSHOT_TOO_LARGE', NULL::uuid, NULL::integer, 0;
+    RETURN;
+  END IF;
+
+  -- Enforce bounded pinned version cap per portfolio
+  IF COALESCE(p_pinned, false) THEN
+    SELECT count(*) INTO v_pinned_count
+    FROM public.portfolio_versions pv
+    WHERE pv.portfolio_id = p_portfolio_id
+      AND pv.pinned = true;
+
+    IF v_pinned_count >= v_pinned_cap THEN
+      RETURN QUERY SELECT false, 'PINNED_LIMIT_REACHED', NULL::uuid, NULL::integer, 0;
+      RETURN;
+    END IF;
   END IF;
 
   SELECT COALESCE(MAX(pv.version_number), 0) + 1 INTO v_next_ver
@@ -366,5 +395,5 @@ $$;
 REVOKE ALL ON FUNCTION public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer, integer) TO authenticated, service_role;

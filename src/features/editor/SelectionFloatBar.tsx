@@ -137,11 +137,23 @@ export function SelectionFloatBar() {
     resolvedThemeFonts.body
   );
 
-  const applyPatch = (patch: Record<string, unknown>) => {
+  const applyPatch = (patch: Record<string, unknown>, record = true) => {
     selectedElementIds.forEach((id, idx) => {
-      setElementOverride(id, patch, idx === selectedElementIds.length - 1);
+      setElementOverride(id, patch, record && idx === selectedElementIds.length - 1);
     });
   };
+
+  const rangeTxProps = (label: string) => ({
+    onPointerDown: () => useEditorStore.getState().beginTransaction(label, "inspector"),
+    onPointerUp: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onBlur: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        useEditorStore.getState().cancelTransaction();
+      }
+    },
+  });
 
   const togglePop = (next: PopoverKind) => setPop((cur) => (cur === next ? null : next));
 
@@ -669,12 +681,16 @@ export function SelectionFloatBar() {
                 max={8}
                 step={0.5}
                 value={primaryOv.borderWidth ?? 0}
+                {...rangeTxProps("Adjust Border Width")}
                 onChange={(e) => {
                   const w = Number(e.target.value);
-                  applyPatch({
-                    borderWidth: w,
-                    border: w > 0 ? primaryOv.border || "#1E2226" : undefined,
-                  });
+                  applyPatch(
+                    {
+                      borderWidth: w,
+                      border: w > 0 ? primaryOv.border || "#1E2226" : undefined,
+                    },
+                    false
+                  );
                 }}
               />
             </div>
@@ -713,12 +729,16 @@ export function SelectionFloatBar() {
                     min={0}
                     max={80}
                     value={Math.min(80, curVal)}
+                    {...rangeTxProps("Adjust Corner Rounding")}
                     onChange={(e) => {
                       const val = Number(e.target.value);
-                      applyPatch({
-                        radius: undefined,
-                        corners: createUniformCorners(val > 0 ? "rounded" : "square", val, "px", true),
-                      });
+                      applyPatch(
+                        {
+                          radius: undefined,
+                          corners: createUniformCorners(val > 0 ? "rounded" : "square", val, "px", true),
+                        },
+                        false
+                      );
                     }}
                   />
                   <button
@@ -748,7 +768,8 @@ export function SelectionFloatBar() {
                 min={10}
                 max={100}
                 value={primaryOv.opacity ?? 100}
-                onChange={(e) => applyPatch({ opacity: Number(e.target.value) })}
+                {...rangeTxProps("Adjust Opacity")}
+                onChange={(e) => applyPatch({ opacity: Number(e.target.value) }, false)}
               />
             </div>
           )}

@@ -12,11 +12,13 @@ This checklist records every remaining operational, security, and verification t
 - **Current Status:** The pre-migration logical backup (`backups/portforyow-20261230-231211.dump`, `130,733 B`, verified via `pg_restore --list` and SHA-256 checksum) captured the pre-Phase-2 schema. A **fresh post-Phase-2 logical backup** (including Phase 1 security hygiene and Phase 2 Asset Engine schema, tables, RLS policies, and RPCs) MUST be taken before any Phase 3 live migration, and a full end-to-end restore into an isolated PostgreSQL 17 instance has **not yet been executed**.
 - **Required Steps:**
   1. Run `scripts/db-backup.ps1` to capture a current post-Phase-2 logical backup including `public.assets`, `asset_references`, `user_storage_usage`, `platform_controls`, `beta_invites`, `rate_limit_counters`, `auth.*`, and `supabase_migrations.schema_migrations`.
-  2. Provision an isolated local PostgreSQL 17 instance (local PG 17 service or `supabase start` via Docker Desktop — never touch live `andshonhztmlimdgpmmh`).
-  3. Restore the archive via `pg_restore --clean --if-exists --no-owner --no-privileges`.
+  2. Provision an isolated local Supabase stack (`supabase start` via Docker Desktop, which includes Supabase's managed roles `anon`, `authenticated`, `service_role`, `supabase_auth_admin`, `postgres`) or an isolated PostgreSQL 17 instance with those roles pre-created — never touch live `andshonhztmlimdgpmmh`.
+  3. **Full-Fidelity Ownership & Privilege Restore (Preferred on Supabase Local Stack):**
+     - Restore WITHOUT `--no-owner --no-privileges` (using `pg_restore --clean --if-exists --exit-on-error` against the Supabase local stack) so object ownership, `SECURITY DEFINER` function owners, and explicit `GRANT`/`REVOKE` ACLs are restored directly from the archive.
+     - Note: `--no-owner --no-privileges` is ONLY for quick data-only inspection on a vanilla local PostgreSQL server lacking Supabase's managed roles, and MUST be followed by re-applying `supabase/migrations/*.sql` ACL/grant statements if used for security verification.
   4. Verify restored data AND security posture:
      - Row counts across `auth.users`, `public.portfolios`, `public.assets`, `public.platform_controls`, and `supabase_migrations.schema_migrations`.
-     - Required PostgreSQL roles (`anon`, `authenticated`, `service_role`, `postgres`), object ownership, and table/schema `GRANT`/`REVOKE` permissions (including `REVOKE EXECUTE` on `rls_auto_enable()` and `p2_*` `SECURITY DEFINER` RPCs).
+     - Required PostgreSQL roles (`anon`, `authenticated`, `service_role`, `postgres`), object ownership (`pg_tables.tableowner`, `pg_proc.proowner`), and table/function `GRANT`/`REVOKE` permissions (confirming `anon`/`authenticated` CANNOT execute `rls_auto_enable()` or `p2_*` `SECURITY DEFINER` RPCs, and `service_role` CAN).
      - Active RLS (`relrowsecurity = true`) and policy definitions on every `public.*` table.
   5. Record restore duration (RTO), any role/extension warnings, and sign off in `docs/operations/DATABASE_BACKUPS.md`.
 
@@ -67,7 +69,8 @@ This checklist records every remaining operational, security, and verification t
   - `POST /api/v1/assets/sign-read` (1–5 assets batched): Cold **`6 ms`**, Warm **`2–13 ms`** (median **`6 ms`**, 5-asset batch **`5 ms`**, down from `13 ms` for 1 asset) — **median meets `7 ms` target**.
   - `POST /api/v1/assets/:id/finalize` (`200 OK`): Cold **`8 ms`**, Warm **`4–12 ms`** (median **`8 ms`**, warm best **`4 ms`**, down from `18.5 ms`).
 - **Remaining Performance Risk (Documented — Do Not Delay Phase 3):**
-  - Multi-hop `finalize` (`head` + `getRange` + binary validation + `copy` + `delete` + PostgREST RPC + usage read + SigV4 sign) and occasional TLS/GC jitter on `sign-read` can still spike to `9–13 ms` on ~10–20% of invocations. While Cloudflare Workers Free tolerated these short bursts (`outcome: "ok"` on 20/20 requests), monitor `wrangler tail` / Cloudflare Analytics for `exceededCpu` during the 20-user private beta. If tail spikes trigger `exceededCpu` under real beta concurrency, evaluate combining `finalize` + `getUserStorageUsage` into the single `p2_finalize_asset_upload` SQL RPC or activating the trigger-driven `$5/month` Cloudflare Workers Paid tier (requires explicit owner approval).
+  - Multi-hop `finalize` (`head` + `getRange` + binary validation + `copy` + `delete` + PostgREST RPC + usage read + SigV4 sign) and occasional TLS/GC jitter on `sign-read` can still spike to `9–13 ms` on ~10–20% of invocations.
+  - **Pre-Beta Realistic Load Verification Required:** Before opening the 20-user beta, benchmark realistic `POST /api/v1/assets/sign-read` batch sizes (**10, 20, and 30 assets** representing a full image-rich portfolio reload) alongside concurrent `finalize` requests under `wrangler tail --env staging --format json`. While Cloudflare Workers Free tolerated short `9–13 ms` bursts (`outcome: "ok"` on 20/20 requests), monitor for `exceededCpu` under realistic batch sizes. If tail spikes trigger `exceededCpu`, combine `finalize` + `getUserStorageUsage` into the single `p2_finalize_asset_upload` SQL RPC or activate the trigger-driven `$5/month` Cloudflare Workers Paid tier (requires explicit owner approval).
 
 ---
 

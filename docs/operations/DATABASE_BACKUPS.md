@@ -61,12 +61,18 @@ And immediately verifies:
 - Complete archive decompression into valid SQL (`pg_restore --file=<temp>`).
 - SHA-256 checksum verification (`Get-FileHash`).
 
-### Full Live Restore Test (Requires Local Postgres 17 or Docker)
-- Restoring the `auth` schema requires Supabase's managed roles (`supabase_auth_admin`, `authenticated`, `anon`, `service_role`), which exist in a Supabase local stack (`supabase start` via Docker) or hosted Supabase project.
-- To restore strictly `public` schema & portfolio data into a standalone local Postgres 17 server:
+### Full Live Restore Test (Requires Local Supabase Stack or Postgres 17 with Managed Roles)
+- Restoring `auth` schema, `SECURITY DEFINER` ownership, and `GRANT`/`REVOKE` privileges requires Supabase's managed roles (`supabase_auth_admin`, `authenticated`, `anon`, `service_role`), which exist in a Supabase local stack (`supabase start` via Docker) or hosted Supabase project.
+- **Full-Fidelity Restore (Preserves Ownership, Privileges & RLS — Required for Pre-Launch Drill):**
+  ```powershell
+  pg_restore --host=127.0.0.1 --port=54322 --username=postgres --dbname=postgres --clean --if-exists .\backups\portforyow-<TIMESTAMP>.dump
+  ```
+  After restore, verify object owners (`pg_tables.tableowner`, `pg_proc.proowner`), active RLS (`relrowsecurity = true`), and function `EXECUTE` grants (`REVOKE EXECUTE` on `rls_auto_enable()` and `p2_*` RPCs for `anon`/`authenticated`).
+- **Data-Only Inspection Fallback (Vanilla Local Postgres 17 Without Supabase Roles):**
   ```powershell
   pg_restore --host=127.0.0.1 --port=5432 --username=postgres --dbname=postgres --schema=public --no-owner --no-privileges .\backups\portforyow-<TIMESTAMP>.dump
   ```
+  *(Note: `--no-owner --no-privileges` strips ownership and ACLs — never use it as a substitute for full security/privilege restore verification.)*
 - **Emergency Rollback for Phase 1 & Phase 2 Additive Migrations**:
   - Neither `20261230151632_phase1_security_hygiene.sql` nor `20261230151943_phase2_asset_engine.sql` modifies `public.portfolios` or `auth.users`.
   - Both files include reversible rollback SQL in their header comments to restore the exact pre-migration database state cleanly without needing a destructive database reset.

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { MeyuPose } from "@/components/common/MeyuMascot";
+import { v2ToV1Snapshot, validateAndNormalizeDocument } from "@/domain/document/migrations";
 import {
   buildPortfolioByArchitecture,
   createSection,
@@ -12,6 +13,17 @@ import {
 import { PALETTES } from "@/features/portfolios/palettes";
 import { getTemplateById } from "@/features/portfolios/templateRegistry";
 import { slugifyHandle } from "@/services/supabase/auth";
+import {
+  applyDocumentPatches,
+  cloneSelectionSnapshot,
+  computeDocumentPatches,
+  createEditorTransaction,
+  sanitizeSelectionForDocument,
+  type ActiveTransactionSession,
+  type CommandSource,
+  type EditorTransaction,
+  type SelectionSnapshot,
+} from "./historyEngine";
 import type {
   CornerKey,
   EditorDevice,
@@ -68,10 +80,39 @@ export interface SurpriseInput {
   style?: string;
 }
 
-const MAX_HISTORY = 60;
+const MAX_HISTORY = 100;
 
 function deepClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function captureSelectionFromState(s: {
+  selectedSectionId: string | null;
+  selectedElementIds: string[];
+  selectedSubPart: SelectedSubPart | null;
+  cornerEditMode: boolean;
+}): SelectionSnapshot {
+  return {
+    selectedSectionId: s.selectedSectionId,
+    selectedElementIds: [...s.selectedElementIds],
+    selectedSubPart: s.selectedSubPart ? { ...s.selectedSubPart } : null,
+    cornerEditMode: s.cornerEditMode,
+  };
+}
+
+function isElementLockedInState(
+  s: Pick<EditorStoreState, "device" | "elementOverrides" | "sections">,
+  elId: string
+): boolean {
+  if (typeof elId !== "string" || !elId) return false;
+  if (s.elementOverrides[s.device]?.[elId]?.locked) return true;
+  const sepIdx = elId.indexOf("__");
+  if (sepIdx > 0) {
+    const secId = elId.slice(0, sepIdx);
+    const sec = s.sections.find((secItem) => secItem.id === secId);
+    if (sec?.data?.locked) return true;
+  }
+  return false;
 }
 
 const DEFAULT_THEME: ThemeConfig = {
@@ -150,8 +191,14 @@ export interface EditorStoreState {
   cornerEditMode: boolean;
   activeCorner: CornerKey;
 
-  // History Stack
-  historyStack: EditorDocumentSnapshot[];
+  // Patch-Based History & Atomic Transaction State (Immer RFC 6902 patches)
+  undoStack: EditorTransaction[];
+  redoStack: EditorTransaction[];
+  lastCommittedDoc: EditorDocumentSnapshot | null;
+  lastCommittedSelection: SelectionSnapshot;
+  activeTransaction: ActiveTransactionSession | null;
+  documentRevision: number;
+  /** Derived cursor compatibility (`undoStack.length` when initialized, `-1` before baseline) */
   historyIndex: number;
 
   // Cloud Sync State
@@ -159,9 +206,12 @@ export interface EditorStoreState {
   activeRecord: PortfolioRecord | null;
   syncStatus: CloudSyncStatus;
 
-  // Core Snapshot / History Actions
+  // Core Snapshot / History / Transaction Actions
   serializeSnapshot: () => EditorDocumentSnapshot;
-  recordHistory: () => void;
+  recordHistory: (label?: string, source?: CommandSource) => void;
+  beginTransaction: (label?: string, source?: CommandSource) => void;
+  commitTransaction: (label?: string, source?: CommandSource) => boolean;
+  cancelTransaction: () => boolean;
   undo: () => boolean;
   redo: () => boolean;
 
@@ -295,7 +345,17 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   cornerEditMode: false,
   activeCorner: "topLeft",
 
-  historyStack: [],
+  undoStack: [],
+  redoStack: [],
+  lastCommittedDoc: null,
+  lastCommittedSelection: {
+    selectedSectionId: null,
+    selectedElementIds: [],
+    selectedSubPart: null,
+    cornerEditMode: false,
+  },
+  activeTransaction: null,
+  documentRevision: 0,
   historyIndex: -1,
 
   activePortfolioId: null,
@@ -304,37 +364,165 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   serializeSnapshot: () => buildSnapshotFromState(get()),
 
-  recordHistory: () => {
+  beginTransaction: (label = "Edit", source = "manual") => {
     const s = get();
-    const snap = buildSnapshotFromState(s);
-    const snapJson = JSON.stringify(snap);
-    const current = s.historyStack[s.historyIndex];
-    if (current && JSON.stringify(current) === snapJson) return;
-
-    const trimmed = s.historyStack.slice(0, s.historyIndex + 1);
-    trimmed.push(snap);
-    const capped = trimmed.length > MAX_HISTORY ? trimmed.slice(trimmed.length - MAX_HISTORY) : trimmed;
+    // Nested beginTransaction calls stay within the outer atomic transaction
+    if (s.activeTransaction) return;
+    const baseDoc = buildSnapshotFromState(s);
+    const selectionBefore = captureSelectionFromState(s);
     set({
-      historyStack: capped,
-      historyIndex: capped.length - 1,
+      lastCommittedDoc: s.lastCommittedDoc ?? baseDoc,
+      lastCommittedSelection: selectionBefore,
+      activeTransaction: {
+        label,
+        source,
+        baseDoc,
+        selectionBefore,
+      },
+      historyIndex: s.historyIndex < 0 ? 0 : s.historyIndex,
+    });
+  },
+
+  commitTransaction: (label, source) => {
+    const s = get();
+    const tx = s.activeTransaction;
+    if (!tx) return false;
+
+    const afterDoc = buildSnapshotFromState(s);
+    const selectionAfter = captureSelectionFromState(s);
+    const { nextDoc, forwardPatches, inversePatches } = computeDocumentPatches(tx.baseDoc, afterDoc);
+
+    if (forwardPatches.length === 0) {
+      set({
+        activeTransaction: null,
+        lastCommittedSelection: selectionAfter,
+      });
+      return false;
+    }
+
+    const entry = createEditorTransaction({
+      label: label ?? tx.label,
+      source: source ?? tx.source,
+      forwardPatches,
+      inversePatches,
+      selectionBefore: tx.selectionBefore,
+      selectionAfter,
+    });
+
+    const nextUndo =
+      s.undoStack.length >= MAX_HISTORY
+        ? [...s.undoStack.slice(s.undoStack.length - MAX_HISTORY + 1), entry]
+        : [...s.undoStack, entry];
+
+    set({
+      undoStack: nextUndo,
+      redoStack: [],
+      lastCommittedDoc: nextDoc,
+      lastCommittedSelection: cloneSelectionSnapshot(selectionAfter),
+      activeTransaction: null,
+      historyIndex: nextUndo.length,
+      documentRevision: s.documentRevision + 1,
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    return true;
+  },
+
+  cancelTransaction: () => {
+    const s = get();
+    const tx = s.activeTransaction;
+    if (!tx) return false;
+
+    const restoredDoc = deepClone(tx.baseDoc);
+    const restoredSel = sanitizeSelectionForDocument(tx.selectionBefore, restoredDoc);
+
+    set({
+      ...restoredDoc,
+      selectedSectionId: restoredSel.selectedSectionId,
+      selectedElementIds: restoredSel.selectedElementIds,
+      selectedSubPart: restoredSel.selectedSubPart,
+      cornerEditMode: restoredSel.cornerEditMode,
+      lastCommittedSelection: restoredSel,
+      activeTransaction: null,
+    });
+    return true;
+  },
+
+  recordHistory: (label = "Edit", source = "manual") => {
+    const s = get();
+    // Defer intermediate ticks while a continuous or batched transaction is open
+    if (s.activeTransaction) return;
+
+    const currentDoc = buildSnapshotFromState(s);
+    const selectionAfter = captureSelectionFromState(s);
+
+    if (!s.lastCommittedDoc) {
+      set({
+        lastCommittedDoc: currentDoc,
+        lastCommittedSelection: cloneSelectionSnapshot(selectionAfter),
+        historyIndex: 0,
+      });
+      return;
+    }
+
+    const { nextDoc, forwardPatches, inversePatches } = computeDocumentPatches(
+      s.lastCommittedDoc,
+      currentDoc
+    );
+    if (forwardPatches.length === 0) return;
+
+    const entry = createEditorTransaction({
+      label,
+      source,
+      forwardPatches,
+      inversePatches,
+      selectionBefore: s.lastCommittedSelection,
+      selectionAfter,
+    });
+
+    const nextUndo =
+      s.undoStack.length >= MAX_HISTORY
+        ? [...s.undoStack.slice(s.undoStack.length - MAX_HISTORY + 1), entry]
+        : [...s.undoStack, entry];
+
+    set({
+      undoStack: nextUndo,
+      redoStack: [],
+      lastCommittedDoc: nextDoc,
+      lastCommittedSelection: cloneSelectionSnapshot(selectionAfter),
+      historyIndex: nextUndo.length,
+      documentRevision: s.documentRevision + 1,
       syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
     });
   },
 
   undo: () => {
     const s = get();
-    if (s.historyIndex <= 0) return false;
-    const nextIdx = s.historyIndex - 1;
-    const snap = deepClone(s.historyStack[nextIdx]);
+    // If an uncommitted drag/scrub is open, cancel it cleanly before undoing
+    if (s.activeTransaction) {
+      get().cancelTransaction();
+      return true;
+    }
+    if (s.undoStack.length === 0 || !s.lastCommittedDoc) return false;
+
+    const tx = s.undoStack[s.undoStack.length - 1];
+    const nextUndo = s.undoStack.slice(0, -1);
+    const nextRedo = [...s.redoStack, tx];
+    const restoredDoc = applyDocumentPatches(s.lastCommittedDoc, tx.inversePatches);
+    const restoredSel = sanitizeSelectionForDocument(tx.selectionBefore, restoredDoc);
+
+    // Atomic single-commit restoration across document, selection, and history stacks
     set({
-      ...snap,
-      historyIndex: nextIdx,
-      selectedSectionId:
-        s.selectedSectionId && snap.sections.some((sec) => sec.id === s.selectedSectionId)
-          ? s.selectedSectionId
-          : null,
-      selectedElementIds: [],
-      selectedSubPart: null,
+      ...deepClone(restoredDoc),
+      selectedSectionId: restoredSel.selectedSectionId,
+      selectedElementIds: restoredSel.selectedElementIds,
+      selectedSubPart: restoredSel.selectedSubPart,
+      cornerEditMode: restoredSel.cornerEditMode,
+      undoStack: nextUndo,
+      redoStack: nextRedo,
+      lastCommittedDoc: restoredDoc,
+      lastCommittedSelection: restoredSel,
+      historyIndex: nextUndo.length,
+      documentRevision: s.documentRevision + 1,
       syncStatus: "dirty",
     });
     return true;
@@ -342,25 +530,34 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   redo: () => {
     const s = get();
-    if (s.historyIndex >= s.historyStack.length - 1) return false;
-    const nextIdx = s.historyIndex + 1;
-    const snap = deepClone(s.historyStack[nextIdx]);
+    if (s.activeTransaction || s.redoStack.length === 0 || !s.lastCommittedDoc) return false;
+
+    const tx = s.redoStack[s.redoStack.length - 1];
+    const nextRedo = s.redoStack.slice(0, -1);
+    const nextUndo = [...s.undoStack, tx];
+    const restoredDoc = applyDocumentPatches(s.lastCommittedDoc, tx.forwardPatches);
+    const restoredSel = sanitizeSelectionForDocument(tx.selectionAfter, restoredDoc);
+
+    // Atomic single-commit replay across document, selection, and history stacks
     set({
-      ...snap,
-      historyIndex: nextIdx,
-      selectedSectionId:
-        s.selectedSectionId && snap.sections.some((sec) => sec.id === s.selectedSectionId)
-          ? s.selectedSectionId
-          : null,
-      selectedElementIds: [],
-      selectedSubPart: null,
+      ...deepClone(restoredDoc),
+      selectedSectionId: restoredSel.selectedSectionId,
+      selectedElementIds: restoredSel.selectedElementIds,
+      selectedSubPart: restoredSel.selectedSubPart,
+      cornerEditMode: restoredSel.cornerEditMode,
+      undoStack: nextUndo,
+      redoStack: nextRedo,
+      lastCommittedDoc: restoredDoc,
+      lastCommittedSelection: restoredSel,
+      historyIndex: nextUndo.length,
+      documentRevision: s.documentRevision + 1,
       syncStatus: "dirty",
     });
     return true;
   },
 
   startFromBlank: () => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     const pal = PALETTES.atelier;
     set({
       mode: "blank",
@@ -397,7 +594,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   applyTemplate: (templateId, opts) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     const tpl = getTemplateById(templateId);
     if (!tpl) return false;
 
@@ -444,7 +641,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   generateSurprisePortfolio: (prefs) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     const pal = PALETTES[prefs.color] ?? PALETTES.atelier;
     const styleMap: Record<string, { font: string; radius: string }> = {
       editorial: { font: "editorial", radius: "20px" },
@@ -502,9 +699,17 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   hydrateFromRecord: (record) => {
-    const saved = (record.data && typeof record.data === "object"
-      ? record.data
-      : {}) as Partial<EditorDocumentSnapshot>;
+    // Support both canonical V2 and legacy V1 payloads losslessly
+    const rawData = record.data && typeof record.data === "object" ? record.data : {};
+    const normalized = validateAndNormalizeDocument(rawData, {
+      documentId: record.id || "draft_local",
+      templateId: record.template_id ?? null,
+      description: record.description ?? "",
+    });
+    const saved: Partial<EditorDocumentSnapshot> =
+      normalized.ok && normalized.document
+        ? v2ToV1Snapshot(normalized.document)
+        : (rawData as Partial<EditorDocumentSnapshot>);
     const hasContent =
       (Array.isArray(saved.sections) && saved.sections.length > 0) ||
       (Array.isArray(saved.freeElements) && saved.freeElements.length > 0) ||
@@ -562,8 +767,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }
 
     const snap = buildSnapshotFromState(get());
+    const sel = captureSelectionFromState(get());
     set({
-      historyStack: [snap],
+      undoStack: [],
+      redoStack: [],
+      lastCommittedDoc: snap,
+      lastCommittedSelection: sel,
+      activeTransaction: null,
       historyIndex: 0,
       syncStatus: "saved",
     });
@@ -572,7 +782,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   applyPalette: (key) => {
     const pal = PALETTES[key as PaletteKey];
     if (!pal) return;
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     set((s) => ({
       paletteKey: key,
       theme: {
@@ -589,23 +799,23 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   updateTheme: (patch, record = true) => {
-    if (record && get().historyStack.length === 0) get().recordHistory();
+    if (record && !get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     set((s) => ({ theme: { ...s.theme, ...patch } }));
-    if (record) get().recordHistory();
+    if (record) get().recordHistory("Update Theme", "inspector");
   },
 
   setTitle: (title) => set({ title, syncStatus: "dirty" }),
   setHandle: (handle) => set({ handle, syncStatus: "dirty" }),
   setModeBadge: (mode, label) => set({ mode, modeLabel: label }),
   updateSidebarData: (patch) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     set((s) => ({ sidebarData: { ...s.sidebarData, ...patch } }));
-    get().recordHistory();
+    get().recordHistory("Update Sidebar", "manual");
   },
   setSurprisePrefs: (patch) => set((s) => ({ surprisePrefs: { ...s.surprisePrefs, ...patch } })),
 
   addSection: (type, overrides = {}, atIndex) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     const existingIds = get().sections.map((sec) => sec.id);
     const created = createSection(type, overrides);
     const newSec: SectionInstance = {
@@ -637,7 +847,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const target = s.sections.find((sec) => sec.id === id);
     if (!target) return false;
     if (target.data?.locked) return false;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     const pruned = pruneDeletedSectionArtifacts(id, {
       elementOverrides: s.elementOverrides,
@@ -668,7 +878,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const target = idx + delta;
     if (idx < 0 || target < 0 || target >= s.sections.length) return false;
     if (s.sections[idx]?.data?.locked) return false;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     const next = [...s.sections];
     const [moved] = next.splice(idx, 1);
@@ -686,7 +896,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     const idx = s.sections.findIndex((sec) => sec.id === id);
     if (idx < 0) return null;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     const cloned = cloneSectionWithDescendantRemap(s.sections[idx], s.sections, {
       elementOverrides: s.elementOverrides,
@@ -715,8 +925,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   renameSection: (id, name, record = true) => {
     const s = get();
     const target = s.sections.find((sec) => sec.id === id);
-    if (!target) return false;
-    if (record && s.historyStack.length === 0) s.recordHistory();
+    if (!target || target.data?.locked) return false;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     const trimmed = name.trim();
     set({
@@ -739,8 +949,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   resetSectionStyles: (id) => {
     const s = get();
     const target = s.sections.find((sec) => sec.id === id);
-    if (!target) return false;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!target || target.data?.locked) return false;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     set({
       sections: s.sections.map((sec) => {
@@ -769,7 +979,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     const idx = s.sections.findIndex((sec) => sec.id === id);
     if (idx < 0 || s.sections[idx]?.data?.locked) return;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     set((cur) => {
       const curIdx = cur.sections.findIndex((sec) => sec.id === id);
       if (curIdx < 0) return cur;
@@ -784,8 +994,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   updateSectionData: (id, patch, record = true) => {
     const s = get();
-    if (!s.sections.some((sec) => sec.id === id)) return;
-    if (record && s.historyStack.length === 0) s.recordHistory();
+    const target = s.sections.find((sec) => sec.id === id);
+    if (!target) return;
+    // Block edits to locked sections unless explicitly unlocking (`locked: false`)
+    if (target.data?.locked && patch.locked !== false) return;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     set((cur) => ({
       sections: cur.sections.map((sec) => {
         if (sec.id !== id) return sec;
@@ -805,7 +1018,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   addSplitRowPreset: (leftType, rightType, leftSpan = 7, rightSpan = 5) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     const left = createSection(leftType, { colSpan: leftSpan });
     const right = createSection(rightType, { colSpan: rightSpan });
     set((s) => ({
@@ -817,74 +1030,85 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   addFreeElement: (element) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     set((s) => ({
       freeElements: [...s.freeElements, element],
       selectedElementIds: [element.id],
     }));
-    get().recordHistory();
+    get().recordHistory("Add Element", "manual");
   },
 
   updateFreeElement: (id, patch, record = true) => {
-    if (record && get().historyStack.length === 0) get().recordHistory();
-    set((s) => ({
-      freeElements: s.freeElements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+    const s = get();
+    if (isElementLockedInState(s, id)) return;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    set((cur) => ({
+      freeElements: cur.freeElements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
     }));
-    if (record) get().recordHistory();
+    if (record) get().recordHistory("Update Element", "manual");
   },
 
   deleteFreeElement: (id) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) => ({
-      freeElements: s.freeElements.filter((el) => el.id !== id),
-      selectedElementIds: s.selectedElementIds.filter((x) => x !== id),
+    const s = get();
+    if (isElementLockedInState(s, id)) return;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    set((cur) => ({
+      freeElements: cur.freeElements.filter((el) => el.id !== id),
+      selectedElementIds: cur.selectedElementIds.filter((x) => x !== id),
     }));
-    get().recordHistory();
+    get().recordHistory("Delete Element", "manual");
   },
 
   setElementOverride: (elId, patch, record = true) => {
-    if (record && get().historyStack.length === 0) get().recordHistory();
-    set((s) => {
-      const dev = s.device;
-      const prevMap = s.elementOverrides[dev] ?? {};
+    const s = get();
+    // Respect locked elements/sections centrally, while still permitting explicit unlock (`locked: false`)
+    if (isElementLockedInState(s, elId) && patch.locked !== false) return;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    set((cur) => {
+      const dev = cur.device;
+      const prevMap = cur.elementOverrides[dev] ?? {};
       const nextOv: ElementOverride = { ...(prevMap[elId] ?? {}), ...patch };
       return {
         elementOverrides: {
-          ...s.elementOverrides,
+          ...cur.elementOverrides,
           [dev]: { ...prevMap, [elId]: nextOv },
         },
       };
     });
-    if (record) get().recordHistory();
+    if (record) get().recordHistory("Style Element", "inspector");
   },
 
   clearElementOverrides: (elId) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) => {
-      const dev = s.device;
-      const nextMap = { ...(s.elementOverrides[dev] ?? {}) };
+    const s = get();
+    if (isElementLockedInState(s, elId)) return;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    set((cur) => {
+      const dev = cur.device;
+      const nextMap = { ...(cur.elementOverrides[dev] ?? {}) };
       delete nextMap[elId];
       return {
-        elementOverrides: { ...s.elementOverrides, [dev]: nextMap },
+        elementOverrides: { ...cur.elementOverrides, [dev]: nextMap },
       };
     });
-    get().recordHistory();
+    get().recordHistory("Reset Element Styles", "inspector");
   },
 
   setInlineText: (key, value, isRich = false) => {
-    if (get().historyStack.length === 0) get().recordHistory();
-    set((s) =>
+    const s = get();
+    if (isElementLockedInState(s, key)) return;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    set((cur) =>
       isRich
-        ? { richTextMap: { ...s.richTextMap, [key]: value } }
-        : { inlineTextMap: { ...s.inlineTextMap, [key]: value } }
+        ? { richTextMap: { ...cur.richTextMap, [key]: value } }
+        : { inlineTextMap: { ...cur.inlineTextMap, [key]: value } }
     );
-    get().recordHistory();
+    get().recordHistory("Edit Text", "manual");
   },
 
   setGroups: (groups) => {
-    if (get().historyStack.length === 0) get().recordHistory();
+    if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");
     set({ groups });
-    get().recordHistory();
+    get().recordHistory("Update Groups", "manual");
   },
 
   deleteSelectedElements: () => {
@@ -895,13 +1119,16 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       }
       return;
     }
-    if (s.historyStack.length === 0) s.recordHistory();
+    const unlockedIds = s.selectedElementIds.filter((id) => !isElementLockedInState(s, id));
+    if (unlockedIds.length === 0) return;
+
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     const freeIds = new Set(s.freeElements.map((f) => f.id));
     const dev = s.device;
     const nextOverrides = { ...(s.elementOverrides[dev] ?? {}) };
     const toRemoveFree = new Set<string>();
 
-    s.selectedElementIds.forEach((id) => {
+    unlockedIds.forEach((id) => {
       if (freeIds.has(id)) {
         toRemoveFree.add(id);
       } else {
@@ -915,9 +1142,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...s.elementOverrides,
         [dev]: nextOverrides,
       },
-      selectedElementIds: [],
+      selectedElementIds: s.selectedElementIds.filter((id) => !unlockedIds.includes(id)),
     });
-    get().recordHistory();
+    get().recordHistory("Delete Selection", "shortcut");
   },
 
   duplicateSelectedElements: () => {
@@ -947,7 +1174,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       }
     });
     if (copies.length === 0) return;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     set({
       freeElements: [...s.freeElements, ...copies],
       elementOverrides: {
@@ -964,9 +1191,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     if (s.selectedElementIds.length === 0) return;
     const dev = s.device;
     const prevMap = s.elementOverrides[dev] ?? {};
-    const unlocked = s.selectedElementIds.filter((id) => !prevMap[id]?.locked);
+    const unlocked = s.selectedElementIds.filter((id) => !isElementLockedInState(s, id));
     if (unlocked.length === 0) return;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
     const freeMap = new Map(s.freeElements.map((f) => [f.id, f]));
     const nextOverrides = { ...prevMap };
@@ -998,11 +1225,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   commitBatchMove: (moves) => {
-    if (moves.length === 0) return;
     const s = get();
-    if (s.historyStack.length === 0) s.recordHistory();
+    const unlockedMoves = moves.filter((m) => !isElementLockedInState(s, m.id));
+    if (unlockedMoves.length === 0) return;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     const dev = s.device;
-    const moveMap = new Map(moves.map((m) => [m.id, m]));
+    const moveMap = new Map(unlockedMoves.map((m) => [m.id, m]));
     const nextOverrides = { ...(s.elementOverrides[dev] ?? {}) };
     const nextFree = s.freeElements.map((f) => {
       const m = moveMap.get(f.id);
@@ -1014,7 +1242,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...(m.cx !== undefined ? { cx: m.cx } : {}),
       };
     });
-    moves.forEach((m) => {
+    unlockedMoves.forEach((m) => {
       if (m.isFree) return;
       nextOverrides[m.id] = { ...(nextOverrides[m.id] ?? {}), x: m.x, y: m.y };
     });
@@ -1022,13 +1250,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       freeElements: nextFree,
       elementOverrides: { ...s.elementOverrides, [dev]: nextOverrides },
     });
-    get().recordHistory();
+    get().recordHistory("Move Elements", "manual");
   },
 
   toggleLockSelectedElements: () => {
     const s = get();
     if (s.selectedElementIds.length === 0) return;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     const dev = s.device;
     const prevMap = s.elementOverrides[dev] ?? {};
     const anyUnlocked = s.selectedElementIds.some((id) => !prevMap[id]?.locked);
@@ -1039,13 +1267,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     set({
       elementOverrides: { ...s.elementOverrides, [dev]: nextOverrides },
     });
-    get().recordHistory();
+    get().recordHistory(anyUnlocked ? "Lock Selection" : "Unlock Selection", "manual");
   },
 
   toggleGroupSelectedElements: () => {
     const s = get();
     if (s.selectedElementIds.length < 2) return;
-    if (s.historyStack.length === 0) s.recordHistory();
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     const existingIdx = s.groups.findIndex((g) =>
       s.selectedElementIds.every((id) => g.memberIds.includes(id))
     );
@@ -1054,53 +1282,82 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ? s.groups.filter((_, idx) => idx !== existingIdx)
         : [...s.groups, { id: `grp-${Date.now()}`, memberIds: [...s.selectedElementIds] }];
     set({ groups: nextGroups });
-    get().recordHistory();
+    get().recordHistory(existingIdx >= 0 ? "Ungroup Elements" : "Group Elements", "manual");
   },
 
   focusInspectorSection: (section) =>
     set({ inspectorFocusTarget: { section, nonce: Date.now() } }),
   setCopiedStyle: (copiedStyle) => set({ copiedStyle }),
-  setCornerEditMode: (cornerEditMode) => set({ cornerEditMode }),
+  setCornerEditMode: (cornerEditMode) =>
+    set((s) => ({
+      cornerEditMode,
+      ...(!s.activeTransaction
+        ? {
+            lastCommittedSelection: {
+              ...s.lastCommittedSelection,
+              cornerEditMode,
+            },
+          }
+        : {}),
+    })),
   setActiveCorner: (activeCorner) => set({ activeCorner }),
 
   selectSection: (id) =>
     set((s) => {
-      if (id === null) {
-        return {
-          selectedSectionId: null,
-          selectedElementIds: [],
-          selectedSubPart: null,
-          cornerEditMode: false,
-        };
-      }
-      const exists = s.sections.some((sec) => sec.id === id);
-      return {
-        selectedSectionId: exists ? id : null,
+      const nextSectionId = id !== null && s.sections.some((sec) => sec.id === id) ? id : null;
+      const nextSel: SelectionSnapshot = {
+        selectedSectionId: nextSectionId,
         selectedElementIds: [],
         selectedSubPart: null,
         cornerEditMode: false,
       };
+      return {
+        ...nextSel,
+        ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
+      };
     }),
   selectElements: (ids) =>
-    set((s) => ({
-      selectedSectionId: null,
-      selectedElementIds: ids,
-      selectedSubPart: null,
-      cornerEditMode: ids.length === 1 && s.selectedElementIds[0] === ids[0] ? s.cornerEditMode : false,
-    })),
+    set((s) => {
+      const nextCornerMode =
+        ids.length === 1 && s.selectedElementIds[0] === ids[0] ? s.cornerEditMode : false;
+      const nextSel: SelectionSnapshot = {
+        selectedSectionId: null,
+        selectedElementIds: [...ids],
+        selectedSubPart: null,
+        cornerEditMode: nextCornerMode,
+      };
+      return {
+        ...nextSel,
+        ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
+      };
+    }),
   selectSubPart: (subPart) =>
-    set((s) => ({
-      selectedSectionId: null,
-      selectedSubPart: subPart,
-      selectedElementIds: subPart ? [subPart.elId] : s.selectedElementIds,
-      cornerEditMode: subPart?.part === "container" ? s.cornerEditMode : false,
-    })),
+    set((s) => {
+      const nextElIds = subPart ? [subPart.elId] : [...s.selectedElementIds];
+      const nextCornerMode = subPart?.part === "container" ? s.cornerEditMode : false;
+      const nextSel: SelectionSnapshot = {
+        selectedSectionId: null,
+        selectedElementIds: nextElIds,
+        selectedSubPart: subPart ? { ...subPart } : null,
+        cornerEditMode: nextCornerMode,
+      };
+      return {
+        ...nextSel,
+        ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
+      };
+    }),
   clearSelection: () =>
-    set({
-      selectedSectionId: null,
-      selectedElementIds: [],
-      selectedSubPart: null,
-      cornerEditMode: false,
+    set((s) => {
+      const nextSel: SelectionSnapshot = {
+        selectedSectionId: null,
+        selectedElementIds: [],
+        selectedSubPart: null,
+        cornerEditMode: false,
+      };
+      return {
+        ...nextSel,
+        ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
+      };
     }),
   setDevice: (device) =>
     set({ device, selectedElementIds: [], selectedSubPart: null, cornerEditMode: false }),

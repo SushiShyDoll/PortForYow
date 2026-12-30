@@ -35,7 +35,6 @@ import type {
   CornerStyle,
   CornerUnit,
   CornerValue,
-  ElementOverride,
 } from "@/types/editor";
 
 const INV_SQRT2 = Math.SQRT1_2;
@@ -316,7 +315,6 @@ export const CornersInspectorSection = forwardRef<HTMLDivElement>(function Corne
   const [compDims, setCompDims] = useState<{ w: number; h: number }>({ w: 200, h: 140 });
   const [draggingPreviewCorner, setDraggingPreviewCorner] = useState<CornerKey | null>(null);
   const [previewDragBadge, setPreviewDragBadge] = useState<string | null>(null);
-  const transactionBaselineRef = useRef<Record<string, ElementOverride | undefined> | null>(null);
   const previewDragCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -361,44 +359,15 @@ export const CornersInspectorSection = forwardRef<HTMLDivElement>(function Corne
 
   // Atomic transaction helpers for single-step Undo/Redo + Escape cancellation
   const beginTransaction = useCallback(() => {
-    const store = useEditorStore.getState();
-    if (store.historyStack.length === 0) {
-      store.recordHistory();
-    }
-    const devMap = store.elementOverrides[store.device] ?? {};
-    const snapshot: Record<string, ElementOverride | undefined> = {};
-    unlockedCompatibleIds.forEach((id) => {
-      const ov = devMap[id];
-      snapshot[id] = ov ? (JSON.parse(JSON.stringify(ov)) as ElementOverride) : undefined;
-    });
-    transactionBaselineRef.current = snapshot;
-  }, [unlockedCompatibleIds]);
+    useEditorStore.getState().beginTransaction("Customize Corners", "inspector");
+  }, []);
 
   const commitTransaction = useCallback(() => {
-    transactionBaselineRef.current = null;
-    useEditorStore.getState().recordHistory();
+    useEditorStore.getState().commitTransaction("Customize Corners", "inspector");
   }, []);
 
   const cancelTransaction = useCallback(() => {
-    const baseline = transactionBaselineRef.current;
-    transactionBaselineRef.current = null;
-    if (!baseline) return;
-    const store = useEditorStore.getState();
-    const dev = store.device;
-    const nextDevMap = { ...(store.elementOverrides[dev] ?? {}) };
-    Object.entries(baseline).forEach(([id, ov]) => {
-      if (ov === undefined) {
-        delete nextDevMap[id];
-      } else {
-        nextDevMap[id] = ov;
-      }
-    });
-    useEditorStore.setState({
-      elementOverrides: {
-        ...store.elementOverrides,
-        [dev]: nextDevMap,
-      },
-    });
+    useEditorStore.getState().cancelTransaction();
   }, []);
 
   const applyCornersToUnlocked = useCallback(
@@ -1175,7 +1144,7 @@ export const CornersInspectorSection = forwardRef<HTMLDivElement>(function Corne
           onChange={(e) => handleUpdateCorner(activeCorner, { value: Number(e.target.value) }, false)}
           onPointerUp={commitTransaction}
           onBlur={() => {
-            if (transactionBaselineRef.current) commitTransaction();
+            if (useEditorStore.getState().activeTransaction) commitTransaction();
           }}
         />
       </div>
