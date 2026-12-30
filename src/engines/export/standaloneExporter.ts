@@ -6,6 +6,7 @@ import {
   sanitizeHref,
   sanitizeImageUrl,
 } from "@/domain/security/sanitizers";
+import { ELEMENT_TARGETS } from "@/engines/canvas/elementTargets";
 import {
   buildExportOverridesCss,
   getAppIconMeta,
@@ -20,6 +21,11 @@ import {
   type RenderContext,
 } from "@/engines/canvas/sectionRenderer";
 import { prepareSnapshotForStandaloneExport } from "@/engines/export/exportAssetInliner";
+import {
+  buildFilteredGoogleFontsUrl,
+  collectUsedFontFamilies,
+  type FontCatalogEntry,
+} from "@/engines/export/fontCatalog";
 import { buildExportSectionStyleAttr } from "@/features/editor/sectionManager";
 import { getResolvedFonts, hexToRgba, isHexDark } from "@/features/editor/themeUtils";
 import { collectAssetIdsFromValue, extractAssetId } from "@/services/assets/assetResolver";
@@ -27,14 +33,105 @@ import { slugifyHandle } from "@/services/supabase/auth";
 import portfolioRuntimeCssRaw from "@/styles/portfolio-runtime.css?raw";
 import type { EditorDocumentSnapshot, FreeElement, SectionInstance } from "@/types/editor";
 
-const GOOGLE_FONTS_LINK =
-  "https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Bricolage+Grotesque:wght@400;600;700;800&family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=DM+Serif+Display:ital@0;1&family=Dancing+Script:wght@500;700&family=Fira+Code:wght@400;600;700&family=Fraunces:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@300;400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800&family=Righteous&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@600;700;800&family=Unbounded:wght@500;700;800&display=swap";
+function serializeInlineScriptJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
 
 /**
- * Lightweight, zero-dependency vanilla JS runtime embedded in exported portfolios
- * so interactive widgets work completely offline without React or PortForYow Studio.
+ * Builds the zero-dependency vanilla JS runtime embedded in standalone HTML and
+ * multi-file ZIP exports. Handles:
+ * - Deterministic [data-el-id] tagging so exported elementOverrides & corners apply
+ * - Safe inlineTextMap hydration (textContent only, never innerHTML)
+ * - Typewriter loop, theme toggle, FAQ/Project accordions, Terminal CLI tabs,
+ *   Archive & Cert filters, Learn More toggles, copy-email, smooth anchors, demo forms,
+ *   and click-to-load privacy-enhanced video embeds.
  */
-const STANDALONE_RUNTIME_JS = `(() => {
+export function buildStandaloneRuntimeJs(snapshot: EditorDocumentSnapshot): string {
+  const hasOverrides =
+    Object.keys(snapshot.elementOverrides?.desktop || {}).length > 0 ||
+    Object.keys(snapshot.elementOverrides?.mobile || {}).length > 0;
+  const hasInlineText = Object.keys(snapshot.inlineTextMap || {}).length > 0;
+
+  const targetSelectorsJson =
+    hasOverrides || hasInlineText
+      ? serializeInlineScriptJson(ELEMENT_TARGETS.map((t) => t.sel))
+      : "[]";
+  const inlineTextJson = hasInlineText
+    ? serializeInlineScriptJson(snapshot.inlineTextMap || {})
+    : "{}";
+
+  return `(() => {
+  // 1. Tag exported DOM nodes with deterministic data-el-id keys matching Studio overrides
+  const TARGET_SELS = ${targetSelectorsJson};
+  const INLINE_TEXT = ${inlineTextJson};
+  const ED_SEL = "[data-bind],[data-nested],[data-list],[data-nested-list],[data-aside],[data-aside-social]";
+  const FALLBACK_SEL = "h1,h2,h3,h4,p,a,button,blockquote,figure,img";
+
+  if (TARGET_SELS.length > 0) {
+    const canvas = document.querySelector(".pf-canvas");
+    if (canvas) {
+      const containers = [];
+      canvas.querySelectorAll(".pf-section-wrap").forEach((w) => {
+        const sid = w.getAttribute("data-sec-id");
+        if (sid) containers.push({ el: w, prefix: sid });
+      });
+      const aside = canvas.querySelector(".pf-sticky-aside");
+      if (aside) containers.push({ el: aside, prefix: "aside" });
+
+      containers.forEach(({ el: c, prefix }) => {
+        TARGET_SELS.forEach((sel) => {
+          let list;
+          try { list = c.querySelectorAll(sel); } catch { return; }
+          list.forEach((node, idx) => {
+            if (!(node instanceof HTMLElement) || node.dataset.elId) return;
+            const key = sel.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+            node.dataset.elId = prefix + "__" + key + "_" + idx;
+          });
+        });
+
+        const edCounts = {};
+        c.querySelectorAll(ED_SEL).forEach((node) => {
+          if (!(node instanceof HTMLElement) || node.dataset.elId) return;
+          if (node.querySelector(ED_SEL)) return;
+          const d = node.dataset;
+          let k = "leaf";
+          if (d.bind) k = "bind-" + d.bind;
+          else if (d.nestedList) k = "nlist-" + d.nestedList + "-" + (d.idx || 0) + "-" + (d.field || "v") + "-" + (d.subIdx || 0);
+          else if (d.nested) k = "nest-" + d.nested + "-" + (d.idx || 0) + "-" + (d.field || "v");
+          else if (d.list) k = "list-" + d.list + "-" + (d.idx || 0);
+          else if (d.aside) k = "aside-" + d.aside;
+          else if (d.asideSocial !== undefined) k = "asoc-" + d.asideSocial;
+          const n = edCounts[k] || 0;
+          edCounts[k] = n + 1;
+          node.dataset.elId = prefix + "__ed-" + k + "_" + n;
+        });
+
+        let autoIdx = 0;
+        c.querySelectorAll(FALLBACK_SEL).forEach((node) => {
+          if (!(node instanceof HTMLElement) || node.dataset.elId) return;
+          if (node.classList.contains("pf-upload-overlay")) return;
+          node.dataset.elId = prefix + "__auto-" + node.tagName.toLowerCase() + "_" + (autoIdx++);
+        });
+      });
+
+      if (Object.keys(INLINE_TEXT).length > 0) {
+        canvas.querySelectorAll("[data-el-id]").forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          const id = node.dataset.elId;
+          if (id && Object.prototype.hasOwnProperty.call(INLINE_TEXT, id) && node.childElementCount === 0) {
+            node.textContent = String(INLINE_TEXT[id]);
+          }
+        });
+      }
+    }
+  }
+
+  // 2. Typewriter hero animation
   const tw = document.querySelector(".tw-word");
   if (tw) {
     const words = (tw.dataset.twWords || "Creator").split("|").filter(Boolean);
@@ -130,6 +227,26 @@ const STANDALONE_RUNTIME_JS = `(() => {
     if (actionEl && actionEl.tagName !== "FORM") {
       const action = actionEl.getAttribute("data-action");
       const wrap = actionEl.closest(".pf-section-wrap");
+
+      if (action === "load-video-embed") {
+        e.preventDefault();
+        const embedUrl = actionEl.getAttribute("data-embed-url") || "";
+        const isAllowedEmbed =
+          embedUrl.startsWith("https://www.youtube-nocookie.com/embed/") ||
+          embedUrl.startsWith("https://player.vimeo.com/video/");
+        if (!isAllowedEmbed) return;
+        const container = actionEl.closest(".pf-video-frame");
+        if (!container) return;
+        const iframe = document.createElement("iframe");
+        iframe.src = embedUrl;
+        iframe.title = actionEl.getAttribute("data-video-title") || "Embedded video";
+        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+        iframe.allowFullscreen = true;
+        iframe.style.cssText = "width:100%;height:100%;border:0;display:block";
+        container.textContent = "";
+        container.appendChild(iframe);
+        return;
+      }
 
       if (action === "toggle-faq") {
         e.preventDefault();
@@ -270,6 +387,7 @@ const STANDALONE_RUNTIME_JS = `(() => {
     form.reset();
   });
 })();`;
+}
 
 function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][] {
   const rows: SectionInstance[][] = [];
@@ -292,12 +410,26 @@ function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][]
   return rows;
 }
 
+function sanitizeExportMediaSrc(src: unknown): string {
+  if (typeof src !== "string") return "";
+  const trimmed = src.trim();
+  if (!trimmed) return "";
+  if (extractAssetId(trimmed) !== null || trimmed.includes("X-Amz-Signature=")) return "";
+  // Allow relative ./assets/... paths emitted by ZIP exporter alongside sanitized URLs/data URIs
+  if (/^\.\/assets\/[a-zA-Z0-9._/-]+$/.test(trimmed) && !trimmed.includes("..")) {
+    return trimmed;
+  }
+  return sanitizeImageUrl(trimmed);
+}
+
 function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): string {
   const safeCx = Number.isFinite(el.cx) ? Number(el.cx) : 0;
   const safeX = Number.isFinite(el.x) ? Number(el.x) : 0;
   const safeY = Number.isFinite(el.y) ? Number(el.y) : 0;
   const safeWidth = (fallback: number) =>
     Number.isFinite(el.width) && Number(el.width) > 0 ? Number(el.width) : fallback;
+  const safeHeight = (fallback: number) =>
+    Number.isFinite(el.height) && Number(el.height) > 0 ? Number(el.height) : fallback;
   const leftCss =
     useCenterAnchor && el.cx !== undefined ? `calc(50% + ${safeCx}px)` : `${safeX}px`;
   const pos = `position:absolute;left:${leftCss};top:${safeY}px;z-index:25;`;
@@ -305,7 +437,7 @@ function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): strin
   if (el.kind === "icon") {
     const meta = getAppIconMeta(String(el.appKey || "website"));
     const shape = (el.iconShape as IconShape) || "circle";
-    const colorMode = (String(el.iconColorMode || "brand") as IconColorMode);
+    const colorMode = String(el.iconColorMode || "brand") as IconColorMode;
     const size = Math.max(24, Math.min(96, Number(el.iconSize) || 48));
     const vis = resolveAppIconVisual(
       meta,
@@ -323,11 +455,31 @@ function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): strin
     return `<div class="free-el free-el-icon" data-el-id="${safeId}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(safeBg)};--icon-fg:${escapeHtml(safeFg)}${borderCss}">${vis.svg}</a></div>`;
   }
   if (el.kind === "image" && el.src) {
-    // Exported HTML must never embed unresolved pf-asset:// refs or expiring SigV4 URLs
-    if (extractAssetId(el.src) !== null || el.src.includes("X-Amz-Signature=")) return "";
-    const safeImgSrc = sanitizeImageUrl(el.src);
+    const safeImgSrc = sanitizeExportMediaSrc(el.src);
     if (!safeImgSrc) return "";
     return `<div class="free-el free-el-image" data-el-id="${safeId}" style="${pos}width:${safeWidth(220)}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border)"><img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(el.title || "Portfolio image")}" style="width:100%;display:block" /></div>`;
+  }
+  if (el.kind === "video") {
+    const w = safeWidth(360);
+    const h = safeHeight(204);
+    const safeTitle = escapeHtml(String(el.title || "Portfolio video"));
+    const videoMode = String(el.videoSource || "direct");
+    const posterSrc = sanitizeExportMediaSrc(el.poster);
+    if (videoMode === "embed" && typeof el.embedUrl === "string" && /^https:\/\/(www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/)/i.test(el.embedUrl)) {
+      const safeEmbed = escapeHtml(el.embedUrl);
+      const posterHtml = posterSrc
+        ? `<img src="${escapeHtml(posterSrc)}" alt="${safeTitle}" style="width:100%;height:100%;object-fit:cover;display:block;opacity:0.82" />`
+        : "";
+      return `<div class="free-el free-el-video" data-el-id="${safeId}" style="${pos}width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border);background:#0f1115"><div class="pf-video-frame" style="position:relative;width:100%;height:100%">${posterHtml}<button type="button" data-action="load-video-embed" data-embed-url="${safeEmbed}" data-video-title="${safeTitle}" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(15,17,21,0.45);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:600 13px/1.3 var(--pf-font-body)"><span style="width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,0.92);color:#111;display:grid;place-items:center;font-size:16px">▶</span><span>${safeTitle}</span><small style="opacity:0.8;font-weight:400;font-size:11px">Requires internet connection</small></button></div></div>`;
+    }
+    const rawDirect = typeof el.src === "string" ? el.src.trim() : "";
+    const isDirectSafe =
+      (/^\.\/assets\/[a-zA-Z0-9._/-]+$/.test(rawDirect) && !rawDirect.includes("..")) ||
+      /^data:video\/(mp4|webm);base64,[a-zA-Z0-9+/=]+$/i.test(rawDirect) ||
+      (/^https:\/\//i.test(rawDirect) && !rawDirect.includes("X-Amz-Signature="));
+    if (!isDirectSafe) return "";
+    const posterAttr = posterSrc ? ` poster="${escapeHtml(posterSrc)}"` : "";
+    return `<div class="free-el free-el-video" data-el-id="${safeId}" style="${pos}width:${w}px;height:${h}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border);background:#0f1115"><video src="${escapeHtml(rawDirect)}"${posterAttr} controls playsinline preload="metadata" aria-label="${safeTitle}" style="width:100%;height:100%;object-fit:cover;display:block"></video></div>`;
   }
   if (el.kind === "button") {
     return `<div class="free-el free-el-button" data-el-id="${safeId}" style="${pos}padding:10px 20px;border-radius:999px;background:var(--pf-accent);color:var(--pf-on-accent);font-weight:600;font-size:14px">${escapeHtml(el.text || "Explore Work →")}</div>`;
@@ -344,15 +496,26 @@ function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): strin
   return `<div class="free-el free-el-text" data-el-id="${safeId}" style="${pos}font-size:22px;font-weight:700;font-family:var(--pf-font-heading);color:var(--pf-text)">${escapeHtml(el.text || "")}</div>`;
 }
 
-/**
- * Generates a completely standalone HTML/CSS/JS portfolio document with
- * zero dependency on React, Vite, or the PortForYow Studio runtime.
- */
-export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
+export interface StandaloneBuildParts {
+  bodyInnerHtml: string;
+  freeHtml: string;
+  cssText: string;
+  runtimeJs: string;
+  usedFonts: FontCatalogEntry[];
+  googleFontsUrl: string;
+  canvasAttrs: string;
+}
+
+export function buildStandaloneParts(
+  snapshot: EditorDocumentSnapshot,
+  extraHeadCss = ""
+): StandaloneBuildParts {
   const t = snapshot.theme;
   const bgDark = isHexDark(t.bg);
   const accentDark = isHexDark(t.accent);
   const fonts = getResolvedFonts(t);
+  const usedFonts = collectUsedFontFamilies(snapshot);
+  const googleFontsUrl = buildFilteredGoogleFontsUrl(usedFonts);
 
   const ctx: RenderContext = {
     sections: snapshot.sections,
@@ -378,7 +541,7 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
     })
     .join("\n");
 
-  const bodyInner =
+  const bodyInnerHtml =
     t.shell === "sidebar"
       ? `<div class="pf-shell-layout">${renderStickySidebarHtml(ctx)}<div class="pf-main-scroll">${sectionsHtml}</div></div>`
       : sectionsHtml;
@@ -403,31 +566,59 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
   const safeFontHeading = sanitizeCssValue(fonts.heading) || safeFontBody;
   const safeFontSerif = sanitizeCssValue(fonts.serif) || "Georgia, serif";
 
+  const cssText = [
+    extraHeadCss,
+    portfolioRuntimeCssRaw,
+    `body{background:${safeBg};color:${safeText};height:auto;overflow:auto;margin:0}`,
+    `.pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${safeBg};--pf-surface:${safeSurface};--pf-header-bg:${hexToRgba(safeBg, 0.92)};--pf-text:${safeText};--pf-muted:${safeMuted};--pf-accent:${safeAccent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${safeFirstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(safeAccent, bgDark ? 0.09 : 0.07)};--pf-radius:${safeRadius};--pf-font-body:${safeFontBody};--pf-font-heading:${safeFontHeading};--pf-font-serif:${safeFontSerif}}`,
+    `.pf-canvas [hidden]{display:none !important}`,
+    `.pf-blank-adder,.pf-blk-rm,.pf-upload-overlay{display:none !important}`,
+    overridesCss,
+    extraSectionCssRules.join("\n"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const canvasAttrs = `class="pf-canvas" data-shell="${escapeHtml(t.shell)}" data-font="${escapeHtml(t.font)}" data-surface="${escapeHtml(t.surfaceStyle)}" data-heading-style="${escapeHtml(t.headingStyle || "clean")}"`;
+
+  return {
+    bodyInnerHtml,
+    freeHtml,
+    cssText,
+    runtimeJs: buildStandaloneRuntimeJs(snapshot),
+    usedFonts,
+    googleFontsUrl,
+    canvasAttrs,
+  };
+}
+
+/**
+ * Generates a completely standalone HTML/CSS/JS portfolio document with
+ * zero dependency on React, Vite, or the PortForYow Studio runtime.
+ */
+export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
+  const parts = buildStandaloneParts(snapshot);
+  const fontTags = parts.googleFontsUrl
+    ? `  <link rel="preconnect" href="https://fonts.googleapis.com" />\n  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n  <link href="${parts.googleFontsUrl}" rel="stylesheet" />`
+    : "";
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(snapshot.title || "Portfolio")}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
+${fontTags}
   <style>
-${portfolioRuntimeCssRaw}
-body{background:${safeBg};color:${safeText};height:auto;overflow:auto;margin:0}
-.pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${safeBg};--pf-surface:${safeSurface};--pf-header-bg:${hexToRgba(safeBg, 0.92)};--pf-text:${safeText};--pf-muted:${safeMuted};--pf-accent:${safeAccent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${safeFirstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(safeAccent, bgDark ? 0.09 : 0.07)};--pf-radius:${safeRadius};--pf-font-body:${safeFontBody};--pf-font-heading:${safeFontHeading};--pf-font-serif:${safeFontSerif}}
-.pf-canvas [hidden]{display:none !important}
-.pf-blank-adder,.pf-blk-rm,.pf-upload-overlay{display:none !important}
-${overridesCss}
-${extraSectionCssRules.join("\n")}
+${parts.cssText}
   </style>
 </head>
 <body>
-  <div class="pf-canvas" data-shell="${escapeHtml(t.shell)}" data-font="${escapeHtml(t.font)}" data-surface="${escapeHtml(t.surfaceStyle)}" data-heading-style="${escapeHtml(t.headingStyle || "clean")}">
-    ${bodyInner}
-    ${freeHtml}
+  <div ${parts.canvasAttrs}>
+    ${parts.bodyInnerHtml}
+    ${parts.freeHtml}
   </div>
-  <script>${STANDALONE_RUNTIME_JS}</script>
+  <script>${parts.runtimeJs}</script>
 </body>
 </html>`;
 }
@@ -455,12 +646,16 @@ export function downloadStandaloneHtml(snapshot: EditorDocumentSnapshot): string
  */
 export async function downloadStandaloneHtmlWithAssets(
   snapshot: EditorDocumentSnapshot
-): Promise<{ filename: string; failedAssetIds: string[] }> {
+): Promise<{ filename: string; failedAssetIds: string[]; totalInlinedBytes: number }> {
   const hasPrivateAssets = collectAssetIdsFromValue(snapshot).size > 0;
   if (!hasPrivateAssets) {
-    return { filename: downloadStandaloneHtml(snapshot), failedAssetIds: [] };
+    return { filename: downloadStandaloneHtml(snapshot), failedAssetIds: [], totalInlinedBytes: 0 };
   }
   const prepared = await prepareSnapshotForStandaloneExport(snapshot);
   const filename = downloadStandaloneHtml(prepared.snapshot);
-  return { filename, failedAssetIds: prepared.failedAssetIds };
+  return {
+    filename,
+    failedAssetIds: prepared.failedAssetIds,
+    totalInlinedBytes: prepared.totalInlinedBytes,
+  };
 }

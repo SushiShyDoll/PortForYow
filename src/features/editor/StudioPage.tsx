@@ -36,6 +36,18 @@ export function StudioPage() {
   const [canvasNaturalH, setCanvasNaturalH] = useState<number>(760);
   const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
   const [customZoom, setCustomZoom] = useState<number>(0.68);
+  const [zipExportState, setZipExportState] = useState<{
+    busy: boolean;
+    percent: number;
+    detail: string;
+    pendingDownload?: {
+      bytes: Uint8Array;
+      filename: string;
+      warnings: string[];
+      failedCount: number;
+      oversizedCount: number;
+    };
+  } | null>(null);
 
   const title = useEditorStore((s) => s.title);
   const handle = useEditorStore((s) => s.handle);
@@ -348,6 +360,68 @@ export function StudioPage() {
     const saved = await saveToCloud({ statusOverride: "published", silent: true });
     if (!saved) return;
     setPublishModalOpen(true);
+  };
+
+  const handleExportZip = () => {
+    if (sections.length === 0 && freeElements.length === 0) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Your canvas is empty",
+        message: "Add a section or starter template before exporting a ZIP bundle.",
+      });
+      return;
+    }
+    const snap = useEditorStore.getState().serializeSnapshot();
+    setZipExportState({ busy: true, percent: 5, detail: "Loading offline ZIP exporter..." });
+    void import("@/engines/export/zipExporter")
+      .then(async ({ buildOfflineZipBundle, triggerBinaryDownload }) => {
+        const res = await buildOfflineZipBundle(snap, {
+          packageOfflineFonts: true,
+          onProgress: (p) => {
+            setZipExportState({ busy: true, percent: p.percent, detail: p.detail });
+          },
+        });
+        const hasBlockingWarnings =
+          res.failedAssetIds.length > 0 || res.oversizedAssetIds.length > 0;
+        if (hasBlockingWarnings) {
+          // Never silently download an incomplete portfolio — require explicit confirmation
+          setZipExportState({
+            busy: false,
+            percent: 100,
+            detail: "Review export warnings before downloading.",
+            pendingDownload: {
+              bytes: res.zipBytes,
+              filename: res.filename,
+              warnings: res.warnings,
+              failedCount: res.failedAssetIds.length,
+              oversizedCount: res.oversizedAssetIds.length,
+            },
+          });
+          return;
+        }
+        triggerBinaryDownload(res.zipBytes, res.filename, "application/zip");
+        setZipExportState(null);
+        showToast({
+          pose: "celebrating",
+          tone: "success",
+          title: "Offline ZIP exported!",
+          message:
+            res.warnings.length > 0
+              ? `Saved ${res.filename} (${res.warnings[0]})`
+              : `Saved ${res.filename} — ready for file:// or any static host.`,
+          duration: 4200,
+        });
+      })
+      .catch(() => {
+        setZipExportState(null);
+        showToast({
+          pose: "confused",
+          tone: "error",
+          title: "ZIP export failed",
+          message: "Could not package the offline ZIP archive. Please try again.",
+        });
+      });
   };
 
   const handleExportHtml = () => {
@@ -726,7 +800,10 @@ export function StudioPage() {
               >
                 Copy Handle
               </button>
-              <button type="button" className="btn-deploy" onClick={handleExportHtml}>
+              <button type="button" className="btn-deploy" onClick={handleExportZip}>
+                Download ZIP
+              </button>
+              <button type="button" className="btn-topbar" onClick={handleExportHtml}>
                 Download HTML
               </button>
               <button
@@ -804,6 +881,92 @@ export function StudioPage() {
                 <span>Save to cloud &amp; Mobile multi-select</span>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {zipExportState && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Offline ZIP export status"
+        >
+          <div className="publish-dialog" style={{ maxWidth: 480 }}>
+            <MeyuMascot
+              pose={zipExportState.busy ? "working" : "confused"}
+              width={84}
+              shadow="soft"
+            />
+            <h2 style={{ margin: "10px 0 6px" }}>
+              {zipExportState.busy ? "Packaging Offline ZIP..." : "Export Warnings Detected"}
+            </h2>
+            <p style={{ opacity: 0.78, margin: "0 0 12px", fontSize: 13 }}>
+              {zipExportState.detail}
+            </p>
+            {zipExportState.busy ? (
+              <div
+                style={{
+                  width: "100%",
+                  height: 8,
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.08)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${zipExportState.percent}%`,
+                    height: "100%",
+                    background: "#4E7276",
+                    transition: "width 160ms ease",
+                  }}
+                />
+              </div>
+            ) : zipExportState.pendingDownload ? (
+              <>
+                <ul
+                  style={{
+                    textAlign: "left",
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    margin: "0 0 16px",
+                    paddingLeft: 18,
+                    maxHeight: 160,
+                    overflowY: "auto",
+                  }}
+                >
+                  {zipExportState.pendingDownload.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+                <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="btn-deploy"
+                    onClick={() => {
+                      const pending = zipExportState.pendingDownload;
+                      if (!pending) return;
+                      void import("@/engines/export/zipExporter").then(
+                        ({ triggerBinaryDownload }) => {
+                          triggerBinaryDownload(pending.bytes, pending.filename, "application/zip");
+                          setZipExportState(null);
+                        }
+                      );
+                    }}
+                  >
+                    Download Anyway
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-topbar"
+                    onClick={() => setZipExportState(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
       )}
