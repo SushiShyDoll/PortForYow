@@ -24,7 +24,7 @@ import { buildExportSectionStyleAttr } from "@/features/editor/sectionManager";
 import { getResolvedFonts, hexToRgba, isHexDark } from "@/features/editor/themeUtils";
 import { collectAssetIdsFromValue, extractAssetId } from "@/services/assets/assetResolver";
 import { slugifyHandle } from "@/services/supabase/auth";
-import studioCssRaw from "@/styles/studio.css?raw";
+import portfolioRuntimeCssRaw from "@/styles/portfolio-runtime.css?raw";
 import type { EditorDocumentSnapshot, FreeElement, SectionInstance } from "@/types/editor";
 
 const GOOGLE_FONTS_LINK =
@@ -413,7 +413,7 @@ export function buildStandaloneHtml(snapshot: EditorDocumentSnapshot): string {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
   <style>
-${studioCssRaw}
+${portfolioRuntimeCssRaw}
 body{background:${safeBg};color:${safeText};height:auto;overflow:auto;margin:0}
 .pf-canvas{position:relative;border-radius:0;border:none;box-shadow:none;min-height:100vh;--pf-bg:${safeBg};--pf-surface:${safeSurface};--pf-header-bg:${hexToRgba(safeBg, 0.92)};--pf-text:${safeText};--pf-muted:${safeMuted};--pf-accent:${safeAccent};--pf-on-accent:${accentDark ? "#FFFFFF" : "#181716"};--pf-first-name:${safeFirstName};--pf-border:${bgDark ? "rgba(255,255,255,.14)" : "rgba(17,17,17,.12)"};--pf-accent-tint:${hexToRgba(safeAccent, bgDark ? 0.09 : 0.07)};--pf-radius:${safeRadius};--pf-font-body:${safeFontBody};--pf-font-heading:${safeFontHeading};--pf-font-serif:${safeFontSerif}}
 .pf-canvas [hidden]{display:none !important}
