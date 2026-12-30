@@ -804,8 +804,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     if (record) get().recordHistory("Update Theme", "inspector");
   },
 
-  setTitle: (title) => set({ title, syncStatus: "dirty" }),
-  setHandle: (handle) => set({ handle, syncStatus: "dirty" }),
+  setTitle: (title) =>
+    set((s) => ({ title, syncStatus: "dirty", documentRevision: s.documentRevision + 1 })),
+  setHandle: (handle) =>
+    set((s) => ({ handle, syncStatus: "dirty", documentRevision: s.documentRevision + 1 })),
   setModeBadge: (mode, label) => set({ mode, modeLabel: label }),
   updateSidebarData: (patch) => {
     if (!get().lastCommittedDoc) get().recordHistory("Baseline", "system");

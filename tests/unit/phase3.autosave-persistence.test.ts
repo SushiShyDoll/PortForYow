@@ -88,4 +88,17 @@ describe("Checkpoint 3.3 — AutosaveController, IndexedDB Drafts & Conflict Err
     const ownership = new PortfolioAssetOwnershipError("denied");
     expect(ownership.code).toBe("UNAUTHORIZED_ASSET_REF");
   });
+
+  it("increments documentRevision on setTitle and setHandle so debounced autosave triggers", async () => {
+    const { useEditorStore } = await import("@/stores/editorStore");
+    useEditorStore.getState().startFromBlank();
+    const rev0 = useEditorStore.getState().documentRevision;
+    useEditorStore.getState().setTitle("Updated Portfolio Title");
+    const rev1 = useEditorStore.getState().documentRevision;
+    useEditorStore.getState().setHandle("updated-handle");
+    const rev2 = useEditorStore.getState().documentRevision;
+    expect(rev1).toBe(rev0 + 1);
+    expect(rev2).toBe(rev1 + 1);
+    expect(useEditorStore.getState().syncStatus).toBe("dirty");
+  });
 });

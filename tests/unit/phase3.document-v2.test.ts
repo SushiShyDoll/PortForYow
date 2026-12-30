@@ -269,7 +269,7 @@ describe("Checkpoint 3.1 — Canonical PortfolioDocumentV2 Schema & Lossless V1-
   it("verifies drafted Phase 3 SQL migration security, optimistic concurrency, and bounded version retention invariants", () => {
     const sqlPath = path.resolve(
       process.cwd(),
-      "supabase/migrations/20261231000001_phase3_document_v2_versions.sql"
+      "supabase/migrations/20261230192647_phase3_document_v2_versions.sql"
     );
     const sql = fs.readFileSync(sqlPath, "utf8");
 

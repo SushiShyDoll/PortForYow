@@ -106,7 +106,7 @@ export function useStudioCloud() {
         } else {
           saved = await portfoliosService.create(payload);
           store.setActivePortfolioId(saved.id);
-          setSearchParams({ id: saved.id }, { replace: true });
+          store.setCloudRecord(saved);
           // If the newly created portfolio already contains R2 asset refs, sync atomically
           if (assetRefs.length > 0) {
             saved = await portfoliosService.saveAtomic(saved.id, payload, {
@@ -115,7 +115,9 @@ export function useStudioCloud() {
               schemaVersion: saved.schema_version ?? 1,
               assetRefs,
             });
+            store.setCloudRecord(saved);
           }
+          setSearchParams({ id: saved.id }, { replace: true });
         }
 
         setPendingConflict(null);
@@ -264,6 +266,11 @@ export function useStudioCloud() {
       if (!user) {
         const nextUrl = `/studio?${searchParams.toString()}`;
         navigate(`/login?next=${encodeURIComponent(nextUrl)}`, { replace: true });
+        return;
+      }
+
+      // Skip redundant cloud re-fetch when this exact portfolio was just created/saved in memory
+      if (store.activePortfolioId === id && store.activeRecord?.id === id && !initTemplate) {
         return;
       }
 
