@@ -14,26 +14,35 @@ import type {
 
 interface SupabaseRestConfig {
   supabaseUrl: string;
-  serviceRoleKey: string;
+  secretKey: string; // Modern opaque `sb_secret_...` key (never exposed to browser clients)
 }
 
 /**
  * Lightweight zero-dependency Supabase PostgREST + RPC client for Cloudflare Workers.
- * Calls the atomic `p2_*` PostgreSQL RPCs using `service_role` credentials (never exposed to clients).
+ * Authenticates via the `apikey` header using `SUPABASE_SECRET_KEY` (`sb_secret_...`),
+ * which Supabase's API Gateway translates to the PostgreSQL `service_role` database role
+ * for executing atomic `p2_*` RPCs (never sent as an `Authorization: Bearer` JWT).
  */
 export class SupabaseAssetRepository implements AssetRepository {
   private readonly baseUrl: string;
-  private readonly serviceKey: string;
+  private readonly secretKey: string;
 
   constructor(config: SupabaseRestConfig) {
+    const trimmedKey = config.secretKey.trim();
+    if (!trimmedKey || trimmedKey.startsWith("sb_publishable_")) {
+      throw new Error(
+        "Invalid SUPABASE_SECRET_KEY: server repository requires a valid sb_secret_ key, not a publishable key."
+      );
+    }
     this.baseUrl = config.supabaseUrl.replace(/\/+$/, "");
-    this.serviceKey = config.serviceRoleKey;
+    this.secretKey = trimmedKey;
   }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
+    // Official Supabase sb_secret_ convention: send opaque API keys strictly via `apikey`,
+    // never as `Authorization: Bearer <sb_secret_...>` (which is reserved for user JWTs).
     return {
-      apikey: this.serviceKey,
-      Authorization: `Bearer ${this.serviceKey}`,
+      apikey: this.secretKey,
       "Content-Type": "application/json",
       ...extra,
     };
@@ -48,7 +57,15 @@ export class SupabaseAssetRepository implements AssetRepository {
     if (!res.ok) {
       throw new Error(`Supabase RPC ${fnName} failed (${res.status})`);
     }
-    return (await res.json()) as T;
+    // PostgREST returns 204 No Content (empty body) for `RETURNS void` PostgreSQL RPCs
+    if (res.status === 204) {
+      return null as T;
+    }
+    const text = await res.text();
+    if (!text.trim()) {
+      return null as T;
+    }
+    return JSON.parse(text) as T;
   }
 
   private mapAssetRow(r: Record<string, unknown>): AssetRecord {

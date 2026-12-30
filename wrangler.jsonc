@@ -16,32 +16,33 @@
     "FLAG_MEYU_LLM": "false",
     "FLAG_BYOA_PUBLISH": "false",
     "FLAG_BETA_INVITE_ONLY": "true",
-    "UPLOADS_KILL_SWITCH": "false"
+    "UPLOADS_KILL_SWITCH": "false",
+    // Preserved future production prefix convention (`portforyow-assets/` in bucket `portforyow`).
+    // Production Asset Engine stays DISABLED during pre-launch development.
+    "R2_KEY_PREFIX": "portforyow-assets/"
   },
   "env": {
     "staging": {
       "name": "portforyow-app-staging",
       "vars": {
         "APP_ENV": "staging",
-        // Keep false on initial staging deploy while secrets are configured via `wrangler secret put --env staging`
+        // Disabled again after Phase 2B staging verification completed
         "FLAG_R2_UPLOADS": "false",
         "FLAG_MANAGED_PUBLISH": "false",
         "FLAG_MEYU_LLM": "false",
         "FLAG_BYOA_PUBLISH": "false",
         "FLAG_BETA_INVITE_ONLY": "true",
         "UPLOADS_KILL_SWITCH": "false",
-        // Optional namespace prefix if sharing the private R2 bucket (set to "" if using a dedicated staging bucket)
-        "R2_KEY_PREFIX": "staging/"
-      }
-      // ============================================================================
-      // Phase 2B Staging Bindings (UNCOMMENT ONLY AFTER OWNER APPROVAL)
-      // ============================================================================
-      // "r2_buckets": [
-      //   {
-      //     "binding": "PORTFOLIO_ASSETS",
-      //     "bucket_name": "<YOUR_STAGING_OR_PRIVATE_R2_BUCKET_NAME>"
-      //   }
-      // ],
+        // Dedicated staging bucket uses empty prefix ("")
+        "R2_KEY_PREFIX": ""
+      },
+      "r2_buckets": [
+        {
+          "binding": "PORTFOLIO_ASSETS",
+          "bucket_name": "portforyow-staging-assets"
+        }
+      ]
+      // Scheduled cleanup stays DISABLED until scope is verified against active storage environment
       // "triggers": {
       //   "crons": ["0 3 * * *"]
       // }

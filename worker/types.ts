@@ -17,7 +17,7 @@ export interface WorkerEnv {
 
   // Server-side Supabase credentials (set via `wrangler secret put` in Phase 2B)
   SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SUPABASE_SECRET_KEY?: string; // Modern opaque `sb_secret_...` key (maps to Postgres `service_role`)
   // Optional: ONLY for unit tests / legacy HS256 projects (NOT required for Supabase ES256 JWKS)
   SUPABASE_JWT_SECRET?: string;
 

@@ -1,4 +1,4 @@
--- PortForYow — Phase 1 Security Hygiene Migration (PREPARED ONLY — NOT YET APPLIED LIVE)
+-- PortForYow — Phase 1 Security Hygiene Migration (APPLIED & VERIFIED: 20261230151632)
 -- Target Advisory Findings: Supabase Security Advisor Lints 0028 & 0029
 --   `public.rls_auto_enable()` is a SECURITY DEFINER event trigger function currently
 --   executable by PUBLIC / anon / authenticated via PostgREST RPC (/rest/v1/rpc/rls_auto_enable).

@@ -1,8 +1,8 @@
 # PortForYow — Cloudflare R2 Asset Engine V2.1 (Zero-Budget MVP)
 
-**Status:** Proposed Target Architecture — V2.1 Revision (Pending Owner Approval — R2 NOT yet integrated into code; bucket remains strictly private)
-**Current Baseline:** Zero cloud object storage; `StudioPage.tsx:246-292` embeds raw Base64 data URLs (up to 10 MB each) into `portfolios.data` JSONB.
-**Infrastructure Prepared Externally:** Dedicated Cloudflare account, R2 billing enabled, private R2 bucket created, platform folder prefixes prepared, bucket-scoped API credentials stored securely by owner.
+**Status:** Phase 2A Local Complete / Phase 2B Controlled Staging Integration (Single Hosted Supabase Architecture)
+**Active Staging Environment:** Worker `portforyow-app-staging` (`https://portforyow-app-staging.portforyow.workers.dev`) bound to private R2 bucket `portforyow-staging-assets` (`R2_KEY_PREFIX=""`), backed by the single existing Supabase project (`andshonhztmlimdgpmmh`) via modern `SUPABASE_SECRET_KEY` (`sb_secret_...`).
+**Future Production Environment (Disabled):** Production Worker `portforyow-app` and private bucket `portforyow` (`R2_KEY_PREFIX="portforyow-assets/"`) remain inactive during pre-launch development so only one hosted Asset Engine writes asset references to the shared Supabase database at a time.
 
 ---
 

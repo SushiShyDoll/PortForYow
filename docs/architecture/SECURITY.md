@@ -45,7 +45,7 @@ Every item below was directly observed in the audited worktree or live Supabase 
 | Secret Category | Storage Location | Exposure Policy |
 | :--- | :--- | :--- |
 | Public client config (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`) | Build env vars + local `.env.local` (gitignored) | Safe for browser bundle (RLS-enforced) |
-| Privileged backend secrets (`SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, and future `AI_PROVIDER_API_KEY`, `GITHUB_APP_PRIVATE_KEY`, `OAUTH_TOKEN_ENCRYPTION_KEY`) | **Server-only Cloudflare Worker Secrets** (`wrangler secret put` — never `VITE_*`, never in `wrangler.jsonc`) | NEVER in browser bundles, `localStorage`, error responses, telemetry logs, or Git |
+| Privileged backend secrets (`SUPABASE_SECRET_KEY` (`sb_secret_*`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`, and future `AI_PROVIDER_API_KEY`, `GITHUB_APP_PRIVATE_KEY`, `OAUTH_TOKEN_ENCRYPTION_KEY`) | **Server-only Cloudflare Worker Secrets** (`wrangler secret put` — never `VITE_*`, never in `wrangler.jsonc`) | NEVER in browser bundles, `localStorage`, error responses, telemetry logs, or Git |
 | User BYOA OAuth tokens (`oauth_connections`, Post-Beta) | Encrypted at rest with AES-256-GCM (WebCrypto `crypto.subtle`) + versioned key ID in Supabase Postgres | Decrypted only in memory inside Cloudflare Worker during explicit publish call; immediately discarded |
 
 ---

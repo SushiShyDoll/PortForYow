@@ -1,8 +1,8 @@
 -- PortForYow — Phase 2 Migration: Cloudflare R2 Asset Engine, Quotas, Beta Controls & Rate Limits
--- STATUS: PREPARED ONLY — DO NOT APPLY TO LIVE SUPABASE WITHOUT EXPLICIT OWNER APPROVAL.
+-- STATUS: APPLIED & VERIFIED (version 20261230151943 on andshonhztmlimdgpmmh)
 -- Depends on:
 --   - 20261223130819_create_portfolios_table.sql
---   - 20261228000001_phase1_security_hygiene.sql
+--   - 20261230151632_phase1_security_hygiene.sql
 --
 -- Security & Concurrency Design:
 --   1. All tables enable Row-Level Security (RLS) with initPlan-cached `(SELECT auth.uid())`.

@@ -4,6 +4,7 @@ import path from "node:path";
 import { createWorkerHandler } from "../../worker/index";
 import { AssetService } from "../../worker/assets/AssetService";
 import { MemoryAssetRepository } from "../../worker/assets/MemoryAssetRepository";
+import { SupabaseAssetRepository } from "../../worker/assets/SupabaseAssetRepository";
 import { validateAssetBinary } from "../../worker/assets/fileValidator";
 import {
   buildPlatformAssetKey,
@@ -665,8 +666,11 @@ describe("Phase 2A — Frontend Client, Runtime URL Recovery, Save/Reopen, Legac
       "VITE_R2_SECRET_ACCESS_KEY",
       "VITE_R2_ACCESS_KEY_ID",
       "VITE_SUPABASE_SERVICE_ROLE_KEY",
+      "VITE_SUPABASE_SECRET_KEY",
       "R2_SECRET_ACCESS_KEY",
       "SUPABASE_SERVICE_ROLE_KEY",
+      "SUPABASE_SECRET_KEY",
+      "sb_secret_",
     ];
 
     const files: string[] = [];
@@ -857,6 +861,80 @@ describe("Phase 2A — Frontend Client, Runtime URL Recovery, Save/Reopen, Legac
         envNoJwtSecret
       );
       expect(rejectedClaims).toBeNull();
+    } finally {
+      globalThis.fetch = origFetch;
+      clearJwksCacheForTest();
+    }
+  });
+
+  it("authenticates Supabase PostgREST and Auth fallback with modern sb_secret_ apikey header (never Bearer sb_secret_)", async () => {
+    const fakeSbSecret = "sb_secret_test_only_never_production_key";
+
+    // Rejects accidental publishable key passed to server repository
+    expect(
+      () =>
+        new SupabaseAssetRepository({
+          supabaseUrl: "https://staging-ref.supabase.co",
+          secretKey: "sb_publishable_not_allowed_on_server",
+        })
+    ).toThrow(/sb_secret_/);
+
+    const captured: Array<{ url: string; headers: Record<string, string> }> = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const hdrs = (init?.headers ?? {}) as Record<string, string>;
+      captured.push({ url, headers: hdrs });
+      if (url.includes("/rest/v1/rpc/p2_record_r2_ops")) {
+        // Real Supabase PostgREST returns 204 No Content with an empty body for `RETURNS void`
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/auth/v1/user")) {
+        return new Response(JSON.stringify({ id: USER_A, email: "a@example.com", role: "authenticated" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ keys: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const repo = new SupabaseAssetRepository({
+        supabaseUrl: "https://staging-ref.supabase.co",
+        secretKey: fakeSbSecret,
+      });
+      await repo.recordR2Ops(1, 2);
+
+      const rpcReq = captured.find((c) => c.url.includes("/rest/v1/rpc/p2_record_r2_ops"));
+      expect(rpcReq).toBeDefined();
+      expect(rpcReq!.headers["apikey"]).toBe(fakeSbSecret);
+      // Critical sb_secret_ compatibility rule: NEVER send opaque sb_secret_ in Authorization: Bearer
+      expect(rpcReq!.headers["Authorization"]).toBeUndefined();
+
+      // Verify /auth/v1/user fallback sends apikey: sb_secret_ + user's Bearer JWT
+      clearJwksCacheForTest();
+      const b64u = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const dummyUserJwt = `${b64u(JSON.stringify({ alg: "ES256", kid: "rotated-key" }))}.${b64u(
+        JSON.stringify({ sub: USER_A })
+      )}.sig`;
+      const claims = await verifySupabaseRequestAuth(
+        new Request("http://127.0.0.1/api/v1/assets", {
+          headers: { Authorization: `Bearer ${dummyUserJwt}` },
+        }),
+        {
+          SUPABASE_URL: "https://staging-ref.supabase.co",
+          SUPABASE_SECRET_KEY: fakeSbSecret,
+        }
+      );
+      expect(claims?.sub).toBe(USER_A);
+
+      const authReq = captured.find((c) => c.url.includes("/auth/v1/user"));
+      expect(authReq).toBeDefined();
+      expect(authReq!.headers["apikey"]).toBe(fakeSbSecret);
+      expect(authReq!.headers["Authorization"]).toBe(`Bearer ${dummyUserJwt}`);
     } finally {
       globalThis.fetch = origFetch;
       clearJwksCacheForTest();

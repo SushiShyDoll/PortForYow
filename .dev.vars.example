@@ -22,7 +22,7 @@ UPLOADS_KILL_SWITCH=false
 #       tokens validated automatically via `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`.
 # ============================================================================
 # SUPABASE_URL=https://<your-staging-project-ref>.supabase.co
-# SUPABASE_SERVICE_ROLE_KEY=<staging-service-role-key-via-wrangler-secret-put-only>
+# SUPABASE_SECRET_KEY=sb_secret_<staging-secret-key-via-wrangler-secret-put-only>
 
 # ============================================================================
 # Phase 2B — Server-Side Cloudflare R2 Presigning Credentials (PRIVATE BUCKET)

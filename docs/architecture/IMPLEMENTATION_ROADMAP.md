@@ -51,7 +51,7 @@ flowchart LR
 
 ## Phase 2: Cloudflare R2 Asset Engine & Zero-Budget Beta Guardrails
 - **Objectives**: Replace Base64 uploads with direct-to-R2 presigned uploads (`aws4fetch` + native `R2Bucket` binding), atomic Postgres quota & rate-limit enforcement, beta admission caps, feature flags, and emergency kill switches.
-- **Dependencies**: Phase 1 + owner sets `R2_*` and `SUPABASE_SERVICE_ROLE_KEY` via `wrangler secret put` + R2 CORS config.
+- **Dependencies**: Phase 1 + owner sets `R2_*` and `SUPABASE_SECRET_KEY` (`sb_secret_*`) via `wrangler secret put` + R2 CORS config.
 - **Cost**: `\$0` (within Cloudflare Workers Free + R2 10 GB Free + Supabase Free).
 - **Implementation Scope (4 PRs)**:
   1. **DB Migration**: Create `assets`, `asset_references`, `user_storage_usage`, `platform_controls`, `beta_invites`, `rate_limit_counters`, RLS policies, and atomic SQL RPCs (`reserve_asset_upload`, `finalize_asset_upload`, `check_rate_limit`).

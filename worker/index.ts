@@ -39,10 +39,10 @@ function buildAssetServiceFromEnv(
 
   const repo =
     overrides?.assetRepo ??
-    (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+    (env.SUPABASE_URL && env.SUPABASE_SECRET_KEY
       ? new SupabaseAssetRepository({
           supabaseUrl: env.SUPABASE_URL,
-          serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+          secretKey: env.SUPABASE_SECRET_KEY,
         })
       : null);
 
@@ -155,8 +155,23 @@ export function createWorkerHandler(overrides?: WorkerRuntimeOverrides) {
             );
           }
 
-          const res = await handleAssetApiRequest(request, env, assetService);
-          if (res) return res;
+          try {
+            const res = await handleAssetApiRequest(request, env, assetService);
+            if (res) return res;
+          } catch (err) {
+            console.error("Asset API unhandled error:", err instanceof Error ? err.message : "unknown");
+            return jsonResponse(
+              {
+                ok: false,
+                error: {
+                  code: "INTERNAL_ERROR",
+                  message: "An unexpected server error occurred while processing the asset request.",
+                },
+              },
+              500,
+              { "Cache-Control": "private, no-store" }
+            );
+          }
         }
 
         return jsonResponse({ ok: false, error: "Not Found", path: url.pathname }, 404);

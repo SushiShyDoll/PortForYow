@@ -9,7 +9,8 @@ import type { WorkerEnv } from "../types";
  *    `${SUPABASE_URL}/auth/v1/.well-known/jwks.json` with 10-min in-isolate caching
  *    plus strict `iss` and `aud` claim checks preventing cross-project token replay.
  * 2. Fallback: Official Supabase `GET ${SUPABASE_URL}/auth/v1/user` verification using
- *    `SUPABASE_SERVICE_ROLE_KEY` when a token's `kid` isn't in cached JWKS.
+ *    `SUPABASE_SECRET_KEY` (`apikey` header) + caller's `Authorization: Bearer <user-jwt>`
+ *    when a token's `kid` isn't in cached JWKS.
  * 3. Unit-test / legacy HS256: Only used when `SUPABASE_JWT_SECRET` is explicitly set.
  */
 
@@ -46,10 +47,12 @@ interface JwkKey extends JsonWebKey {
 }
 
 let cachedJwks: { url: string; keys: JwkKey[]; fetchedAt: number } | null = null;
+const cachedImportedKeys = new Map<string, CryptoKey>();
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 
 export function clearJwksCacheForTest(): void {
   cachedJwks = null;
+  cachedImportedKeys.clear();
 }
 
 async function fetchSupabaseJwks(supabaseUrl: string, forceRefresh = false): Promise<JwkKey[]> {
@@ -183,7 +186,12 @@ export async function verifySupabaseRequestAuth(
             ? { name: "ECDSA", hash: "SHA-256" }
             : { name: "RSASSA-PKCS1-v1_5" };
 
-        const key = await crypto.subtle.importKey("jwk", jwk, importAlg, false, ["verify"]);
+        const cacheKey = `${env.SUPABASE_URL}:${header.alg}:${jwk.kid || "default"}`;
+        let key = cachedImportedKeys.get(cacheKey);
+        if (!key) {
+          key = await crypto.subtle.importKey("jwk", jwk, importAlg, false, ["verify"]);
+          cachedImportedKeys.set(cacheKey, key);
+        }
         const valid = await crypto.subtle.verify(
           verifyAlg,
           key,
@@ -207,12 +215,12 @@ export async function verifySupabaseRequestAuth(
       return await verifyHs256Jwt(token, env.SUPABASE_JWT_SECRET, nowSeconds);
     }
 
-    // 3. Official Supabase Auth fallback (`GET /auth/v1/user`) — never requires storing a JWT signing secret
-    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    // 3. Official Supabase Auth fallback (`GET /auth/v1/user`) — sends `apikey: sb_secret_...` + user Bearer JWT
+    if (env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) {
       return await verifyViaSupabaseAuthUserEndpoint(
         token,
         env.SUPABASE_URL,
-        env.SUPABASE_SERVICE_ROLE_KEY
+        env.SUPABASE_SECRET_KEY
       );
     }
 

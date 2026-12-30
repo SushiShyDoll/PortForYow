@@ -1,7 +1,7 @@
 # PortForYow — Database Design & Supabase Schema V2.0
 
-**Status:** Proposed Target Schema (NO migrations executed during this milestone — requires owner approval)
-**Live Supabase Project Audited (Read-Only):** `andshonhztmlimdgpmmh` (`PortForYow`, Region `ap-south-1`, PostgreSQL `17.12`)
+**Status:** Phase 1 & Phase 2 SQL migrations prepared in Git (`supabase/migrations/`) — pending explicit owner approval before applying to live Supabase.
+**Live Shared Development Supabase Project Audited (Read-Only):** `andshonhztmlimdgpmmh` (`PortForYow`, Region `ap-south-1`, PostgreSQL `17.12`). Because only one hosted Supabase Free project is used during pre-launch development, it is treated as a shared development database preserving existing `auth.users` (`1` row) and `public.portfolios` (`1` row), and only one hosted Asset Engine (`portforyow-app-staging`) may write asset metadata at a time.
 
 ---
 
