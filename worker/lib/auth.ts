@@ -4,10 +4,13 @@ import type { WorkerEnv } from "../types";
  * Zero-dependency WebCrypto JWT helper for Cloudflare Workers.
  * Uses native `crypto.subtle` (minimal CPU overhead for Workers Free 10 ms budget).
  *
- * Supports:
- * - HS256 verification via `SUPABASE_JWT_SECRET` (local tests & legacy Supabase projects)
- * - RS256 / ES256 JWKS verification via `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`
- *   with in-isolate JWKS caching for modern Supabase asymmetric signing keys.
+ * Verification priority (no `SUPABASE_JWT_SECRET` required for modern Supabase projects):
+ * 1. Primary: Asymmetric JWKS verification (`ES256` / `RS256`) against
+ *    `${SUPABASE_URL}/auth/v1/.well-known/jwks.json` with 10-min in-isolate caching
+ *    plus strict `iss` and `aud` claim checks preventing cross-project token replay.
+ * 2. Fallback: Official Supabase `GET ${SUPABASE_URL}/auth/v1/user` verification using
+ *    `SUPABASE_SERVICE_ROLE_KEY` when a token's `kid` isn't in cached JWKS.
+ * 3. Unit-test / legacy HS256: Only used when `SUPABASE_JWT_SECRET` is explicitly set.
  */
 
 export interface VerifiedJwtClaims {
@@ -15,6 +18,8 @@ export interface VerifiedJwtClaims {
   email?: string;
   role?: string;
   exp?: number;
+  iss?: string;
+  aud?: string | string[];
   [key: string]: unknown;
 }
 
@@ -43,9 +48,18 @@ interface JwkKey extends JsonWebKey {
 let cachedJwks: { url: string; keys: JwkKey[]; fetchedAt: number } | null = null;
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 
-async function fetchSupabaseJwks(supabaseUrl: string): Promise<JwkKey[]> {
+export function clearJwksCacheForTest(): void {
+  cachedJwks = null;
+}
+
+async function fetchSupabaseJwks(supabaseUrl: string, forceRefresh = false): Promise<JwkKey[]> {
   const url = `${supabaseUrl.replace(/\/+$/, "")}/auth/v1/.well-known/jwks.json`;
-  if (cachedJwks && cachedJwks.url === url && Date.now() - cachedJwks.fetchedAt < JWKS_CACHE_TTL_MS) {
+  if (
+    !forceRefresh &&
+    cachedJwks &&
+    cachedJwks.url === url &&
+    Date.now() - cachedJwks.fetchedAt < JWKS_CACHE_TTL_MS
+  ) {
     return cachedJwks.keys;
   }
   const res = await fetch(url);
@@ -54,6 +68,42 @@ async function fetchSupabaseJwks(supabaseUrl: string): Promise<JwkKey[]> {
   const keys = Array.isArray(data.keys) ? data.keys : [];
   cachedJwks = { url, keys, fetchedAt: Date.now() };
   return keys;
+}
+
+function hasValidSupabaseIssuerAndAudience(payload: VerifiedJwtClaims, supabaseUrl: string): boolean {
+  const expectedIss = `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`;
+  if (payload.iss && payload.iss !== expectedIss) return false;
+  if (payload.aud !== undefined) {
+    const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (!auds.includes("authenticated")) return false;
+  }
+  return true;
+}
+
+async function verifyViaSupabaseAuthUserEndpoint(
+  token: string,
+  supabaseUrl: string,
+  apiKey: string
+): Promise<VerifiedJwtClaims | null> {
+  try {
+    const res = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const user = (await res.json()) as { id?: string; email?: string; role?: string };
+    if (typeof user.id !== "string" || !user.id) return null;
+    return {
+      sub: user.id,
+      email: typeof user.email === "string" ? user.email : undefined,
+      role: typeof user.role === "string" ? user.role : "authenticated",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyHs256Jwt(
@@ -113,39 +163,57 @@ export async function verifySupabaseRequestAuth(
       kid?: string;
     };
 
+    // 1. Primary path: Asymmetric JWKS (ES256 / RS256) — zero shared secret required
+    if ((header.alg === "ES256" || header.alg === "RS256") && env.SUPABASE_URL) {
+      let keys = await fetchSupabaseJwks(env.SUPABASE_URL, false);
+      let jwk = header.kid ? keys.find((k) => k.kid === header.kid) : keys[0];
+      if (!jwk && header.kid) {
+        // Retry once with fresh JWKS in case Supabase rotated signing keys
+        keys = await fetchSupabaseJwks(env.SUPABASE_URL, true);
+        jwk = keys.find((k) => k.kid === header.kid);
+      }
+
+      if (jwk) {
+        const importAlg =
+          header.alg === "ES256"
+            ? { name: "ECDSA", namedCurve: "P-256" }
+            : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+        const verifyAlg =
+          header.alg === "ES256"
+            ? { name: "ECDSA", hash: "SHA-256" }
+            : { name: "RSASSA-PKCS1-v1_5" };
+
+        const key = await crypto.subtle.importKey("jwk", jwk, importAlg, false, ["verify"]);
+        const valid = await crypto.subtle.verify(
+          verifyAlg,
+          key,
+          base64UrlToBytes(sigB64),
+          new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+        );
+        if (!valid) return null;
+
+        const payload = JSON.parse(
+          new TextDecoder().decode(base64UrlToBytes(payloadB64))
+        ) as VerifiedJwtClaims;
+        if (typeof payload.sub !== "string" || !payload.sub) return null;
+        if (typeof payload.exp === "number" && payload.exp <= nowSeconds) return null;
+        if (!hasValidSupabaseIssuerAndAudience(payload, env.SUPABASE_URL)) return null;
+        return payload;
+      }
+    }
+
+    // 2. Unit test / legacy HS256 override when SUPABASE_JWT_SECRET is explicitly configured
     if (header.alg === "HS256" && env.SUPABASE_JWT_SECRET) {
       return await verifyHs256Jwt(token, env.SUPABASE_JWT_SECRET, nowSeconds);
     }
 
-    if ((header.alg === "ES256" || header.alg === "RS256") && env.SUPABASE_URL) {
-      const keys = await fetchSupabaseJwks(env.SUPABASE_URL);
-      const jwk = header.kid ? keys.find((k) => k.kid === header.kid) : keys[0];
-      if (!jwk) return null;
-
-      const importAlg =
-        header.alg === "ES256"
-          ? { name: "ECDSA", namedCurve: "P-256" }
-          : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-      const verifyAlg =
-        header.alg === "ES256"
-          ? { name: "ECDSA", hash: "SHA-256" }
-          : { name: "RSASSA-PKCS1-v1_5" };
-
-      const key = await crypto.subtle.importKey("jwk", jwk, importAlg, false, ["verify"]);
-      const valid = await crypto.subtle.verify(
-        verifyAlg,
-        key,
-        base64UrlToBytes(sigB64),
-        new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+    // 3. Official Supabase Auth fallback (`GET /auth/v1/user`) — never requires storing a JWT signing secret
+    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+      return await verifyViaSupabaseAuthUserEndpoint(
+        token,
+        env.SUPABASE_URL,
+        env.SUPABASE_SERVICE_ROLE_KEY
       );
-      if (!valid) return null;
-
-      const payload = JSON.parse(
-        new TextDecoder().decode(base64UrlToBytes(payloadB64))
-      ) as VerifiedJwtClaims;
-      if (typeof payload.sub !== "string" || !payload.sub) return null;
-      if (typeof payload.exp === "number" && payload.exp <= nowSeconds) return null;
-      return payload;
     }
 
     return null;

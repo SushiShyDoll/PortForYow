@@ -28,6 +28,11 @@ import {
 } from "@/services/assets/assetClient";
 import { runBase64MigrationDryRun } from "@/services/assets/base64MigrationDryRun";
 import { renderSectionContent } from "@/engines/canvas/sectionRenderer";
+import {
+  clearJwksCacheForTest,
+  verifySupabaseRequestAuth,
+} from "../../worker/lib/auth";
+import { prepareSnapshotForStandaloneExport } from "@/engines/export/exportAssetInliner";
 import { buildStandaloneHtml } from "@/engines/export/standaloneExporter";
 import { createSection } from "@/features/editor/sectionFactory";
 import { useEditorStore } from "@/stores/editorStore";
@@ -429,13 +434,12 @@ describe("Phase 2A — Full Asset Lifecycle, Security & Quota Invariants", () =>
     expect(okCount).toBe(1);
     expect(failCount).toBe(1);
 
-    // Global warning at >= 1500 B and hard cap at > 1800 B
-    const b1 = await service.requestUploadUrl(actorB, { filename: "b1.png", mimeType: "image/png", sizeBytes: 700, category: "image" });
+    // Global warning at >= 1500 B and hard cap at > 1800 B (accounts for 2x peak promotion headroom)
+    const b1 = await service.requestUploadUrl(actorB, { filename: "b1.png", mimeType: "image/png", sizeBytes: 250, category: "image" });
     expect(b1.ok).toBe(true);
-    const b2 = await service.requestUploadUrl(actorB, { filename: "b2.png", mimeType: "image/png", sizeBytes: 300, category: "image" });
-    expect(b2.ok).toBe(true);
-    expect(b2.data?.globalWarning).toBe(true); // 600 + 700 + 300 = 1600 >= 1500 warn
-    const b3 = await service.requestUploadUrl(actorA, { filename: "b3.png", mimeType: "image/png", sizeBytes: 300, category: "image" });
+    // Steady = 600 + 250 = 850; peak = 2 * 850 = 1700 <= 1800 cap
+    // Next 200 B would push peak to 2 * 1050 = 2100 > 1800 -> rejected before promotion can breach cap!
+    const b3 = await service.requestUploadUrl(actorA, { filename: "b3.png", mimeType: "image/png", sizeBytes: 200, category: "image" });
     expect(b3.status).toBe(503);
     expect(b3.error?.code).toBe("GLOBAL_STORAGE_CAP_REACHED");
 
@@ -680,6 +684,182 @@ describe("Phase 2A — Frontend Client, Runtime URL Recovery, Save/Reopen, Legac
       for (const secretName of forbidden) {
         expect(text, `Forbidden server secret reference "${secretName}" found in ${f}`).not.toContain(secretName);
       }
+    }
+  });
+
+  it("blocks TOCTOU modification between validation and finalization, handles concurrent finalization, and isolates staging R2_KEY_PREFIX", async () => {
+    const { storage, repo, service } = createHarness();
+    const actorA = { userId: USER_A, email: "a@example.com" };
+    const png = makeValidPngBytes(48);
+
+    // 1. TOCTOU attack: attacker overwrites temp object after header validation, before copyObject
+    const r1 = await service.requestUploadUrl(actorA, {
+      filename: "toctou.png",
+      mimeType: "image/png",
+      sizeBytes: png.byteLength,
+      category: "image",
+    });
+    const tok1 = r1.data!.uploadUrl.split("/put/")[1];
+    storage.handleMockPut(tok1, png, "image/png");
+
+    storage.setBeforeCopyHookForTest((srcKey) => {
+      // Simulate attacker mutating the temp object right before promotion copy
+      const swapped = new TextEncoder().encode("<svg>evil</svg>".padEnd(png.byteLength, " "));
+      storage.putDirectForTest(srcKey, swapped, "image/png");
+    });
+
+    const finTampered = await service.finalizeUpload(actorA, r1.data!.assetId);
+    storage.setBeforeCopyHookForTest(undefined);
+    expect(finTampered.status).toBe(409);
+    expect(finTampered.error?.code).toBe("UPLOAD_MODIFIED_DURING_FINALIZATION");
+    expect((await repo.getUserStorageUsage(USER_A)).reservedBytes).toBe(0);
+    expect((await repo.getUserStorageUsage(USER_A)).usedBytes).toBe(0);
+    expect(storage.hasObject(`users/${USER_A}/images/${r1.data!.assetId}.png`)).toBe(false);
+
+    // 2. Concurrent finalization race -> both resolve 200 OK without double-counting usage
+    const r2 = await service.requestUploadUrl(actorA, {
+      filename: "race.png",
+      mimeType: "image/png",
+      sizeBytes: png.byteLength,
+      category: "image",
+    });
+    storage.handleMockPut(r2.data!.uploadUrl.split("/put/")[1], png, "image/png");
+    const [fA, fB] = await Promise.all([
+      service.finalizeUpload(actorA, r2.data!.assetId),
+      service.finalizeUpload(actorA, r2.data!.assetId),
+    ]);
+    expect(fA.status).toBe(200);
+    expect(fB.status).toBe(200);
+    const usage = await repo.getUserStorageUsage(USER_A);
+    expect(usage.usedBytes).toBe(png.byteLength);
+    expect(usage.assetCount).toBe(1);
+
+    // 3. Staging R2_KEY_PREFIX namespaces physical object keys cleanly away from platform/ & prod users/
+    const prefixedKeys: string[] = [];
+    const mockBucket: R2BucketLike = {
+      async head(key) {
+        prefixedKeys.push(key);
+        return null;
+      },
+      async get() { return null; },
+      async put() { return null; },
+      async delete() {},
+    };
+    const stagingAdapter = new CloudflareR2StorageAdapter({
+      bucket: mockBucket,
+      signing: {
+        endpoint: "https://acct.r2.cloudflarestorage.com",
+        bucketName: "portforyow-private",
+        accessKeyId: "AKIA_TEST",
+        secretAccessKey: "secret",
+      },
+      keyPrefix: "staging/",
+    });
+    await stagingAdapter.headObject(`users/${USER_A}/images/sample.png`);
+    expect(prefixedKeys[0]).toBe(`staging/users/${USER_A}/images/sample.png`);
+  });
+
+  it("inlines pf-asset:// references for standalone HTML export with zero pf-asset:// or expiring R2 URLs", async () => {
+    const assetId = "77777777-7777-4777-8777-777777777777";
+    const assetRef = formatAssetRef(assetId);
+    const fakeSignedUrl = `https://acct.r2.cloudflarestorage.com/bucket/users/${USER_A}/images/${assetId}.png?X-Amz-Expires=900&X-Amz-Signature=deadbeef`;
+    const pngBytes = makeValidPngBytes(16);
+
+    assetUrlCache.set(assetId, fakeSignedUrl, new Date(Date.now() + 900_000).toISOString(), "image/png");
+
+    const sec = createSection("about");
+    sec.data.photo = assetRef;
+    const baseSnap = {
+      ...useEditorStore.getState().serializeSnapshot(),
+      sections: [sec],
+    };
+
+    // Synchronous export without inlining must NEVER leak pf-asset:// or expiring SigV4 URL
+    const rawSyncHtml = buildStandaloneHtml(baseSnap);
+    expect(rawSyncHtml).not.toContain("pf-asset://");
+    expect(rawSyncHtml).not.toContain("X-Amz-Signature=");
+
+    // Async pre-export inliner fetches binary and embeds durable data:image/png;base64 URI
+    const prepared = await prepareSnapshotForStandaloneExport(baseSnap, {
+      fetchImpl: async () =>
+        new Response(pngBytes, { status: 200, headers: { "Content-Type": "image/png" } }),
+      getAccessToken: async () => "unused-cached",
+    });
+    expect(prepared.inlinedCount).toBe(1);
+    expect(prepared.failedAssetIds).toEqual([]);
+    // Original canonical snapshot remains unmutated (`pf-asset://...`)
+    expect(baseSnap.sections[0].data.photo).toBe(assetRef);
+
+    const exportedHtml = buildStandaloneHtml(prepared.snapshot);
+    expect(exportedHtml).toContain("data:image/png;base64,");
+    expect(exportedHtml).not.toContain("pf-asset://");
+    expect(exportedHtml).not.toContain("X-Amz-Signature=");
+  });
+
+  it("verifies Supabase ES256 JWKS tokens without SUPABASE_JWT_SECRET and rejects cross-project issuers", async () => {
+    clearJwksCacheForTest();
+    const keyPair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"]
+    );
+    const pubJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const b64u = (bytes: Uint8Array) =>
+      btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const enc = new TextEncoder();
+
+    const signEs256 = async (claims: Record<string, unknown>) => {
+      const h = b64u(enc.encode(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "k1" })));
+      const p = b64u(enc.encode(JSON.stringify(claims)));
+      const sig = await crypto.subtle.sign(
+        { name: "ECDSA", hash: "SHA-256" },
+        keyPair.privateKey,
+        enc.encode(`${h}.${p}`)
+      );
+      return `${h}.${p}.${b64u(new Uint8Array(sig))}`;
+    };
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ keys: [{ ...pubJwk, kid: "k1", alg: "ES256" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+
+    try {
+      const validToken = await signEs256({
+        sub: USER_A,
+        email: "a@example.com",
+        iss: "https://staging-ref.supabase.co/auth/v1",
+        aud: "authenticated",
+        exp: Math.floor(Date.now() / 1000) + 600,
+      });
+      const wrongProjectToken = await signEs256({
+        sub: USER_A,
+        iss: "https://other-project.supabase.co/auth/v1",
+        aud: "authenticated",
+        exp: Math.floor(Date.now() / 1000) + 600,
+      });
+
+      const envNoJwtSecret: WorkerEnv = { SUPABASE_URL: "https://staging-ref.supabase.co" };
+      const okClaims = await verifySupabaseRequestAuth(
+        new Request("http://127.0.0.1/api/v1/assets", {
+          headers: { Authorization: `Bearer ${validToken}` },
+        }),
+        envNoJwtSecret
+      );
+      expect(okClaims?.sub).toBe(USER_A);
+
+      const rejectedClaims = await verifySupabaseRequestAuth(
+        new Request("http://127.0.0.1/api/v1/assets", {
+          headers: { Authorization: `Bearer ${wrongProjectToken}` },
+        }),
+        envNoJwtSecret
+      );
+      expect(rejectedClaims).toBeNull();
+    } finally {
+      globalThis.fetch = origFetch;
+      clearJwksCacheForTest();
     }
   });
 });

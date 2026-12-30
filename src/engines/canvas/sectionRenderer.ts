@@ -12,17 +12,24 @@ import type { SectionInstance, SidebarData, ThemeConfig } from "@/types/editor";
 
 export { escapeHtml };
 
-function resolveSafeImgUrl(src: unknown): string {
+function _resolveSafeImgUrl(src: unknown, isExport = false): string {
   const assetId = extractAssetId(src);
+  if (isExport) {
+    // Exported standalone HTML must never emit unresolved pf-asset:// or expiring SigV4 URLs
+    if (assetId || (typeof src === "string" && src.includes("X-Amz-Signature="))) {
+      return "";
+    }
+    return sanitizeImageUrl(src);
+  }
   const candidate = assetId ? resolveAssetUrlSync(src) : src;
   return sanitizeImageUrl(candidate);
 }
 
-function renderSafeImg(src: unknown, alt: unknown, fallbackHtml = ""): string {
+function _renderSafeImg(src: unknown, alt: unknown, fallbackHtml = "", isExport = false): string {
   const assetId = extractAssetId(src);
-  const safeSrc = resolveSafeImgUrl(src);
+  const safeSrc = _resolveSafeImgUrl(src, isExport);
   if (!safeSrc) return fallbackHtml;
-  const assetAttr = assetId ? ` data-asset-id="${escapeHtml(assetId)}"` : "";
+  const assetAttr = !isExport && assetId ? ` data-asset-id="${escapeHtml(assetId)}"` : "";
   return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}"${assetAttr} />`;
 }
 
@@ -102,6 +109,10 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
   const d: Record<string, any> = sec.data;
   const safeSecId = sanitizeDomId(sec.id);
   const isEdit = ctx.isEdit;
+  const isExport = Boolean(ctx.isExport);
+  const resolveSafeImgUrl = (src: unknown) => _resolveSafeImgUrl(src, isExport);
+  const renderSafeImg = (src: unknown, alt: unknown, fallbackHtml = "") =>
+    _renderSafeImg(src, alt, fallbackHtml, isExport);
   const ce = isEdit ? `contenteditable="true" spellcheck="false"` : "";
 
   switch (sec.type) {
@@ -1765,6 +1776,10 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
 export function renderStickySidebarInnerHtml(ctx: RenderContext): string {
   const s = ctx.sidebarData;
   const isEdit = ctx.isEdit;
+  const isExport = Boolean(ctx.isExport);
+  const resolveSafeImgUrl = (src: unknown) => _resolveSafeImgUrl(src, isExport);
+  const renderSafeImg = (src: unknown, alt: unknown, fallbackHtml = "") =>
+    _renderSafeImg(src, alt, fallbackHtml, isExport);
   const ce = isEdit ? `contenteditable="true" spellcheck="false"` : "";
   const isDark = isHexDark(ctx.theme.bg);
   const navLinks = getNavLinksFromSections(ctx);

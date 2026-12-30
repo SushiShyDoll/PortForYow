@@ -405,17 +405,26 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Account for transient 2x peak occupancy while tempKey and finalKey coexist during promotion
+  v_projected_global :=
+    v_ctrl.global_used_bytes
+    + (v_ctrl.global_reserved_bytes * 2)
+    + v_ctrl.global_retained_deleted_bytes
+    + v_ctrl.global_platform_bytes
+    + (p_size_bytes * 2);
+
+  IF v_projected_global > v_ctrl.global_storage_cap_bytes THEN
+    RETURN QUERY SELECT false, 'GLOBAL_STORAGE_CAP_REACHED', true, NULL::timestamptz, v_usage.used_bytes, v_usage.reserved_bytes, v_usage.quota_bytes;
+    RETURN;
+  END IF;
+
+  -- Steady-state warning threshold check
   v_projected_global :=
     v_ctrl.global_used_bytes
     + v_ctrl.global_reserved_bytes
     + v_ctrl.global_retained_deleted_bytes
     + v_ctrl.global_platform_bytes
     + p_size_bytes;
-
-  IF v_projected_global > v_ctrl.global_storage_cap_bytes THEN
-    RETURN QUERY SELECT false, 'GLOBAL_STORAGE_CAP_REACHED', true, NULL::timestamptz, v_usage.used_bytes, v_usage.reserved_bytes, v_usage.quota_bytes;
-    RETURN;
-  END IF;
 
   INSERT INTO public.assets (
     id, owner_id, scope, category, storage_provider,

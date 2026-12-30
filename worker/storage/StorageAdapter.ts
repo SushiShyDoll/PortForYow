@@ -47,8 +47,19 @@ export interface StorageAdapter {
   createPresignedUploadUrl(req: PresignedUploadRequest): Promise<PresignedUploadResult>;
   createPresignedReadUrl(req: PresignedReadRequest): Promise<PresignedReadResult>;
   headObject(objectKey: string): Promise<StorageHeadResult>;
-  getObjectRange(objectKey: string, offset: number, length: number): Promise<Uint8Array | null>;
-  copyObject(sourceKey: string, destinationKey: string, contentType: string): Promise<void>;
+  getObjectRange(
+    objectKey: string,
+    offset: number,
+    length: number,
+    expectedEtag?: string
+  ): Promise<Uint8Array | null>;
+  copyObject(
+    sourceKey: string,
+    destinationKey: string,
+    contentType: string,
+    expectedEtag?: string,
+    expectedSize?: number
+  ): Promise<void>;
   deleteObject(objectKey: string): Promise<void>;
 }
 
@@ -76,7 +87,10 @@ export interface R2BucketLike {
   head(key: string): Promise<R2ObjectLike | null>;
   get(
     key: string,
-    options?: { range?: { offset: number; length: number } }
+    options?: {
+      range?: { offset: number; length: number };
+      onlyIf?: { etagMatches?: string };
+    }
   ): Promise<R2ObjectBodyLike | null>;
   put(
     key: string,

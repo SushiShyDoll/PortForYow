@@ -170,14 +170,15 @@ export class MemoryAssetRepository implements AssetRepository {
       };
     }
 
-    const projectedGlobal =
+    // Account for transient 2x peak occupancy while tempKey and finalKey coexist during promotion
+    const projectedGlobalPeak =
       c.globalUsedBytes +
-      c.globalReservedBytes +
+      c.globalReservedBytes * 2 +
       c.globalRetainedDeletedBytes +
       c.globalPlatformBytes +
-      params.sizeBytes;
+      params.sizeBytes * 2;
 
-    if (projectedGlobal > c.globalStorageCapBytes) {
+    if (projectedGlobalPeak > c.globalStorageCapBytes) {
       return {
         ok: false,
         errorCode: "GLOBAL_STORAGE_CAP_REACHED",
@@ -186,6 +187,13 @@ export class MemoryAssetRepository implements AssetRepository {
         usage: { ...usage },
       };
     }
+
+    const projectedGlobalSteady =
+      c.globalUsedBytes +
+      c.globalReservedBytes +
+      c.globalRetainedDeletedBytes +
+      c.globalPlatformBytes +
+      params.sizeBytes;
 
     const nowIso = new Date(this.nowMs()).toISOString();
     const expiresAt = new Date(this.nowMs() + Math.max(30, params.ttlSeconds) * 1000).toISOString();
@@ -223,7 +231,7 @@ export class MemoryAssetRepository implements AssetRepository {
     return {
       ok: true,
       errorCode: null,
-      globalWarning: projectedGlobal >= c.globalStorageWarnBytes,
+      globalWarning: projectedGlobalSteady >= c.globalStorageWarnBytes,
       expiresAt,
       usage: { ...usage },
     };

@@ -1,12 +1,11 @@
 [
   {
-    "ID": "portforyow-direct-browser-uploads-and-private-reads",
+    "ID": "portforyow-staging-direct-uploads-and-private-reads",
     "AllowedOrigins": [
       "http://localhost:5173",
       "http://127.0.0.1:5173",
       "http://127.0.0.1:8787",
-      "https://portforyow.vercel.app",
-      "https://<YOUR_WORKER_SUBDOMAIN>.workers.dev"
+      "https://portforyow-app-staging.<YOUR_WORKERS_SUBDOMAIN>.workers.dev"
     ],
     "AllowedMethods": [
       "GET",

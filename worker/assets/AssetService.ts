@@ -280,11 +280,20 @@ export class AssetService {
       };
     }
 
-    // Format-specific structural binary validation (first 1024 bytes cover PNG/JPEG/WebP/GIF/AVIF/MP4/WebM headers)
-    const headerBytes = await this.storage.getObjectRange(tempKey, 0, Math.min(1024, head.contentLength));
+    // Capture exact ETag + size at validation time to eliminate TOCTOU modification races
+    const expectedEtag = head.etag;
+    const expectedSize = head.contentLength;
+
+    // Format-specific structural binary validation locked to expectedEtag
+    const headerBytes = await this.storage.getObjectRange(
+      tempKey,
+      0,
+      Math.min(1024, expectedSize),
+      expectedEtag
+    );
     const validation = headerBytes
       ? validateAssetBinary(headerBytes, asset.mimeType)
-      : { valid: false, reason: "Failed to read object header bytes" };
+      : { valid: false, reason: "Object header unreadable or modified during validation" };
 
     if (!validation.valid || !validation.detectedMime) {
       await this.storage.deleteObject(tempKey).catch(() => {});
@@ -307,15 +316,62 @@ export class AssetService {
       validation.detectedMime
     );
 
-    // Promote temp -> immutable finalized key, then delete temp so presigned PUT URL can never overwrite final object
-    await this.storage.copyObject(tempKey, finalKey, validation.detectedMime);
+    // Promote temp -> immutable finalized key with atomic ETag + size verification
+    try {
+      await this.storage.copyObject(
+        tempKey,
+        finalKey,
+        validation.detectedMime,
+        expectedEtag,
+        expectedSize
+      );
+    } catch (err) {
+      // Handle concurrent finalization race cleanly: if a parallel request already verified this asset, return idempotent 200
+      const latest = await this.repo.getAssetById(asset.id);
+      if (latest && latest.ownerId === actor.userId && latest.uploadStatus === "verified") {
+        const signed = await this.storage.createPresignedReadUrl({
+          objectKey: latest.objectKey,
+          expiresInSeconds: READ_URL_TTL_SECONDS,
+          responseContentType: latest.mimeType,
+          responseContentDisposition: "inline",
+        });
+        const usage = await this.repo.getUserStorageUsage(actor.userId);
+        return {
+          status: 200,
+          ok: true,
+          data: {
+            asset: latest,
+            signedReadUrl: signed.url,
+            readUrlExpiresAt: signed.expiresAt,
+            alreadyVerified: true,
+            usage,
+          },
+        };
+      }
+
+      // Otherwise treat as TOCTOU tamper/modification: delete tampered temp object and release reservation
+      await this.storage.deleteObject(tempKey).catch(() => {});
+      await this.repo.failUpload(asset.id, actor.userId);
+      const isEtagMismatch = err instanceof Error && err.message.includes("ETAG_MISMATCH");
+      return {
+        status: 409,
+        ok: false,
+        error: {
+          code: isEtagMismatch ? "UPLOAD_MODIFIED_DURING_FINALIZATION" : "UPLOAD_PROMOTION_FAILED",
+          message: isEtagMismatch
+            ? "Uploaded object changed between validation and finalization. Upload rejected."
+            : "Failed to promote validated upload into immutable storage.",
+        },
+      };
+    }
+
     await this.storage.deleteObject(tempKey).catch(() => {});
 
     const fin = await this.repo.finalizeUpload({
       assetId: asset.id,
       userId: actor.userId,
       finalKey,
-      actualSizeBytes: head.contentLength,
+      actualSizeBytes: expectedSize,
       verifiedMime: validation.detectedMime,
       width: validation.width ?? input.width ?? null,
       height: validation.height ?? input.height ?? null,
@@ -324,7 +380,6 @@ export class AssetService {
     });
 
     if (!fin.ok) {
-      // Roll back newly promoted object if DB commit failed (unless already verified concurrently)
       if (!fin.alreadyVerified) {
         await this.storage.deleteObject(finalKey).catch(() => {});
       }

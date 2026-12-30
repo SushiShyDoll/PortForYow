@@ -18,6 +18,7 @@ export interface WorkerEnv {
   // Server-side Supabase credentials (set via `wrangler secret put` in Phase 2B)
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  // Optional: ONLY for unit tests / legacy HS256 projects (NOT required for Supabase ES256 JWKS)
   SUPABASE_JWT_SECRET?: string;
 
   // Server-side R2 presigning credentials (set via `wrangler secret put` in Phase 2B)
@@ -26,6 +27,8 @@ export interface WorkerEnv {
   R2_ENDPOINT?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
+  // Optional server-controlled namespace isolation prefix (e.g. "staging/" when sharing a private bucket)
+  R2_KEY_PREFIX?: string;
 }
 
 export interface RuntimeFeatureFlags {

@@ -175,22 +175,43 @@ export class MemoryStorageAdapter implements StorageAdapter {
     };
   }
 
+  private onBeforeCopyHook?: (sourceKey: string) => void;
+
+  public setBeforeCopyHookForTest(hook?: (sourceKey: string) => void): void {
+    this.onBeforeCopyHook = hook;
+  }
+
   async getObjectRange(
     objectKey: string,
     offset: number,
-    length: number
+    length: number,
+    expectedEtag?: string
   ): Promise<Uint8Array | null> {
     this.metrics?.onClassBOp?.(1);
     const obj = this.objects.get(objectKey);
     if (!obj) return null;
+    if (expectedEtag && obj.etag !== expectedEtag) return null;
     return obj.bytes.slice(offset, offset + length);
   }
 
-  async copyObject(sourceKey: string, destinationKey: string, contentType: string): Promise<void> {
+  async copyObject(
+    sourceKey: string,
+    destinationKey: string,
+    contentType: string,
+    expectedEtag?: string,
+    expectedSize?: number
+  ): Promise<void> {
+    this.onBeforeCopyHook?.(sourceKey);
     this.metrics?.onClassBOp?.(1);
     const src = this.objects.get(sourceKey);
     if (!src) {
       throw new Error(`Source object not found: ${sourceKey}`);
+    }
+    if (expectedEtag && src.etag !== expectedEtag) {
+      throw new Error("ETAG_MISMATCH: Source object changed between validation and promotion");
+    }
+    if (expectedSize !== undefined && src.bytes.byteLength !== expectedSize) {
+      throw new Error("SIZE_MISMATCH: Source object size changed between validation and promotion");
     }
     this.metrics?.onClassAOp?.(1);
     this.objects.set(destinationKey, {
