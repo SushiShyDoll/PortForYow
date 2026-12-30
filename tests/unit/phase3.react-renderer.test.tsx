@@ -164,4 +164,41 @@ describe("Phase 3.6A — Shared React PortfolioRenderer (Tranche A + Sticky Side
       expect(html).toContain("pf-canvas");
     }
   });
+
+  it("registers and renders all 11 Tranche B sections (Bento, Dual, Deck, Masonry, Blank wireframes)", () => {
+    const trancheBTypes = [
+      "deck-hero",
+      "dual-hero",
+      "bento",
+      "masonry",
+      "blank-navbar",
+      "blank-hero",
+      "blank-full",
+      "blank-half",
+      "blank-third",
+      "blank-divider",
+      "blank-footer",
+    ];
+    for (const t of trancheBTypes) {
+      expect(hasReactSectionRenderer(t)).toBe(true);
+    }
+
+    for (const tplId of ["bento-hub", "dual-craft", "kinetic-gallery", "masonry-wall"]) {
+      const { ctx, sections } = makeCtx(tplId, true);
+      for (const sec of sections) {
+        if (!hasReactSectionRenderer(sec.type)) continue;
+        const markup = renderToStaticMarkup(
+          <PortfolioSectionNode
+            sec={sec}
+            ctx={ctx}
+            device="desktop"
+            isSelected={false}
+            inSplitRow={false}
+            assetCacheVersion={0}
+          />
+        );
+        expect(markup).toContain(`data-sec-type="${sec.type}"`);
+      }
+    }
+  });
 });

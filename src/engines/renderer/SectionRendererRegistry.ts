@@ -14,6 +14,16 @@ import {
   TerminalHeroSection,
   ZenHeroSection,
 } from "./sections/TrancheASections";
+import {
+  BentoSection,
+  BlankContainerSection,
+  BlankDividerSection,
+  BlankFooterSection,
+  BlankNavbarSection,
+  DeckHeroSection,
+  DualHeroSection,
+  MasonrySection,
+} from "./sections/TrancheBSections";
 import type { SectionComponent } from "./types";
 
 /**
@@ -37,6 +47,19 @@ export const REACT_SECTION_RENDERERS: Readonly<Record<string, SectionComponent>>
   certifications: CertificationsSection,
   "faq-split": FaqSplitSection,
   services: ServicesSection,
+
+  // Tranche B (Bento Grid Hub, Dual Identity, Kinetic Gallery, Masonry Wall, Sticky Sidebar + Blank wireframes)
+  "deck-hero": DeckHeroSection,
+  "dual-hero": DualHeroSection,
+  bento: BentoSection,
+  masonry: MasonrySection,
+  "blank-navbar": BlankNavbarSection,
+  "blank-hero": BlankContainerSection,
+  "blank-full": BlankContainerSection,
+  "blank-half": BlankContainerSection,
+  "blank-third": BlankContainerSection,
+  "blank-divider": BlankDividerSection,
+  "blank-footer": BlankFooterSection,
 };
 
 export function getReactSectionRenderer(type: string): SectionComponent | null {
