@@ -3,17 +3,23 @@ import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
 import { isAllowedUploadImageFile } from "@/domain/security/sanitizers";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
 import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
+import { useAuth } from "@/features/auth/AuthContext";
 import { SelectionFloatBar } from "@/features/editor/SelectionFloatBar";
 import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
+import {
+  isR2AssetEngineEnabled,
+  uploadFileToAssetEngine,
+} from "@/services/assets/assetClient";
 import { slugifyHandle } from "@/services/supabase/auth";
 import { useEditorStore } from "@/stores/editorStore";
 import "@/styles/studio.css";
 
 export function StudioPage() {
+  const { user } = useAuth();
   const { saveToCloud } = useStudioCloud();
   const viewportRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -282,6 +288,25 @@ export function StudioPage() {
         title: "Image file is a bit too large",
         message: "Please choose an image under 10 MB so your portfolio stays fast.",
       });
+      return;
+    }
+
+    if (isR2AssetEngineEnabled() && user) {
+      void uploadFileToAssetEngine(file, "image")
+        .then((uploaded) => {
+          cb(uploaded.assetRef);
+        })
+        .catch((err) => {
+          showToast({
+            pose: "confused",
+            tone: "error",
+            title: "Image upload failed",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Meyu couldn't upload that image to cloud storage. Please try again.",
+          });
+        });
       return;
     }
 

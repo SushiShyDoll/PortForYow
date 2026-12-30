@@ -21,6 +21,7 @@ import {
 } from "@/engines/canvas/sectionRenderer";
 import { buildExportSectionStyleAttr } from "@/features/editor/sectionManager";
 import { getResolvedFonts, hexToRgba, isHexDark } from "@/features/editor/themeUtils";
+import { resolveAssetUrlSync } from "@/services/assets/assetResolver";
 import { slugifyHandle } from "@/services/supabase/auth";
 import studioCssRaw from "@/styles/studio.css?raw";
 import type { EditorDocumentSnapshot, FreeElement, SectionInstance } from "@/types/editor";
@@ -321,7 +322,7 @@ function renderFreeElementHtml(el: FreeElement, useCenterAnchor: boolean): strin
     return `<div class="free-el free-el-icon" data-el-id="${safeId}" style="${pos}"><a href="${href}" target="_blank" rel="noopener noreferrer" class="pf-app-icon-link${shapeCls}" style="--icon-box-size:${size}px;--icon-bg:${escapeHtml(safeBg)};--icon-fg:${escapeHtml(safeFg)}${borderCss}">${vis.svg}</a></div>`;
   }
   if (el.kind === "image" && el.src) {
-    const safeImgSrc = sanitizeImageUrl(el.src);
+    const safeImgSrc = sanitizeImageUrl(resolveAssetUrlSync(el.src));
     if (!safeImgSrc) return "";
     return `<div class="free-el free-el-image" data-el-id="${safeId}" style="${pos}width:${safeWidth(220)}px;border-radius:12px;overflow:hidden;border:1px solid var(--pf-border)"><img src="${escapeHtml(safeImgSrc)}" alt="${escapeHtml(el.title || "Portfolio image")}" style="width:100%;display:block" /></div>`;
   }

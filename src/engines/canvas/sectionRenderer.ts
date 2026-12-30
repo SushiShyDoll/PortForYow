@@ -7,14 +7,23 @@ import {
   sanitizeImageUrl,
 } from "@/domain/security/sanitizers";
 import { isHexDark } from "@/features/editor/themeUtils";
+import { extractAssetId, resolveAssetUrlSync } from "@/services/assets/assetResolver";
 import type { SectionInstance, SidebarData, ThemeConfig } from "@/types/editor";
 
 export { escapeHtml };
 
+function resolveSafeImgUrl(src: unknown): string {
+  const assetId = extractAssetId(src);
+  const candidate = assetId ? resolveAssetUrlSync(src) : src;
+  return sanitizeImageUrl(candidate);
+}
+
 function renderSafeImg(src: unknown, alt: unknown, fallbackHtml = ""): string {
-  const safeSrc = sanitizeImageUrl(src);
+  const assetId = extractAssetId(src);
+  const safeSrc = resolveSafeImgUrl(src);
   if (!safeSrc) return fallbackHtml;
-  return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" />`;
+  const assetAttr = assetId ? ` data-asset-id="${escapeHtml(assetId)}"` : "";
+  return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}"${assetAttr} />`;
 }
 
 export interface RenderContext {
@@ -566,7 +575,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
               <div class="os-win-body">
                 <div class="os-readme-head">
                   ${
-                    sanitizeImageUrl(d.portrait)
+                    resolveSafeImgUrl(d.portrait)
                       ? `<div class="os-avatar-chip">${renderSafeImg(d.portrait, d.readmeTitle)}<button type="button" class="pf-upload-overlay" data-upload="os-portrait">📷</button></div>`
                       : ""
                   }
@@ -641,7 +650,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
           <div class="bs-columns">
             <article class="bs-col">
               ${
-                sanitizeImageUrl(d.portrait)
+                resolveSafeImgUrl(d.portrait)
                   ? `<figure class="bs-portrait-plate">${renderSafeImg(d.portrait, d.masthead)}<button type="button" class="pf-upload-overlay" data-upload="broadsheet-portrait">📷 Photo</button></figure>`
                   : ""
               }
@@ -1426,7 +1435,7 @@ export function renderSectionContent(sec: SectionInstance, ctx: RenderContext): 
                     <span class="phud-status" ${ce} data-nested="items" data-idx="${i}" data-field="statusLabel">${escapeHtml(proj.statusLabel || (proj.status === "dev" ? "● BETA" : "● ONLINE"))}</span>
                   </div>
                   ${
-                    sanitizeImageUrl(proj.image)
+                    resolveSafeImgUrl(proj.image)
                       ? `<div class="phud-media">${renderSafeImg(proj.image, proj.title)}<button type="button" class="pf-upload-overlay" data-upload="project-cover" data-idx="${i}">📷</button></div>`
                       : ""
                   }
@@ -1764,7 +1773,7 @@ export function renderStickySidebarInnerHtml(ctx: RenderContext): string {
       <div class="pf-aside-top">
         <div class="pf-aside-head">
           ${
-            sanitizeImageUrl(s.portrait)
+            resolveSafeImgUrl(s.portrait)
               ? `<div class="pf-aside-avatar">${renderSafeImg(s.portrait, s.name)}</div>`
               : `<div class="pf-monogram" ${ce} data-aside="monogram">${escapeHtml(s.monogram)}</div>`
           }

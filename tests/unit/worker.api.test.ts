@@ -70,6 +70,7 @@ describe("Phase 1 Workstream E — Cloudflare Worker Foundation", () => {
       meyuLlm: false,
       byoaPublish: false,
       betaInviteOnly: true,
+      uploadsKillSwitch: false,
     });
   });
 

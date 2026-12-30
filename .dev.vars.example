@@ -1,23 +1,30 @@
 # PortForYow — Local Cloudflare Worker Secret Conventions (.dev.vars.example)
 # Copy this file to `.dev.vars` (gitignored) for local `wrangler dev` testing ONLY.
 # NEVER commit `.dev.vars` or real production secrets to Git.
-# For production, always use `wrangler secret put <NAME>`.
+# For production / staging Workers, ALWAYS use `wrangler secret put <NAME>`.
 
 APP_ENV=development
 
-# Zero-Budget MVP Feature Flags
+# Zero-Budget MVP Feature Flags & Emergency Kill Switch
 FLAG_R2_UPLOADS=false
 FLAG_MANAGED_PUBLISH=false
 FLAG_MEYU_LLM=false
 FLAG_BYOA_PUBLISH=false
 FLAG_BETA_INVITE_ONLY=true
+UPLOADS_KILL_SWITCH=false
 
-# Phase 2+ Server-Side Supabase Verification (uncomment when Phase 2 is approved)
-# SUPABASE_URL=https://<project-ref>.supabase.co
-# SUPABASE_JWT_SECRET=<set-via-wrangler-secret-put-only>
+# ============================================================================
+# Phase 2B — Server-Side Supabase Credentials (NEVER prefix with VITE_)
+# ============================================================================
+# SUPABASE_URL=https://<your-project-ref>.supabase.co
+# SUPABASE_SERVICE_ROLE_KEY=<set-via-wrangler-secret-put-only>
+# SUPABASE_JWT_SECRET=<optional-if-using-HS256-tokens-else-JWKS-auto-used>
 
-# Phase 2+ Cloudflare R2 Presigned URL Credentials (uncomment when Phase 2 is approved)
+# ============================================================================
+# Phase 2B — Server-Side Cloudflare R2 Presigning Credentials (PRIVATE BUCKET)
+# ============================================================================
 # R2_ACCOUNT_ID=<cloudflare-account-id>
-# R2_BUCKET_NAME=<private-bucket-name>
-# R2_ACCESS_KEY_ID=<bucket-scoped-access-key>
-# R2_SECRET_ACCESS_KEY=<bucket-scoped-secret-key>
+# R2_BUCKET_NAME=<private-r2-bucket-name>
+# R2_ENDPOINT=https://<cloudflare-account-id>.r2.cloudflarestorage.com
+# R2_ACCESS_KEY_ID=<bucket-scoped-r2-access-key-id>
+# R2_SECRET_ACCESS_KEY=<bucket-scoped-r2-secret-access-key>

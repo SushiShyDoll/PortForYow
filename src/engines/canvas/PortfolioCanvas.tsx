@@ -41,6 +41,13 @@ import {
   readSectionAdvanced,
 } from "@/features/editor/sectionManager";
 import { computeCanvasCssVars, isHexDark } from "@/features/editor/themeUtils";
+import { refreshSignedAssetUrls } from "@/services/assets/assetClient";
+import {
+  assetUrlCache,
+  collectAssetIdsFromValue,
+  extractAssetId,
+  resolveAssetUrlSync,
+} from "@/services/assets/assetResolver";
 import { useEditorStore } from "@/stores/editorStore";
 import type { CornerKey, FreeElement, SectionInstance, ThemeConfig } from "@/types/editor";
 
@@ -297,6 +304,7 @@ export function PortfolioCanvas({
     Record<string, Record<string, unknown>>
   >({});
   const [previewThemeInverted, setPreviewThemeInverted] = useState(false);
+  const [assetCacheVersion, setAssetCacheVersion] = useState(0);
   const [cornerDragTip, setCornerDragTip] = useState<{
     corner: CornerKey;
     label: string;
@@ -313,6 +321,39 @@ export function PortfolioCanvas({
 
   const isEdit = editMode === "edit";
   const activeOverrides = elementOverrides[device] ?? {};
+
+  // Subscribe to runtime signed asset URL cache updates (no-op unless `pf-asset://` refs are present)
+  useEffect(() => {
+    return assetUrlCache.subscribe(() => {
+      setAssetCacheVersion((v) => v + 1);
+    });
+  }, []);
+
+  // Hydrate or refresh any `pf-asset://<uuid>` references found in the active document
+  useEffect(() => {
+    const ids = collectAssetIdsFromValue(sections);
+    collectAssetIdsFromValue(freeElements, ids);
+    collectAssetIdsFromValue(sidebarData, ids);
+    if (ids.size === 0) return;
+    void refreshSignedAssetUrls(Array.from(ids));
+  }, [sections, freeElements, sidebarData, assetCacheVersion]);
+
+  // Auto-recover if an image backed by a short-lived signed URL fails to load after expiry
+  useEffect(() => {
+    const root = canvasRef.current;
+    if (!root) return;
+    const onImgError = (ev: Event) => {
+      const img = ev.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      const assetId = img.dataset.assetId;
+      if (!assetId || img.dataset.assetRetried === "1") return;
+      img.dataset.assetRetried = "1";
+      assetUrlCache.invalidate(assetId);
+      void refreshSignedAssetUrls([assetId], true);
+    };
+    root.addEventListener("error", onImgError, true);
+    return () => root.removeEventListener("error", onImgError, true);
+  }, [canvasRef]);
 
   // Reset preview-only local state whenever returning to Edit mode (never mutates saved document or history)
   useEffect(() => {
@@ -1708,6 +1749,8 @@ export function PortfolioCanvas({
     };
 
     if (el.kind === "image") {
+      const freeAssetId = extractAssetId(el.src);
+      const resolvedFreeSrc = el.src ? resolveAssetUrlSync(el.src) : "";
       return (
         <div
           key={el.id}
@@ -1722,9 +1765,10 @@ export function PortfolioCanvas({
             ...getFreeCornerStyle(12),
           }}
         >
-          {el.src ? (
+          {resolvedFreeSrc ? (
             <img
-              src={el.src}
+              src={resolvedFreeSrc}
+              data-asset-id={freeAssetId ?? undefined}
               alt={el.title || "Uploaded"}
               draggable={false}
               style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
