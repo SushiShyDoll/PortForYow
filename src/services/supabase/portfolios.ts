@@ -38,7 +38,12 @@ export class PortfolioAssetOwnershipError extends Error {
 }
 
 export function isAtomicSaveRpcEnabled(): boolean {
-  return String(import.meta.env.VITE_ENABLE_ATOMIC_SAVE_RPC || "").toLowerCase() === "true";
+  const atomic =
+    String(import.meta.env.VITE_ENABLE_ATOMIC_SAVE_RPC || "").toLowerCase() === "true";
+  const r2 = String(import.meta.env.VITE_ENABLE_R2_ASSETS || "").toLowerCase() === "true";
+  // Coordinate flags: enabling R2 asset references always enforces atomic RPC save so
+  // asset_references stay synchronized and never hit the BEFORE UPDATE bypass guard.
+  return atomic || r2;
 }
 
 export interface AtomicSaveOptions {

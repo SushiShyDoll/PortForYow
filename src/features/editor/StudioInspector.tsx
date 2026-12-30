@@ -23,6 +23,7 @@ import {
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
+import { isR2AssetEngineEnabled } from "@/services/assets/assetClient";
 import { isAtomicSaveRpcEnabled } from "@/services/supabase/portfolios";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
@@ -59,8 +60,10 @@ function matchCatalogFont(fontFamilyRaw: string): { name: string; value: string 
 
 export function StudioInspector({
   onOpenVersionHistory,
+  onOpenAssetLibrary,
 }: {
   onOpenVersionHistory?: () => void;
+  onOpenAssetLibrary?: () => void;
 } = {}) {
   const title = useEditorStore((s) => s.title);
   const activePortfolioId = useEditorStore((s) => s.activePortfolioId);
@@ -1576,6 +1579,11 @@ export function StudioInspector({
                 {isAtomicSaveRpcEnabled() && activePortfolioId && onOpenVersionHistory && (
                   <button type="button" className="seg-btn" onClick={onOpenVersionHistory}>
                     ⏱ Version History
+                  </button>
+                )}
+                {isR2AssetEngineEnabled() && onOpenAssetLibrary && (
+                  <button type="button" className="seg-btn" onClick={onOpenAssetLibrary}>
+                    🗂 Asset Library
                   </button>
                 )}
               </div>

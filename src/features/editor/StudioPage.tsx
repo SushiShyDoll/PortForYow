@@ -17,6 +17,9 @@ const VersionHistoryModal = lazy(() =>
 const AuditModal = lazy(() =>
   import("@/features/editor/AuditModal").then((m) => ({ default: m.AuditModal }))
 );
+const AssetLibraryModal = lazy(() =>
+  import("@/features/editor/AssetLibraryModal").then((m) => ({ default: m.AssetLibraryModal }))
+);
 import {
   isR2AssetEngineEnabled,
   uploadFileToAssetEngine,
@@ -45,6 +48,7 @@ export function StudioPage() {
   const [customZoom, setCustomZoom] = useState<number>(0.68);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [assetLibraryOpen, setAssetLibraryOpen] = useState(false);
   const [zipExportState, setZipExportState] = useState<{
     busy: boolean;
     percent: number;
@@ -749,7 +753,10 @@ export function StudioPage() {
         </main>
 
         {!isEmbed && editMode === "edit" && (
-          <StudioInspector onOpenVersionHistory={() => setVersionHistoryOpen(true)} />
+          <StudioInspector
+            onOpenVersionHistory={() => setVersionHistoryOpen(true)}
+            onOpenAssetLibrary={() => setAssetLibraryOpen(true)}
+          />
         )}
       </div>
 
@@ -1005,6 +1012,29 @@ export function StudioPage() {
       {auditModalOpen && (
         <Suspense fallback={null}>
           <AuditModal open={auditModalOpen} onClose={() => setAuditModalOpen(false)} />
+        </Suspense>
+      )}
+
+      {assetLibraryOpen && (
+        <Suspense fallback={null}>
+          <AssetLibraryModal
+            open={assetLibraryOpen}
+            onClose={() => setAssetLibraryOpen(false)}
+            onInsertAsset={(assetRef, item) => {
+              const isVideo = item.mimeType.startsWith("video/");
+              useEditorStore.getState().addFreeElement({
+                id: `free-${Date.now()}`,
+                kind: isVideo ? "video" : "image",
+                x: 80,
+                y: 96,
+                width: isVideo ? 360 : 240,
+                height: isVideo ? 204 : undefined,
+                src: assetRef,
+                videoSource: isVideo ? "direct" : undefined,
+                title: item.originalFilename,
+              });
+            }}
+          />
         </Suspense>
       )}
 
