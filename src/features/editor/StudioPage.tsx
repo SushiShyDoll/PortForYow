@@ -9,6 +9,7 @@ import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
+import { VersionHistoryModal } from "@/features/editor/VersionHistoryModal";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
 import {
   isR2AssetEngineEnabled,
@@ -36,6 +37,7 @@ export function StudioPage() {
   const [canvasNaturalH, setCanvasNaturalH] = useState<number>(760);
   const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
   const [customZoom, setCustomZoom] = useState<number>(0.68);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [zipExportState, setZipExportState] = useState<{
     busy: boolean;
     percent: number;
@@ -739,7 +741,9 @@ export function StudioPage() {
           )}
         </main>
 
-        {!isEmbed && editMode === "edit" && <StudioInspector />}
+        {!isEmbed && editMode === "edit" && (
+          <StudioInspector onOpenVersionHistory={() => setVersionHistoryOpen(true)} />
+        )}
       </div>
 
       <StudioLauncher />
@@ -970,6 +974,12 @@ export function StudioPage() {
           </div>
         </div>
       )}
+
+      <VersionHistoryModal
+        open={versionHistoryOpen}
+        portfolioId={useEditorStore.getState().activePortfolioId}
+        onClose={() => setVersionHistoryOpen(false)}
+      />
 
       {pendingConflict && (
         <div

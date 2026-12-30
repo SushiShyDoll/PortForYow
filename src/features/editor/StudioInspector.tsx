@@ -23,6 +23,7 @@ import {
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
+import { isAtomicSaveRpcEnabled } from "@/services/supabase/portfolios";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
   SectionContentAlign,
@@ -56,8 +57,13 @@ function matchCatalogFont(fontFamilyRaw: string): { name: string; value: string 
   return { name: primary || "Montserrat", value: "" };
 }
 
-export function StudioInspector() {
+export function StudioInspector({
+  onOpenVersionHistory,
+}: {
+  onOpenVersionHistory?: () => void;
+} = {}) {
   const title = useEditorStore((s) => s.title);
+  const activePortfolioId = useEditorStore((s) => s.activePortfolioId);
   const setTitle = useEditorStore((s) => s.setTitle);
   const theme = useEditorStore((s) => s.theme);
   const updateTheme = useEditorStore((s) => s.updateTheme);
@@ -1567,6 +1573,11 @@ export function StudioInspector() {
                 <button type="button" className="seg-btn" onClick={startFromBlank}>
                   Clear Page to Blank
                 </button>
+                {isAtomicSaveRpcEnabled() && activePortfolioId && onOpenVersionHistory && (
+                  <button type="button" className="seg-btn" onClick={onOpenVersionHistory}>
+                    ⏱ Version History
+                  </button>
+                )}
               </div>
             </div>
 
