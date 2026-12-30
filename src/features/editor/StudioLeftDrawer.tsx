@@ -399,18 +399,33 @@ export function StudioLeftDrawer() {
                     name: "Content Card",
                     desc: "Editable box with heading and description",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="7" y1="9" x2="15" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
                   },
                   {
                     kind: "image",
                     name: "Photo Upload",
                     desc: "Upload and place any PNG, JPG, or SVG",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
+                  },
+                  {
+                    kind: "video",
+                    name: "Video",
+                    desc: "Direct MP4/WebM upload or YouTube/Vimeo embed",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>',
+                    extra: {
+                      width: 360,
+                      height: 204,
+                      videoSource: "embed",
+                      title: "Portfolio Video",
+                    } as Record<string, unknown> | undefined,
                   },
                   {
                     kind: "divider",
                     name: "Divider Line",
                     desc: "Minimal horizontal separator rule",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
                   },
                 ].map((el) => (
                   <button
@@ -418,8 +433,10 @@ export function StudioLeftDrawer() {
                     type="button"
                     className="catalog-item"
                     draggable
-                    onDragStart={(e) => startDrawerDrag(e, { dropType: "free", kind: el.kind })}
-                    onClick={() => dropFreeEl(el.kind)}
+                    onDragStart={(e) =>
+                      startDrawerDrag(e, { dropType: "free", kind: el.kind, props: el.extra })
+                    }
+                    onClick={() => dropFreeEl(el.kind, el.extra)}
                   >
                     <span
                       className="cat-icon"

@@ -23,7 +23,12 @@ import {
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
-import { isR2AssetEngineEnabled } from "@/services/assets/assetClient";
+import {
+  extractVideoPosterWebp,
+  parseAllowlistedVideoEmbed,
+  validateDirectVideoFile,
+} from "@/engines/media/videoUtils";
+import { isR2AssetEngineEnabled, uploadFileToAssetEngine } from "@/services/assets/assetClient";
 import { isAtomicSaveRpcEnabled } from "@/services/supabase/portfolios";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
@@ -114,7 +119,120 @@ export function StudioInspector({
       ? (freeElements.find((f) => f.id === primaryElId) ?? null)
       : null;
   const selectedIcon = primaryFree?.kind === "icon" ? primaryFree : null;
+  const selectedVideo = primaryFree?.kind === "video" ? primaryFree : null;
   const anyLocked = selectedElementIds.some((id) => elementOverrides[device]?.[id]?.locked);
+
+  const [videoEmbedInput, setVideoEmbedInput] = useState("");
+  const [videoStatusMsg, setVideoStatusMsg] = useState<string | null>(null);
+  const [videoErrorMsg, setVideoErrorMsg] = useState<string | null>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
+
+  useEffect(() => {
+    setVideoEmbedInput(selectedVideo?.embedUrl ? String(selectedVideo.embedUrl) : "");
+    setVideoStatusMsg(null);
+    setVideoErrorMsg(null);
+  }, [selectedVideo?.id, selectedVideo?.embedUrl]);
+
+  const handleApplyVideoEmbed = () => {
+    if (!selectedVideo) return;
+    setVideoErrorMsg(null);
+    setVideoStatusMsg(null);
+    const parsed = parseAllowlistedVideoEmbed(videoEmbedInput);
+    if (!parsed) {
+      setVideoErrorMsg("Only valid YouTube and Vimeo URLs are allowed.");
+      return;
+    }
+    updateFreeElement(
+      selectedVideo.id,
+      {
+        videoSource: "embed",
+        embedUrl: parsed.embedUrl,
+        embedProvider: parsed.provider,
+        poster: parsed.posterUrl ?? selectedVideo.poster,
+        src: undefined,
+      },
+      true
+    );
+    setVideoEmbedInput(parsed.embedUrl);
+    setVideoStatusMsg(
+      `${parsed.provider === "vimeo" ? "Vimeo" : "YouTube"} embed linked (requires internet to play).`
+    );
+  };
+
+  const handleDirectVideoFileChange = async (file: File | null) => {
+    if (!file || !selectedVideo) return;
+    setVideoErrorMsg(null);
+    setVideoStatusMsg(null);
+    const check = validateDirectVideoFile(file);
+    if (!check.ok) {
+      setVideoErrorMsg(check.message);
+      return;
+    }
+    setVideoUploading(true);
+    try {
+      const posterFile = await extractVideoPosterWebp(file);
+      if (isR2AssetEngineEnabled()) {
+        const uploadedVideo = await uploadFileToAssetEngine(file, "video");
+        let posterRef: string | undefined;
+        if (posterFile) {
+          try {
+            const uploadedPoster = await uploadFileToAssetEngine(posterFile, "thumbnail");
+            posterRef = uploadedPoster.assetRef;
+          } catch {
+            // Video still succeeds even if optional poster thumbnail fails quota or network
+          }
+        }
+        updateFreeElement(
+          selectedVideo.id,
+          {
+            videoSource: "direct",
+            src: uploadedVideo.assetRef,
+            poster: posterRef ?? selectedVideo.poster,
+            embedUrl: undefined,
+            embedProvider: undefined,
+          },
+          true
+        );
+        setVideoStatusMsg(
+          posterRef
+            ? "Video & WebP poster uploaded to R2 (packaged in offline ZIP exports)."
+            : "Video uploaded to R2 (packaged in offline ZIP exports)."
+        );
+      } else {
+        if (file.size > 4 * 1024 * 1024) {
+          setVideoErrorMsg(
+            "Local Data URL preview is capped at 4 MB. Enable R2 Asset Engine for up to 20 MB direct videos or use a YouTube/Vimeo embed."
+          );
+          return;
+        }
+        const readAsDataUrl = (f: File) =>
+          new Promise<string>((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result || ""));
+            r.onerror = () => reject(new Error("Could not read file."));
+            r.readAsDataURL(f);
+          });
+        const videoDataUrl = await readAsDataUrl(file);
+        const posterDataUrl = posterFile ? await readAsDataUrl(posterFile) : undefined;
+        updateFreeElement(
+          selectedVideo.id,
+          {
+            videoSource: "direct",
+            src: videoDataUrl,
+            poster: posterDataUrl ?? selectedVideo.poster,
+            embedUrl: undefined,
+            embedProvider: undefined,
+          },
+          true
+        );
+        setVideoStatusMsg("Direct video attached (packaged into offline ZIP exports).");
+      }
+    } catch (err) {
+      setVideoErrorMsg(err instanceof Error ? err.message : "Video upload failed.");
+    } finally {
+      setVideoUploading(false);
+    }
+  };
 
   const resolvedThemeFonts = getResolvedFonts(theme);
   const fallbackThemeFont = matchCatalogFont(resolvedThemeFonts.body);
@@ -510,6 +628,130 @@ export function StudioInspector({
                     }
                   />
                 </label>
+              </div>
+            )}
+
+            {/* Video Source Panel (Direct MP4/WebM + Allowlisted YouTube/Vimeo Embeds) */}
+            {selectedVideo && (
+              <div className="control-group" id="videoPropsSection">
+                <label className="control-label">Video Source</label>
+
+                <label className="select-field" style={{ marginBottom: 8 }}>
+                  <span>Accessible Title</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    aria-label="Video accessible title"
+                    value={String(selectedVideo.title || "")}
+                    placeholder="Product walkthrough demo"
+                    onChange={(e) =>
+                      updateFreeElement(selectedVideo.id, { title: e.target.value }, false)
+                    }
+                    onBlur={() => useEditorStore.getState().recordHistory()}
+                  />
+                </label>
+
+                <div style={{ marginBottom: 10 }}>
+                  <span style={{ display: "block", fontSize: "0.72rem", fontWeight: 600, marginBottom: 4 }}>
+                    Direct Upload (MP4 / WebM · ≤ 20 MB)
+                  </span>
+                  <label
+                    className="btn-secondary"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "100%",
+                      padding: "6px 10px",
+                      fontSize: "0.76rem",
+                      cursor: videoUploading ? "wait" : "pointer",
+                      opacity: videoUploading ? 0.65 : 1,
+                    }}
+                  >
+                    {videoUploading
+                      ? "Uploading & generating poster..."
+                      : selectedVideo.videoSource === "direct" && selectedVideo.src
+                        ? "Replace Direct Video"
+                        : "Upload MP4 / WebM Video"}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm"
+                      disabled={videoUploading}
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        e.currentTarget.value = "";
+                        void handleDirectVideoFileChange(f);
+                      }}
+                    />
+                  </label>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.68rem", color: "var(--ui-soft)" }}>
+                    Direct uploads &amp; generated WebP posters count toward storage quota and bundle into offline ZIP exports.
+                  </p>
+                </div>
+
+                <div>
+                  <span style={{ display: "block", fontSize: "0.72rem", fontWeight: 600, marginBottom: 4 }}>
+                    Or Embed (YouTube / Vimeo)
+                  </span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      type="url"
+                      className="text-input"
+                      aria-label="YouTube or Vimeo URL"
+                      placeholder="https://youtu.be/... or vimeo.com/..."
+                      value={videoEmbedInput}
+                      onChange={(e) => setVideoEmbedInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleApplyVideoEmbed();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      style={{ whiteSpace: "nowrap", padding: "0 10px" }}
+                      onClick={handleApplyVideoEmbed}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.68rem", color: "var(--ui-soft)" }}>
+                    External YouTube/Vimeo embeds require an internet connection when viewed or exported.
+                  </p>
+                </div>
+
+                {videoErrorMsg && (
+                  <p
+                    role="alert"
+                    style={{
+                      margin: "8px 0 0",
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      background: "rgba(180,35,24,0.08)",
+                      color: "#b42318",
+                      fontSize: "0.72rem",
+                    }}
+                  >
+                    {videoErrorMsg}
+                  </p>
+                )}
+                {videoStatusMsg && (
+                  <p
+                    style={{
+                      margin: "8px 0 0",
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      background: "rgba(21,128,61,0.08)",
+                      color: "#15803d",
+                      fontSize: "0.72rem",
+                    }}
+                  >
+                    {videoStatusMsg}
+                  </p>
+                )}
               </div>
             )}
 

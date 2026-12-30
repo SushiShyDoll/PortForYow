@@ -284,6 +284,15 @@ export function ComponentHierarchyTree() {
               ],
             };
           }
+          if (f.kind === "video") {
+            return {
+              id: f.id,
+              elId: f.id,
+              label: `Video: ${truncateLabel(String(f.title || "Portfolio Video"), 18)}`,
+              kind: "image",
+              children: [],
+            };
+          }
           return {
             id: f.id,
             elId: f.id,

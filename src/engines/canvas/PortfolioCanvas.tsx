@@ -301,6 +301,7 @@ export function PortfolioCanvas({
     Record<string, Record<string, unknown>>
   >({});
   const [previewThemeInverted, setPreviewThemeInverted] = useState(false);
+  const [loadedVideoEmbedIds, setLoadedVideoEmbedIds] = useState<Record<string, boolean>>({});
   const [assetCacheVersion, setAssetCacheVersion] = useState(0);
   const [cornerDragTip, setCornerDragTip] = useState<{
     corner: CornerKey;
@@ -335,21 +336,21 @@ export function PortfolioCanvas({
     void refreshSignedAssetUrls(Array.from(ids));
   }, [sections, freeElements, sidebarData, assetCacheVersion]);
 
-  // Auto-recover if an image backed by a short-lived signed URL fails to load after expiry
+  // Auto-recover if an image or direct video backed by a short-lived signed URL fails to load after expiry
   useEffect(() => {
     const root = canvasRef.current;
     if (!root) return;
-    const onImgError = (ev: Event) => {
-      const img = ev.target;
-      if (!(img instanceof HTMLImageElement)) return;
-      const assetId = img.dataset.assetId;
-      if (!assetId || img.dataset.assetRetried === "1") return;
-      img.dataset.assetRetried = "1";
+    const onMediaError = (ev: Event) => {
+      const media = ev.target;
+      if (!(media instanceof HTMLImageElement) && !(media instanceof HTMLVideoElement)) return;
+      const assetId = media.dataset.assetId;
+      if (!assetId || media.dataset.assetRetried === "1") return;
+      media.dataset.assetRetried = "1";
       assetUrlCache.invalidate(assetId);
       void refreshSignedAssetUrls([assetId], true);
     };
-    root.addEventListener("error", onImgError, true);
-    return () => root.removeEventListener("error", onImgError, true);
+    root.addEventListener("error", onMediaError, true);
+    return () => root.removeEventListener("error", onMediaError, true);
   }, [canvasRef]);
 
   // Reset preview-only local state whenever returning to Edit mode (never mutates saved document or history)
@@ -357,6 +358,7 @@ export function PortfolioCanvas({
     if (editMode === "edit") {
       setPreviewSectionOverrides({});
       setPreviewThemeInverted(false);
+      setLoadedVideoEmbedIds({});
     }
   }, [editMode]);
 
@@ -1262,7 +1264,14 @@ export function PortfolioCanvas({
       const freeId = freeElNode.dataset.elId;
       if (activeOverrides[freeId]?.locked) return;
       const free = freeElements.find((f) => f.id === freeId);
-      if (!free || free.kind === "image" || free.kind === "icon" || free.kind === "divider") return;
+      if (
+        !free ||
+        free.kind === "image" ||
+        free.kind === "video" ||
+        free.kind === "icon" ||
+        free.kind === "divider"
+      )
+        return;
 
       let editNode: HTMLElement = freeElNode;
       let freeField: "text" | "title" | "body" = "text";
@@ -1791,6 +1800,238 @@ export function PortfolioCanvas({
             >
               + Click to Upload Image
             </button>
+          )}
+        </div>
+      );
+    }
+
+    if (el.kind === "video") {
+      const videoAssetId = extractAssetId(el.src);
+      const resolvedVideoSrc = el.src ? resolveAssetUrlSync(el.src) : "";
+      const posterAssetId = extractAssetId(el.poster);
+      const resolvedPosterSrc = el.poster ? resolveAssetUrlSync(el.poster) : "";
+      const videoTitle = String(el.title || "Portfolio Video");
+      const videoMode = el.videoSource === "direct" ? "direct" : "embed";
+      const safeEmbedUrl =
+        typeof el.embedUrl === "string" &&
+        (el.embedUrl.startsWith("https://www.youtube-nocookie.com/embed/") ||
+          el.embedUrl.startsWith("https://player.vimeo.com/video/"))
+          ? el.embedUrl
+          : "";
+      const providerLabel =
+        el.embedProvider === "vimeo" || safeEmbedUrl.includes("vimeo.com")
+          ? "Vimeo"
+          : "YouTube";
+      const isEmbedLoaded = !isEdit && Boolean(loadedVideoEmbedIds[el.id]);
+
+      return (
+        <div
+          key={el.id}
+          className="free-el free-el-video"
+          data-el-id={el.id}
+          style={{
+            ...baseStyle,
+            width: el.width ?? 360,
+            height: el.height ?? 204,
+            overflow: "hidden",
+            border: "1px solid var(--pf-border)",
+            background: "#0f1115",
+            cursor: isEdit ? "move" : "default",
+            ...getFreeCornerStyle(12),
+          }}
+        >
+          {isEdit ? (
+            <div
+              style={{
+                position: "relative",
+                width: "100%",
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                color: "#fff",
+                textAlign: "center",
+                padding: 14,
+                background:
+                  "radial-gradient(circle at 30% 20%, rgba(78,114,118,0.38), rgba(15,17,21,0.94))",
+                userSelect: "none",
+              }}
+            >
+              {resolvedPosterSrc && (
+                <img
+                  src={resolvedPosterSrc}
+                  data-asset-id={posterAssetId ?? undefined}
+                  alt={videoTitle}
+                  draggable={false}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    opacity: 0.48,
+                    pointerEvents: "none",
+                  }}
+                />
+              )}
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  width: 42,
+                  height: 42,
+                  borderRadius: "50%",
+                  background: "rgba(255,255,255,0.92)",
+                  color: "#111",
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 15,
+                  pointerEvents: "none",
+                }}
+              >
+                ▶
+              </span>
+              <strong
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  fontSize: 13,
+                  lineHeight: 1.25,
+                  pointerEvents: "none",
+                }}
+              >
+                {videoTitle}
+              </strong>
+              <span
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  fontSize: 11,
+                  opacity: 0.85,
+                  padding: "2px 8px",
+                  borderRadius: 999,
+                  background: "rgba(15,17,21,0.7)",
+                  pointerEvents: "none",
+                }}
+              >
+                {videoMode === "direct" && el.src
+                  ? "Direct Video · Preview to play"
+                  : safeEmbedUrl
+                    ? `${providerLabel} Embed · Requires internet`
+                    : "Select to upload MP4/WebM or paste YouTube/Vimeo URL"}
+              </span>
+            </div>
+          ) : videoMode === "direct" && resolvedVideoSrc ? (
+            <video
+              src={resolvedVideoSrc}
+              poster={resolvedPosterSrc || undefined}
+              data-asset-id={videoAssetId ?? undefined}
+              controls
+              playsInline
+              preload="metadata"
+              aria-label={videoTitle}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                display: "block",
+                background: "#0f1115",
+              }}
+            />
+          ) : safeEmbedUrl ? (
+            isEmbedLoaded ? (
+              <iframe
+                src={safeEmbedUrl}
+                title={videoTitle}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                style={{ width: "100%", height: "100%", border: 0, display: "block" }}
+              />
+            ) : (
+              <div style={{ position: "relative", width: "100%", height: "100%" }}>
+                {resolvedPosterSrc && (
+                  <img
+                    src={resolvedPosterSrc}
+                    data-asset-id={posterAssetId ?? undefined}
+                    alt={videoTitle}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      display: "block",
+                      opacity: 0.82,
+                    }}
+                  />
+                )}
+                <button
+                  type="button"
+                  data-action="load-video-embed"
+                  data-embed-url={safeEmbedUrl}
+                  data-video-title={videoTitle}
+                  aria-label={`Play ${videoTitle} (${providerLabel} embed, requires internet connection)`}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    setLoadedVideoEmbedIds((prev) => ({ ...prev, [el.id]: true }));
+                  }}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    border: 0,
+                    background: "rgba(15,17,21,0.48)",
+                    color: "#fff",
+                    cursor: "pointer",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    fontWeight: 600,
+                    fontSize: 13,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: "50%",
+                      background: "rgba(255,255,255,0.92)",
+                      color: "#111",
+                      display: "grid",
+                      placeItems: "center",
+                      fontSize: 16,
+                    }}
+                  >
+                    ▶
+                  </span>
+                  <span>{videoTitle}</span>
+                  <small style={{ opacity: 0.82, fontWeight: 400, fontSize: 11 }}>
+                    {providerLabel} · Requires internet connection
+                  </small>
+                </button>
+              </div>
+            )
+          ) : (
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                display: "grid",
+                placeItems: "center",
+                color: "rgba(255,255,255,0.75)",
+                fontSize: 12,
+                padding: 12,
+                textAlign: "center",
+              }}
+            >
+              No video source configured
+            </div>
           )}
         </div>
       );

@@ -73,7 +73,7 @@ export type EditorSelectionKind =
   | "multi-element"
   | "sub-part";
 
-export type FreeElementKind = "text" | "button" | "badge" | "card" | "image" | "divider" | "icon";
+export type FreeElementKind = "text" | "button" | "badge" | "card" | "image" | "video" | "divider" | "icon";
 
 export interface FreeElement {
   id: string;
@@ -88,6 +88,10 @@ export interface FreeElement {
   title?: string;
   body?: string;
   src?: string;
+  poster?: string;
+  videoSource?: "direct" | "embed";
+  embedUrl?: string;
+  embedProvider?: "youtube" | "vimeo";
   href?: string;
   appKey?: string;
   iconStyle?: string;
