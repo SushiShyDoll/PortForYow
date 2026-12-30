@@ -20,6 +20,8 @@ export interface PortfolioRecord {
   theme_text: string;
   section_count: number;
   data: Record<string, unknown>;
+  schema_version?: number;
+  doc_revision?: number;
   created_at: string;
   updated_at: string;
 }
@@ -36,6 +38,8 @@ export interface CreatePortfolioInput {
   theme_text?: string;
   section_count?: number;
   data?: Record<string, unknown>;
+  schema_version?: number;
+  doc_revision?: number;
 }
 
 export interface UpdatePortfolioInput {
@@ -50,4 +54,6 @@ export interface UpdatePortfolioInput {
   theme_text?: string;
   section_count?: number;
   data?: Record<string, unknown>;
+  schema_version?: number;
+  doc_revision?: number;
 }

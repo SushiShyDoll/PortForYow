@@ -24,7 +24,14 @@ import "@/styles/studio.css";
 
 export function StudioPage() {
   const { user } = useAuth();
-  const { saveToCloud } = useStudioCloud();
+  const {
+    saveToCloud,
+    pendingConflict,
+    resolveConflictKeepLocal,
+    resolveConflictReloadRemote,
+    resolveConflictSaveAsCopy,
+    dismissConflict,
+  } = useStudioCloud();
   const viewportRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -790,6 +797,55 @@ export function StudioPage() {
                 <strong>Ctrl / Cmd + S / Touch Toggle</strong>
                 <span>Save to cloud &amp; Mobile multi-select</span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingConflict && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save conflict detected"
+        >
+          <div className="publish-dialog" style={{ maxWidth: 460 }}>
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Dismiss conflict dialog"
+              onClick={dismissConflict}
+            >
+              ✕
+            </button>
+            <MeyuMascot pose="confused" width={92} shadow="soft" />
+            <h2 style={{ margin: "12px 0 6px" }}>Newer Cloud Version Found</h2>
+            <p style={{ opacity: 0.78, margin: "0 0 16px", fontSize: 13.5, lineHeight: 1.5 }}>
+              This portfolio was saved in another tab or session. Choose how you want to resolve the
+              conflict without losing your work:
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn-deploy"
+                onClick={() => void resolveConflictKeepLocal()}
+              >
+                Keep Local
+              </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => void resolveConflictReloadRemote()}
+              >
+                Reload Remote
+              </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => void resolveConflictSaveAsCopy()}
+              >
+                Save as Copy
+              </button>
             </div>
           </div>
         </div>
