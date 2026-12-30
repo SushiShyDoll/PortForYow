@@ -1,5 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ComponentRegistry } from "@/domain/registry/componentRegistry";
+import { TemplateRegistry } from "@/domain/registry/templateRegistry";
 import type { RenderContext } from "@/engines/canvas/sectionRenderer";
 import { buildStandaloneHtml } from "@/engines/export/standaloneExporter";
 import { PortfolioSectionNode } from "@/engines/renderer/PortfolioSectionNode";
@@ -200,5 +204,102 @@ describe("Phase 3.6A — Shared React PortfolioRenderer (Tranche A + Sticky Side
         expect(markup).toContain(`data-sec-type="${sec.type}"`);
       }
     }
+  });
+
+  it("covers 100% of ComponentRegistry section types and renders all 15 templates + Surprise Me via pure React", () => {
+    const sectionDefs = ComponentRegistry.listAll().filter(
+      (d) => !d.type.startsWith("free.") && !d.splitPreset
+    );
+    expect(sectionDefs.length).toBe(32);
+    for (const def of sectionDefs) {
+      expect(hasReactSectionRenderer(def.type)).toBe(true);
+    }
+    expect(listReactRenderedSectionTypes().length).toBe(32);
+
+    for (const tpl of TemplateRegistry.listPublic()) {
+      const { ctx, sections } = makeCtx(tpl.id, true);
+      expect(sections.length).toBeGreaterThan(0);
+      for (const sec of sections) {
+        expect(hasReactSectionRenderer(sec.type)).toBe(true);
+        const markup = renderToStaticMarkup(
+          <PortfolioSectionNode
+            sec={sec}
+            ctx={ctx}
+            device="desktop"
+            isSelected={false}
+            inSplitRow={false}
+            assetCacheVersion={0}
+          />
+        );
+        expect(markup).toContain(`data-sec-type="${sec.type}"`);
+        expect(markup.length).toBeGreaterThan(80);
+      }
+
+      // Verify standalone vanilla HTML export still succeeds for every template
+      const s = useEditorStore.getState();
+      const exported = buildStandaloneHtml({
+        mode: s.mode,
+        title: s.title,
+        handle: s.handle,
+        paletteKey: s.paletteKey,
+        theme: s.theme,
+        sidebarData: s.sidebarData,
+        sections: s.sections,
+        freeElements: s.freeElements,
+        elementOverrides: s.elementOverrides,
+        richTextMap: s.richTextMap,
+        inlineTextMap: s.inlineTextMap,
+        groups: s.groups,
+        surprisePrefs: s.surprisePrefs,
+      });
+      expect(exported).toContain("<!DOCTYPE html>");
+      expect(exported).not.toContain("pf-asset://");
+    }
+
+    // Also verify Surprise Me portfolio renders via pure React
+    useEditorStore.getState().generateSurprisePortfolio({
+      name: "Alex Rivera",
+      role: "engineer",
+      color: "noir",
+      layout: "bento",
+    });
+    const surprise = useEditorStore.getState();
+    const surpriseCtx: RenderContext = {
+      sections: surprise.sections,
+      theme: surprise.theme,
+      sidebarData: surprise.sidebarData,
+      isEdit: true,
+    };
+    for (const sec of surprise.sections) {
+      expect(hasReactSectionRenderer(sec.type)).toBe(true);
+      const markup = renderToStaticMarkup(
+        <PortfolioSectionNode
+          sec={sec}
+          ctx={surpriseCtx}
+          device="desktop"
+          isSelected={false}
+          inSplitRow={false}
+          assetCacheVersion={0}
+        />
+      );
+      expect(markup).toContain(`data-sec-type="${sec.type}"`);
+    }
+  });
+
+  it("removes portfolio section & sidebar dangerouslySetInnerHTML from live canvas renderers", () => {
+    const root = process.cwd();
+    for (const rel of [
+      "src/engines/renderer/PortfolioSectionNode.tsx",
+      "src/engines/renderer/StickySidebarView.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(root, rel), "utf8");
+      expect(src).not.toContain("dangerouslySetInnerHTML");
+    }
+    const canvasSrc = fs.readFileSync(
+      path.join(root, "src/engines/canvas/PortfolioCanvas.tsx"),
+      "utf8"
+    );
+    expect(canvasSrc).not.toContain("renderSectionContent");
+    expect(canvasSrc).not.toContain("renderStickySidebarInnerHtml");
   });
 });

@@ -1,5 +1,5 @@
 import { memo, useMemo } from "react";
-import { renderSectionContent, type RenderContext } from "@/engines/canvas/sectionRenderer";
+import type { RenderContext } from "@/engines/canvas/sectionRenderer";
 import { buildSectionWrapperStyle } from "@/features/editor/sectionManager";
 import type { EditorDevice, SectionInstance } from "@/types/editor";
 import { getReactSectionRenderer } from "./SectionRendererRegistry";
@@ -14,9 +14,9 @@ export interface PortfolioSectionNodeProps {
 }
 
 /**
- * Shared memoized section wrapper node.
- * Renders migrated section types directly via pure React JSX (zero dangerouslySetInnerHTML),
- * falling back to legacy HTML rendering only for section types awaiting later 3.6 tranches.
+ * Shared memoized section wrapper node (Phase 3.6).
+ * 100% of all 32 portfolio section types render directly through pure React JSX
+ * without raw HTML injection on the editor or preview canvas.
  */
 export const PortfolioSectionNode = memo(function PortfolioSectionNode({
   sec,
@@ -33,27 +33,14 @@ export const PortfolioSectionNode = memo(function PortfolioSectionNode({
     [sec, device, ctx.isEdit]
   );
 
-  if (ReactComp) {
-    return (
-      <div
-        className={className}
-        data-sec-id={sec.id}
-        data-sec-type={sec.type}
-        style={wrapStyle}
-      >
-        <ReactComp sec={sec} ctx={ctx} assetCacheVersion={assetCacheVersion} />
-      </div>
-    );
-  }
-
-  const html = renderSectionContent(sec, ctx);
   return (
     <div
       className={className}
       data-sec-id={sec.id}
       data-sec-type={sec.type}
       style={wrapStyle}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    >
+      {ReactComp ? <ReactComp sec={sec} ctx={ctx} assetCacheVersion={assetCacheVersion} /> : null}
+    </div>
   );
 });
