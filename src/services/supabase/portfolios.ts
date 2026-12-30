@@ -9,6 +9,11 @@ import { supabase } from "./client";
 
 const PORTFOLIO_COLUMNS =
   "id, user_id, name, handle, description, template_id, mode, status, theme_bg, theme_accent, theme_text, section_count, data, created_at, updated_at";
+const PORTFOLIO_COLUMNS_V2 = `${PORTFOLIO_COLUMNS}, schema_version, doc_revision`;
+
+function getPortfolioColumns(): string {
+  return isAtomicSaveRpcEnabled() ? PORTFOLIO_COLUMNS_V2 : PORTFOLIO_COLUMNS;
+}
 
 export class PortfolioRevisionConflictError extends Error {
   public readonly code = "REVISION_CONFLICT";
@@ -48,20 +53,20 @@ export const portfoliosService = {
   async list(): Promise<PortfolioRecord[]> {
     const { data, error } = await supabase
       .from("portfolios")
-      .select(PORTFOLIO_COLUMNS)
+      .select(getPortfolioColumns())
       .order("updated_at", { ascending: false });
     if (error) throw error;
-    return (data ?? []) as PortfolioRecord[];
+    return (data ?? []) as unknown as PortfolioRecord[];
   },
 
   async get(id: string): Promise<PortfolioRecord> {
     const { data, error } = await supabase
       .from("portfolios")
-      .select(PORTFOLIO_COLUMNS)
+      .select(getPortfolioColumns())
       .eq("id", id)
       .single();
     if (error) throw error;
-    return data as PortfolioRecord;
+    return data as unknown as PortfolioRecord;
   },
 
   async create(payload: CreatePortfolioInput = {}): Promise<PortfolioRecord> {
@@ -97,10 +102,10 @@ export const portfoliosService = {
     const { data, error } = await supabase
       .from("portfolios")
       .insert(row)
-      .select(PORTFOLIO_COLUMNS)
+      .select(getPortfolioColumns())
       .single();
     if (error) throw error;
-    return data as PortfolioRecord;
+    return data as unknown as PortfolioRecord;
   },
 
   async update(id: string, patch: UpdatePortfolioInput = {}): Promise<PortfolioRecord> {
@@ -133,10 +138,10 @@ export const portfoliosService = {
       .from("portfolios")
       .update(updates)
       .eq("id", id)
-      .select(PORTFOLIO_COLUMNS)
+      .select(getPortfolioColumns())
       .single();
     if (error) throw error;
-    return data as PortfolioRecord;
+    return data as unknown as PortfolioRecord;
   },
 
   /**
@@ -245,7 +250,7 @@ export const portfoliosService = {
       query = query.eq("updated_at", opts.expectedUpdatedAt);
     }
 
-    const { data, error } = await query.select(PORTFOLIO_COLUMNS).maybeSingle();
+    const { data, error } = await query.select(getPortfolioColumns()).maybeSingle();
     if (error) throw error;
     if (!data) {
       // Distinguish revision conflict vs deleted/unauthorized portfolio
@@ -258,7 +263,36 @@ export const portfoliosService = {
       }
       throw new Error("Portfolio not found or you do not have permission to update it.");
     }
-    return data as PortfolioRecord;
+    return data as unknown as PortfolioRecord;
+  },
+
+  async createVersionCheckpoint(
+    portfolioId: string,
+    opts: {
+      reason?: "manual" | "pre_migration" | "pre_publish" | "restore_backup";
+      label?: string;
+      pinned?: boolean;
+    } = {}
+  ): Promise<{ versionId: string; versionNumber: number; prunedCount: number }> {
+    const user = await authService.getUser();
+    if (!user) throw new Error("You must be signed in to create a version checkpoint.");
+    const { data: rpcRows, error } = await supabase.rpc("p3_create_portfolio_version", {
+      p_portfolio_id: portfolioId,
+      p_user_id: user.id,
+      p_reason: opts.reason ?? "manual",
+      p_label: opts.label ?? "",
+      p_pinned: Boolean(opts.pinned),
+    });
+    if (error) throw error;
+    const row = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+    if (!row?.ok) {
+      throw new Error(`Version checkpoint rejected (${row?.error_code || "UNKNOWN_ERROR"}).`);
+    }
+    return {
+      versionId: String(row.version_id),
+      versionNumber: Number(row.version_number),
+      prunedCount: Number(row.pruned_count ?? 0),
+    };
   },
 
   async duplicate(portfolio: PortfolioRecord): Promise<PortfolioRecord> {

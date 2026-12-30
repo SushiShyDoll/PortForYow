@@ -282,6 +282,14 @@ describe("Checkpoint 3.1 — Canonical PortfolioDocumentV2 Schema & Lossless V1-
     expect(sql).toContain("ALTER TABLE public.portfolio_versions ENABLE ROW LEVEL SECURITY");
     expect(sql).toContain("(SELECT auth.uid())");
 
+    // Multi-version safe asset_references uniqueness + legacy bypass guards
+    expect(sql).toContain(
+      "UNIQUE NULLS NOT DISTINCT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path)"
+    );
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.p3_extract_pf_asset_ids");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.p3_guard_portfolio_asset_bypass");
+    expect(sql).toContain("ATOMIC_SAVE_REQUIRED");
+
     // Atomic save RPC: ownership check, optimistic revision lock, asset ownership validation, atomic ref sync
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.p3_save_portfolio_with_assets");
     expect(sql).toContain("REVISION_CONFLICT");

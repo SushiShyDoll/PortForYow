@@ -1,9 +1,6 @@
 -- PortForYow — Phase 3 Migration: Document Versioning, Optimistic Revisions,
 -- Bounded Portfolio Versions & Atomic Save + Asset Reference Synchronization
 --
--- STATUS: DRAFTED FOR LOCAL VERIFICATION ONLY — DO NOT APPLY TO LIVE SUPABASE
---         WITHOUT A FRESH POST-PHASE-2 VERIFIED BACKUP AND EXPLICIT OWNER APPROVAL.
---
 -- Depends on:
 --   - 20261223130819_create_portfolios_table.sql
 --   - 20261230151632_phase1_security_hygiene.sql
@@ -12,25 +9,43 @@
 -- Design & Zero-Budget Free-Tier Safeguards:
 --   1. Backward-compatible defaults (`schema_version = 1`, `doc_revision = 1`) —
 --      existing V1 portfolios remain completely untouched and readable.
---   2. `public.portfolio_versions` is ONLY written for explicit manual checkpoints,
+--   2. `public.asset_references` uniqueness upgraded to `UNIQUE NULLS NOT DISTINCT`
+--      including `source_record_id`, so multiple version checkpoints referencing the
+--      same asset each keep an independent reference row when older versions are pruned.
+--   3. `public.portfolio_versions` is ONLY written for explicit manual checkpoints,
 --      pre-migration backups, pre-publish freezes, or restore backups — NEVER on autosave.
 --      Bounded retention automatically enforces:
 --      - Max 10 unpinned versions per portfolio (auto-prunes oldest unpinned)
 --      - Max 5 pinned versions per portfolio (rejects overflow with PINNED_LIMIT_REACHED)
 --      - Max 2 MiB serialized snapshot size (prevents legacy Base64 payloads from bloating Supabase Free's 500 MB DB).
---   3. `public.p3_save_portfolio_with_assets` atomically enforces:
+--   4. `public.p3_save_portfolio_with_assets` atomically enforces:
 --      - Portfolio ownership (`user_id = v_actor_id`)
 --      - Optimistic concurrency (`doc_revision = p_expected_revision`)
+--      - Server-side `pf-asset://<uuid>` extraction from `p_data` unioned with `p_asset_refs`
+--        so tampered clients cannot omit or smuggle asset references
 --      - Referenced asset ownership (`user` owned by actor or verified `platform` asset)
 --      - Draft `public.asset_references` reconciliation in a single transaction.
---      NOTE: Once `p3_save_portfolio_with_assets` is verified live across all Studio save paths,
---            a follow-up hardening migration will restrict direct `authenticated` UPDATE on
---            `public.portfolios.data` so direct REST PATCH calls cannot bypass atomic asset sync.
+--   5. Legacy save-path bypass protection (`p3_guard_portfolio_asset_bypass` &
+--      `p3_sync_portfolio_insert_assets` triggers on `public.portfolios`):
+--      - Direct REST `UPDATE` modifying `data` on any portfolio that adds, swaps, or removes
+--        `pf-asset://` references (or attempts to tamper with `doc_revision`/`schema_version`)
+--        is rejected with `ATOMIC_SAVE_REQUIRED` (SQLSTATE 42501).
+--      - Direct `INSERT` containing `pf-asset://` references validates ownership/verified status
+--        and atomically creates `'draft'` rows in `public.asset_references`.
+--      - Pure V1 saves without `pf-asset://` refs and metadata-only updates (e.g., Dashboard
+--        rename) remain backward compatible.
 --
 -- Rollback Strategy (safe only before production version rows exist):
+--   DROP TRIGGER IF EXISTS trg_p3_sync_portfolio_insert_assets ON public.portfolios;
+--   DROP TRIGGER IF EXISTS trg_p3_guard_portfolio_asset_bypass ON public.portfolios;
+--   DROP FUNCTION IF EXISTS public.p3_sync_portfolio_insert_assets();
+--   DROP FUNCTION IF EXISTS public.p3_guard_portfolio_asset_bypass();
+--   DROP FUNCTION IF EXISTS public.p3_extract_pf_asset_ids(jsonb);
 --   DROP FUNCTION IF EXISTS public.p3_create_portfolio_version(uuid, uuid, text, text, boolean, integer, integer);
 --   DROP FUNCTION IF EXISTS public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb);
 --   DROP TABLE IF EXISTS public.portfolio_versions;
+--   ALTER TABLE public.asset_references DROP CONSTRAINT IF EXISTS asset_references_unique_ref_key;
+--   ALTER TABLE public.asset_references ADD CONSTRAINT asset_references_asset_id_portfolio_id_ref_source_node_id_f_key UNIQUE (asset_id, portfolio_id, ref_source, node_id, field_path);
 --   ALTER TABLE public.portfolios DROP COLUMN IF EXISTS doc_revision;
 --   ALTER TABLE public.portfolios DROP COLUMN IF EXISTS schema_version;
 
@@ -44,6 +59,22 @@ ALTER TABLE public.portfolios
 ALTER TABLE public.portfolios
   ADD COLUMN IF NOT EXISTS doc_revision integer NOT NULL DEFAULT 1
     CONSTRAINT portfolios_doc_revision_check CHECK (doc_revision >= 1);
+
+-- ============================================================================
+-- 1B. Multi-Version Safe Uniqueness on public.asset_references
+-- ============================================================================
+-- Existing Phase 2 constraint omitted `source_record_id`, causing Version 2+
+-- referencing the same asset to hit ON CONFLICT DO NOTHING and lose protection
+-- when Version 1 is pruned. Upgrade to UNIQUE NULLS NOT DISTINCT including `source_record_id`.
+ALTER TABLE public.asset_references
+  DROP CONSTRAINT IF EXISTS asset_references_asset_id_portfolio_id_ref_source_node_id_f_key;
+
+ALTER TABLE public.asset_references
+  DROP CONSTRAINT IF EXISTS asset_references_unique_ref_key;
+
+ALTER TABLE public.asset_references
+  ADD CONSTRAINT asset_references_unique_ref_key
+  UNIQUE NULLS NOT DISTINCT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path);
 
 -- ============================================================================
 -- 2. Bounded Portfolio Version Checkpoints (Manual / Pre-Migration / Pre-Publish)
@@ -90,6 +121,135 @@ CREATE POLICY "Users can view versions of own portfolios"
 -- Writes strictly mediated by `public.p3_create_portfolio_version` to guarantee bounded retention.
 
 -- ============================================================================
+-- 2B. Server-Side pf-asset:// UUID Extractor & Legacy Save-Path Bypass Guards
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.p3_extract_pf_asset_ids(p_payload jsonb)
+RETURNS uuid[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT COALESCE(
+    ARRAY(
+      SELECT DISTINCT (m[1])::uuid
+      FROM regexp_matches(
+        COALESCE(p_payload::text, ''),
+        'pf-asset://([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',
+        'gi'
+      ) AS m
+    ),
+    ARRAY[]::uuid[]
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.p3_guard_portfolio_asset_bypass()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_new_ids uuid[];
+  v_old_ids uuid[];
+  v_invalid_count integer := 0;
+BEGIN
+  -- Trusted atomic RPC path sets transaction-local guard flag
+  IF current_setting('app.pf_atomic_save', true) = '1' THEN
+    RETURN NEW;
+  END IF;
+
+  -- Allow service_role administrative operations when no authenticated user JWT is active
+  IF auth.uid() IS NULL AND current_user IN ('postgres', 'supabase_admin', 'service_role') THEN
+    RETURN NEW;
+  END IF;
+
+  v_new_ids := public.p3_extract_pf_asset_ids(NEW.data);
+
+  IF TG_OP = 'UPDATE' THEN
+    -- Block direct client tampering with revision/schema_version outside atomic RPC
+    IF NEW.doc_revision IS DISTINCT FROM OLD.doc_revision
+       OR NEW.schema_version IS DISTINCT FROM OLD.schema_version THEN
+      RAISE EXCEPTION 'ATOMIC_SAVE_REQUIRED: Use p3_save_portfolio_with_assets to update schema_version or doc_revision.'
+        USING ERRCODE = '42501';
+    END IF;
+
+    -- If `data` changed and either OLD or NEW references managed pf-asset:// IDs,
+    -- block direct REST PATCH bypass so asset_references & ownership checks cannot desync.
+    IF NEW.data IS DISTINCT FROM OLD.data THEN
+      v_old_ids := public.p3_extract_pf_asset_ids(OLD.data);
+      IF cardinality(v_new_ids) > 0 OR cardinality(v_old_ids) > 0 THEN
+        RAISE EXCEPTION 'ATOMIC_SAVE_REQUIRED: Use p3_save_portfolio_with_assets to modify portfolios referencing managed assets.'
+          USING ERRCODE = '42501';
+      END IF;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  -- TG_OP = 'INSERT': enforce ownership/verified status on any embedded pf-asset:// IDs
+  IF cardinality(v_new_ids) > 0 THEN
+    SELECT count(*) INTO v_invalid_count
+    FROM unnest(v_new_ids) AS req(asset_id)
+    LEFT JOIN public.assets a ON a.id = req.asset_id
+    WHERE a.id IS NULL
+       OR a.upload_status <> 'verified'
+       OR NOT (
+         (a.scope = 'user' AND a.owner_id = NEW.user_id)
+         OR a.scope = 'platform'
+       );
+
+    IF v_invalid_count > 0 THEN
+      RAISE EXCEPTION 'UNAUTHORIZED_ASSET_REF: One or more referenced assets are invalid or not owned by caller.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.p3_sync_portfolio_insert_assets()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_new_ids uuid[];
+  v_asset_id uuid;
+BEGIN
+  v_new_ids := public.p3_extract_pf_asset_ids(NEW.data);
+  IF cardinality(v_new_ids) = 0 THEN
+    RETURN NEW;
+  END IF;
+
+  FOREACH v_asset_id IN ARRAY v_new_ids
+  LOOP
+    INSERT INTO public.asset_references (
+      asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path
+    ) VALUES (
+      v_asset_id, NEW.id, 'draft', NULL, 'document', 'data'
+    )
+    ON CONFLICT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path) DO NOTHING;
+  END LOOP;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_p3_guard_portfolio_asset_bypass ON public.portfolios;
+CREATE TRIGGER trg_p3_guard_portfolio_asset_bypass
+  BEFORE INSERT OR UPDATE ON public.portfolios
+  FOR EACH ROW
+  EXECUTE FUNCTION public.p3_guard_portfolio_asset_bypass();
+
+DROP TRIGGER IF EXISTS trg_p3_sync_portfolio_insert_assets ON public.portfolios;
+CREATE TRIGGER trg_p3_sync_portfolio_insert_assets
+  AFTER INSERT ON public.portfolios
+  FOR EACH ROW
+  EXECUTE FUNCTION public.p3_sync_portfolio_insert_assets();
+
+-- ============================================================================
 -- 3. Atomic Portfolio Save + Ownership Check + Optimistic Revision + Asset Ref Sync
 -- ============================================================================
 CREATE OR REPLACE FUNCTION public.p3_save_portfolio_with_assets(
@@ -124,6 +284,8 @@ AS $$
 DECLARE
   v_actor_id uuid;
   v_row public.portfolios%ROWTYPE;
+  v_effective_data jsonb;
+  v_extracted_ids uuid[];
   v_ref jsonb;
   v_asset_id uuid;
   v_node_id text;
@@ -170,35 +332,43 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Validate p_asset_refs payload & verify ownership/platform scope of every referenced asset
+  -- Validate p_asset_refs payload shape
   IF p_asset_refs IS NOT NULL AND jsonb_typeof(p_asset_refs) <> 'array' THEN
     RETURN QUERY SELECT false, 'INVALID_ASSET_REFS', NULL::integer, v_row.doc_revision, v_row.updated_at;
     RETURN;
   END IF;
 
-  IF p_asset_refs IS NOT NULL AND jsonb_array_length(p_asset_refs) > 0 THEN
-    WITH requested_ids AS (
-      SELECT DISTINCT (elem->>'assetId')::uuid AS asset_id
-      FROM jsonb_array_elements(p_asset_refs) AS elem
-      WHERE (elem->>'assetId') IS NOT NULL
-    )
-    SELECT count(*) INTO v_invalid_asset_count
-    FROM requested_ids r
-    LEFT JOIN public.assets a ON a.id = r.asset_id
-    WHERE a.id IS NULL
-       OR a.upload_status <> 'verified'
-       OR NOT (
-         (a.scope = 'user' AND a.owner_id = v_actor_id)
-         OR a.scope = 'platform'
-       );
+  -- Server-side extraction of all pf-asset://<uuid> refs embedded in effective document payload
+  v_effective_data := COALESCE(p_data, v_row.data);
+  v_extracted_ids := public.p3_extract_pf_asset_ids(v_effective_data);
 
-    IF v_invalid_asset_count > 0 THEN
-      RETURN QUERY SELECT false, 'UNAUTHORIZED_ASSET_REF', NULL::integer, v_row.doc_revision, v_row.updated_at;
-      RETURN;
-    END IF;
+  -- Verify ownership & verified status across BOTH client-supplied p_asset_refs AND server-extracted IDs
+  WITH requested_ids AS (
+    SELECT DISTINCT (elem->>'assetId')::uuid AS asset_id
+    FROM jsonb_array_elements(COALESCE(p_asset_refs, '[]'::jsonb)) AS elem
+    WHERE (elem->>'assetId') IS NOT NULL
+    UNION
+    SELECT DISTINCT unnest(v_extracted_ids) AS asset_id
+  )
+  SELECT count(*) INTO v_invalid_asset_count
+  FROM requested_ids r
+  LEFT JOIN public.assets a ON a.id = r.asset_id
+  WHERE a.id IS NULL
+     OR a.upload_status <> 'verified'
+     OR NOT (
+       (a.scope = 'user' AND a.owner_id = v_actor_id)
+       OR a.scope = 'platform'
+     );
+
+  IF v_invalid_asset_count > 0 THEN
+    RETURN QUERY SELECT false, 'UNAUTHORIZED_ASSET_REF', NULL::integer, v_row.doc_revision, v_row.updated_at;
+    RETURN;
   END IF;
 
   v_new_rev := v_row.doc_revision + 1;
+
+  -- Signal trusted atomic RPC path to BEFORE UPDATE bypass guard (transaction-local)
+  PERFORM set_config('app.pf_atomic_save', '1', true);
 
   UPDATE public.portfolios
   SET
@@ -214,7 +384,7 @@ BEGIN
     section_count = GREATEST(0, COALESCE(p_section_count, section_count)),
     schema_version = GREATEST(1, COALESCE(p_schema_version, schema_version)),
     doc_revision = v_new_rev,
-    data = COALESCE(p_data, data)
+    data = v_effective_data
   WHERE id = p_portfolio_id
   RETURNING portfolios.updated_at INTO v_updated_at;
 
@@ -235,7 +405,28 @@ BEGIN
       ) VALUES (
         v_asset_id, p_portfolio_id, 'draft', NULL, v_node_id, v_field_path
       )
-      ON CONFLICT (asset_id, portfolio_id, ref_source, node_id, field_path) DO NOTHING;
+      ON CONFLICT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path) DO NOTHING;
+    END LOOP;
+  END IF;
+
+  -- Ensure any pf-asset:// UUID present in p_data but omitted from p_asset_refs is still tracked
+  IF cardinality(v_extracted_ids) > 0 THEN
+    FOREACH v_asset_id IN ARRAY v_extracted_ids
+    LOOP
+      IF NOT EXISTS (
+        SELECT 1
+        FROM public.asset_references ar
+        WHERE ar.portfolio_id = p_portfolio_id
+          AND ar.ref_source = 'draft'
+          AND ar.asset_id = v_asset_id
+      ) THEN
+        INSERT INTO public.asset_references (
+          asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path
+        ) VALUES (
+          v_asset_id, p_portfolio_id, 'draft', NULL, 'document', 'data'
+        )
+        ON CONFLICT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path) DO NOTHING;
+      END IF;
     END LOOP;
   END IF;
 
@@ -352,7 +543,7 @@ BEGIN
   )
   RETURNING id INTO v_ver_id;
 
-  -- Copy current draft asset references to this immutable version checkpoint
+  -- Copy current draft asset references to this immutable version checkpoint (scoped by source_record_id = v_ver_id)
   INSERT INTO public.asset_references (
     asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path
   )
@@ -361,7 +552,7 @@ BEGIN
   FROM public.asset_references ar
   WHERE ar.portfolio_id = p_portfolio_id
     AND ar.ref_source = 'draft'
-  ON CONFLICT (asset_id, portfolio_id, ref_source, node_id, field_path) DO NOTHING;
+  ON CONFLICT (asset_id, portfolio_id, ref_source, source_record_id, node_id, field_path) DO NOTHING;
 
   -- Enforce bounded retention: prune oldest unpinned checkpoints beyond v_cap (Supabase Free budget)
   WITH overflow AS (
@@ -392,6 +583,12 @@ $$;
 -- ============================================================================
 -- 5. Least-Privilege Function Grants
 -- ============================================================================
+REVOKE ALL ON FUNCTION public.p3_extract_pf_asset_ids(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.p3_extract_pf_asset_ids(jsonb) TO service_role;
+
+REVOKE ALL ON FUNCTION public.p3_guard_portfolio_asset_bypass() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.p3_sync_portfolio_insert_assets() FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.p3_save_portfolio_with_assets(uuid, uuid, integer, integer, text, text, text, text, text, text, text, text, text, integer, jsonb, jsonb) TO authenticated, service_role;
 
