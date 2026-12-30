@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { ComponentRegistry } from "@/domain/registry/componentRegistry";
 import { sanitizeCssColor, sanitizeDomId } from "@/domain/security/sanitizers";
 import { generateUniqueSectionId } from "@/features/editor/sectionFactory";
 import { useEditorStore } from "@/stores/editorStore";
@@ -17,41 +18,6 @@ import type {
   SectionMobilePaddingMode,
 } from "@/types/editor";
 
-const SECTION_TYPE_LABELS: Record<string, string> = {
-  navbar: "Box Navbar",
-  "pill-nav": "Floating Pill Navbar",
-  "blank-navbar": "Blank Navbar",
-  hero: "Portrait Hero",
-  "blank-hero": "Blank Hero Canvas",
-  "terminal-hero": "Terminal CLI Shell",
-  "brutal-hero": "Neo-Brutalist Zine Hero",
-  "zen-hero": "Wabi-Sabi Zen Spread",
-  "cyber-hero": "Cyber-Grid Telemetry HUD",
-  "deck-hero": "Card-Deck Gallery Hero",
-  bento: "Bento Grid Dashboard",
-  "dual-hero": "50/50 Dual Split Hero",
-  "broadsheet-hero": "Broadsheet Masthead",
-  "polaroid-board": "Polaroid Scrapbook Desk",
-  projects: "Project Showcase Cards",
-  masonry: "Masonry Visual Wall",
-  "index-table": "Swiss Project Index",
-  "os-desktop": "Retro OS Windows",
-  about: "About Me & Story",
-  experience: "Experience Timeline",
-  services: "Services & Toolbox",
-  skills: "Skills Index",
-  technologies: "Technologies Grid",
-  certifications: "Certifications",
-  contact: "Contact Me",
-  "faq-split": "FAQ Accordion + CTA",
-  "statement-footer": "Statement Footer",
-  "blank-footer": "Blank Footer",
-  "blank-full": "Blank Full Section",
-  "blank-half": "Blank Half Section",
-  "blank-third": "Blank Third Section",
-  "blank-divider": "Blank Spacer / Divider",
-};
-
 const DESKTOP_MAX_WIDTH_MAP: Record<SectionDesktopMaxWidth, string | undefined> = {
   full: undefined,
   wide: "1200px",
@@ -64,15 +30,10 @@ function deepClone<T>(value: T): T {
 }
 
 /**
- * Human-readable default label for a section type.
+ * Human-readable default label for a section type (sourced from canonical ComponentRegistry).
  */
 export function getSectionTypeLabel(type: string): string {
-  return (
-    SECTION_TYPE_LABELS[type] ??
-    type
-      .replace(/[-_]+/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase())
-  );
+  return ComponentRegistry.getDisplayName(type);
 }
 
 /**
