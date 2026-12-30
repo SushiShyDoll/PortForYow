@@ -123,6 +123,7 @@ export interface AssetRepository {
   finalizeUpload(params: FinalizeUploadParams): Promise<FinalizeUploadResult>;
   failUpload(assetId: string, userId: string): Promise<boolean>;
   getAssetById(assetId: string): Promise<AssetRecord | null>;
+  getAssetsByIds?(assetIds: string[]): Promise<AssetRecord[]>;
   listUserAssets(userId: string, includePlatform: boolean): Promise<AssetRecord[]>;
   getUserStorageUsage(userId: string): Promise<UserStorageUsageRecord>;
   softDeleteAsset(assetId: string, userId: string, forceDetach: boolean): Promise<SoftDeleteResult>;

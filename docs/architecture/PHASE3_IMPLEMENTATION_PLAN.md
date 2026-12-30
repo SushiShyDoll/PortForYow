@@ -1,6 +1,6 @@
 # PortForYow — Phase 3 Implementation Plan
 
-**Status:** Proposed Plan — **Awaiting Project Owner Approval (Implementation NOT Started)**
+**Status:** Approved with Refinements — Executing Incrementally on `feat/component-customization`
 **Roadmap Reference:** [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) (Phase 3: Canonical `PortfolioDocumentV2`, Patch State, Autosave, Component & Template Engine)
 **Architecture References:** [PORTFOLIO_ENGINE.md](./PORTFOLIO_ENGINE.md), [EDITOR_STATE.md](./EDITOR_STATE.md), [COMPONENT_AND_TEMPLATE_ENGINE.md](./COMPONENT_AND_TEMPLATE_ENGINE.md), [TESTING_STRATEGY.md](./TESTING_STRATEGY.md)
 **Policy:** Mandatory adherence to [regression-prevention-and-design-preservation.md](../../.agents/rules/regression-prevention-and-design-preservation.md) and [AGENTS.md](../../AGENTS.md).
@@ -21,17 +21,16 @@ Upgrade PortForYow's editor core from its legacy v1 `EditorDocumentSnapshot` + `
 
 ---
 
-## 2. Explicit Owner Approval Gates (Required BEFORE Coding Begins)
+## 2. Owner Approval Status & Binding Refinements
 
-No Phase 3 code, dependency installation, or database migration will be executed until the project owner explicitly approves:
-
-1. **New Runtime Dependency (`immer`)**: Adding `immer` (~5 KB gzipped) to `package.json` for structural sharing and RFC 6902 forward/inverse undo patches (`zod` `^4.6.7` and `zustand` `^5.0.3` are already installed).
-2. **Phase 3 Database Migration (`supabase/migrations/`)**: Adding backward-compatible columns and snapshot table to `public.portfolios`:
-   - `schema_version integer NOT NULL DEFAULT 1`
-   - `doc_revision integer NOT NULL DEFAULT 1`
-   - `public.portfolio_versions` table (non-destructive pre-migration/checkpoint snapshots with owner-scoped RLS)
-   - *(Note: Local migration will be drafted and tested first; live Supabase application requires a separate approval + fresh verified backup before execution.)*
-3. **Zero-Redesign Preservation Guarantee**: Confirmation that all 15 templates, Studio layout, inspector controls, Meyu mascot, corners/scrubbing, and existing workflows remain visually and functionally authoritative throughout every checkpoint.
+- **Approved:** Installing `immer`, drafting & locally testing the backward-compatible Phase 3 database migration, and executing Phase 3 checkpoints incrementally.
+- **Still Requires Separate Owner Approval:** Applying the Phase 3 migration to live hosted Supabase (requires a fresh post-Phase-2 verified backup first), production hosting changes, or any paid service activation.
+- **Binding Refinements Across All Checkpoints:**
+  1. **Lossless V1 Backward Compatibility**: Never bulk-rewrite existing portfolios or discard legacy document properties. All V1 portfolios remain readable and round-trip safely.
+  2. **Atomic Undo/Redo Transactions**: Undo and redo MUST update document state, selection state, and history cursor atomically in a single step.
+  3. **Atomic Save + Asset Reference Synchronization (Checkpoint 3.3)**: Portfolio cloud save MUST atomically validate portfolio ownership, enforce optimistic `doc_revision` concurrency, and synchronize `public.asset_references` (rejecting references to assets not owned by the user or public platform scope).
+  4. **Bounded Version Retention (Supabase Free Budget)**: NEVER create permanent `portfolio_versions` snapshots on every autosave. Create snapshots only on explicit manual checkpoints, pre-migration backups, or pre-publish freezes, capped at **10 retained versions per portfolio** (auto-pruning oldest non-pinned checkpoints) to stay well within Supabase Free's `500 MB` DB allowance.
+  5. **Vanilla Standalone HTML/CSS/JS Export Preservation**: Standalone vanilla HTML/CSS/JS exports (including responsive desktop/mobile layouts and interactive widgets) MUST stay functional throughout every React `<PortfolioRenderer />` migration tranche.
 
 ---
 
@@ -53,13 +52,12 @@ Each checkpoint ends with full regression verification (`npm run typecheck`, `np
   - Fix existing range-slider history spam (single undo step per drag/scrub) and Meyu multi-command single-step Undo.
 - **Verification**: Unit tests for lock enforcement, single-step transactions, `Escape` cancellation, Undo/Redo selection restoration, and zero `JSON.stringify` deep-clone calls during interactive drags.
 
-### Checkpoint 3.3 — Debounced Autosave, Optimistic Concurrency & IndexedDB Drafts
+### Checkpoint 3.3 — Atomic Save + Asset Ref Sync, Debounced Autosave & IndexedDB Drafts
 - **Scope**:
-  - Add `AutosaveController` (`1,500 ms` debounce, `10,000 ms` max-wait, paused during open drag transactions).
-  - Add optimistic concurrency check (`doc_revision` / `expected_updated_at`) with non-destructive conflict prompt ("Keep Local" / "Reload Remote" / "Save as Copy").
+  - Add `AutosaveController` (`1,500 ms` debounce, `10,000 ms` max-wait, paused during open drag transactions). Does **not** create `portfolio_versions` snapshots on autosave (bounded retention of max 10 manual/pre-migration/pre-publish snapshots per portfolio).
+  - Implement atomic portfolio save + `asset_references` synchronization (`p3_save_portfolio_with_assets` RPC / service layer) enforcing portfolio ownership, verifying referenced asset ownership (`user` owned by actor or `platform` scope), and checking optimistic `doc_revision` with a non-destructive conflict prompt ("Keep Local" / "Reload Remote" / "Save as Copy").
   - Replace `sessionStorage` unauthenticated draft stash with IndexedDB (`src/services/storage/draftDb.ts`) and add `beforeunload` dirty-state guard.
-  - Wire automatic `pf-asset://` reference extraction ready for `public.asset_references` sync.
-- **Verification**: Unit tests for debounce timing, conflict detection, IndexedDB round-trip, and Playwright save/reload regression checks.
+- **Verification**: Unit tests for debounce timing, atomic save + ownership/revision conflict rejection, bounded version retention, IndexedDB round-trip, and Playwright save/reload regression checks.
 
 ### Checkpoint 3.4 — Split `studio.css` into `studio-chrome.css` & `portfolio-runtime.css`
 - **Scope**:

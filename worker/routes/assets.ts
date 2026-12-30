@@ -1,29 +1,92 @@
-import { z } from "zod";
-import type { AssetService, AuthenticatedActor } from "../assets/AssetService";
+import type { AssetService, AuthenticatedActor, FinalizeUploadInput, RequestUploadInput } from "../assets/AssetService";
 import { verifySupabaseRequestAuth } from "../lib/auth";
 import { jsonResponse } from "../lib/headers";
 import type { WorkerEnv } from "../types";
 
 const UUID_PARAM_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_UPLOAD_CATEGORIES = new Set(["image", "video", "generated", "thumbnail"]);
 
-const uploadUrlBodySchema = z.object({
-  filename: z.string().trim().min(1).max(255),
-  mimeType: z.string().trim().min(3).max(128),
-  sizeBytes: z.number().int().positive(),
-  category: z.enum(["image", "video", "generated", "thumbnail"]).default("image"),
-});
+function validateUploadUrlBody(raw: unknown): { ok: true; data: RequestUploadInput } | { ok: false; details: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, details: "Body must be a JSON object." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const filename = typeof obj.filename === "string" ? obj.filename.trim() : "";
+  if (filename.length < 1 || filename.length > 255) {
+    return { ok: false, details: "filename must be a non-empty string (1..255 chars)." };
+  }
+  const mimeType = typeof obj.mimeType === "string" ? obj.mimeType.trim() : "";
+  if (mimeType.length < 3 || mimeType.length > 128) {
+    return { ok: false, details: "mimeType must be a valid MIME string (3..128 chars)." };
+  }
+  if (typeof obj.sizeBytes !== "number" || !Number.isInteger(obj.sizeBytes) || obj.sizeBytes <= 0) {
+    return { ok: false, details: "sizeBytes must be a positive integer." };
+  }
+  const category = obj.category === undefined ? "image" : obj.category;
+  if (typeof category !== "string" || !ALLOWED_UPLOAD_CATEGORIES.has(category)) {
+    return { ok: false, details: "category must be image, video, generated, or thumbnail." };
+  }
+  return {
+    ok: true,
+    data: {
+      filename,
+      mimeType,
+      sizeBytes: obj.sizeBytes,
+      category: category as RequestUploadInput["category"],
+    },
+  };
+}
 
-const finalizeBodySchema = z
-  .object({
-    width: z.number().int().positive().max(16384).nullable().optional(),
-    height: z.number().int().positive().max(16384).nullable().optional(),
-    durationSec: z.number().nonnegative().max(3600).nullable().optional(),
-  })
-  .optional();
+function validateFinalizeBody(raw: unknown): { ok: true; data: FinalizeUploadInput } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, data: {} };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false };
+  const obj = raw as Record<string, unknown>;
+  const out: FinalizeUploadInput = {};
 
-const signReadBatchSchema = z.object({
-  assetIds: z.array(z.string().regex(UUID_PARAM_RE)).min(1).max(64),
-});
+  if (obj.width !== undefined && obj.width !== null) {
+    if (typeof obj.width !== "number" || !Number.isInteger(obj.width) || obj.width <= 0 || obj.width > 16384) {
+      return { ok: false };
+    }
+    out.width = obj.width;
+  } else if (obj.width === null) {
+    out.width = null;
+  }
+
+  if (obj.height !== undefined && obj.height !== null) {
+    if (typeof obj.height !== "number" || !Number.isInteger(obj.height) || obj.height <= 0 || obj.height > 16384) {
+      return { ok: false };
+    }
+    out.height = obj.height;
+  } else if (obj.height === null) {
+    out.height = null;
+  }
+
+  if (obj.durationSec !== undefined && obj.durationSec !== null) {
+    if (
+      typeof obj.durationSec !== "number" ||
+      !Number.isFinite(obj.durationSec) ||
+      obj.durationSec < 0 ||
+      obj.durationSec > 3600
+    ) {
+      return { ok: false };
+    }
+    out.durationSec = obj.durationSec;
+  } else if (obj.durationSec === null) {
+    out.durationSec = null;
+  }
+
+  return { ok: true, data: out };
+}
+
+function validateSignReadBatchBody(raw: unknown): { ok: true; assetIds: string[] } | { ok: false } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false };
+  const ids = (raw as Record<string, unknown>).assetIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 64) return { ok: false };
+  for (const id of ids) {
+    if (typeof id !== "string" || !UUID_PARAM_RE.test(id)) return { ok: false };
+  }
+  return { ok: true, assetIds: ids as string[] };
+}
 
 async function requireActor(
   request: Request,
@@ -106,15 +169,15 @@ export async function handleAssetApiRequest(
         privateHeaders
       );
     }
-    const valid = uploadUrlBodySchema.safeParse(parsedJson.data);
-    if (!valid.success) {
+    const valid = validateUploadUrlBody(parsedJson.data);
+    if (!valid.ok) {
       return jsonResponse(
         {
           ok: false,
           error: {
             code: "VALIDATION_ERROR",
             message: "Invalid upload request payload.",
-            details: valid.error.flatten(),
+            details: valid.details,
           },
         },
         400,
@@ -148,15 +211,15 @@ export async function handleAssetApiRequest(
         privateHeaders
       );
     }
-    const valid = signReadBatchSchema.safeParse(parsedJson.data);
-    if (!valid.success) {
+    const valid = validateSignReadBatchBody(parsedJson.data);
+    if (!valid.ok) {
       return jsonResponse(
         { ok: false, error: { code: "VALIDATION_ERROR", message: "Provide 1-64 valid asset UUIDs." } },
         400,
         privateHeaders
       );
     }
-    const result = await service.signReadBatch(auth.actor, valid.data.assetIds);
+    const result = await service.signReadBatch(auth.actor, valid.assetIds);
     return jsonResponse(
       result.ok ? { ok: true, data: result.data } : { ok: false, error: result.error },
       result.status,
@@ -210,15 +273,15 @@ export async function handleAssetApiRequest(
         privateHeaders
       );
     }
-    const valid = finalizeBodySchema.safeParse(parsedJson.data);
-    if (!valid.success) {
+    const valid = validateFinalizeBody(parsedJson.data);
+    if (!valid.ok) {
       return jsonResponse(
         { ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid finalize payload." } },
         400,
         privateHeaders
       );
     }
-    const result = await service.finalizeUpload(auth.actor, assetId, valid.data ?? {});
+    const result = await service.finalizeUpload(auth.actor, assetId, valid.data);
     return jsonResponse(
       result.ok ? { ok: true, data: result.data } : { ok: false, error: result.error },
       result.status,

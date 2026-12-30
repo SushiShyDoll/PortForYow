@@ -9,12 +9,16 @@ This checklist records every remaining operational, security, and verification t
 
 ## 1. Full Database Restoration Drill *(Pending)*
 
-- **Current Status:** Logical custom-format backup (`backups/portforyow-20261230-231211.dump`, `130,733 B`, verified via `pg_restore --list` and SHA-256 checksum) was created before applying Phase 1 & Phase 2 migrations. A full end-to-end restore into a disposable PostgreSQL 17 instance has **not yet been executed**.
+- **Current Status:** The pre-migration logical backup (`backups/portforyow-20261230-231211.dump`, `130,733 B`, verified via `pg_restore --list` and SHA-256 checksum) captured the pre-Phase-2 schema. A **fresh post-Phase-2 logical backup** (including Phase 1 security hygiene and Phase 2 Asset Engine schema, tables, RLS policies, and RPCs) MUST be taken before any Phase 3 live migration, and a full end-to-end restore into an isolated PostgreSQL 17 instance has **not yet been executed**.
 - **Required Steps:**
-  1. Provision an isolated local PostgreSQL 17 instance (local PG 17 service or `supabase start` via Docker Desktop — never touch live `andshonhztmlimdgpmmh`).
-  2. Restore the latest `.dump` archive via `pg_restore --clean --if-exists --no-owner --no-privileges`.
-  3. Verify table counts (`auth.users`, `public.portfolios`, `public.assets`, `public.platform_controls`), RLS policies, `SECURITY DEFINER` RPC grants, and migration versions in `supabase_migrations.schema_migrations`.
-  4. Record restore duration (RTO), any role/extension warnings, and sign off in `docs/operations/DATABASE_BACKUPS.md`.
+  1. Run `scripts/db-backup.ps1` to capture a current post-Phase-2 logical backup including `public.assets`, `asset_references`, `user_storage_usage`, `platform_controls`, `beta_invites`, `rate_limit_counters`, `auth.*`, and `supabase_migrations.schema_migrations`.
+  2. Provision an isolated local PostgreSQL 17 instance (local PG 17 service or `supabase start` via Docker Desktop — never touch live `andshonhztmlimdgpmmh`).
+  3. Restore the archive via `pg_restore --clean --if-exists --no-owner --no-privileges`.
+  4. Verify restored data AND security posture:
+     - Row counts across `auth.users`, `public.portfolios`, `public.assets`, `public.platform_controls`, and `supabase_migrations.schema_migrations`.
+     - Required PostgreSQL roles (`anon`, `authenticated`, `service_role`, `postgres`), object ownership, and table/schema `GRANT`/`REVOKE` permissions (including `REVOKE EXECUTE` on `rls_auto_enable()` and `p2_*` `SECURITY DEFINER` RPCs).
+     - Active RLS (`relrowsecurity = true`) and policy definitions on every `public.*` table.
+  5. Record restore duration (RTO), any role/extension warnings, and sign off in `docs/operations/DATABASE_BACKUPS.md`.
 
 ---
 
@@ -51,26 +55,30 @@ This checklist records every remaining operational, security, and verification t
 
 ---
 
-## 5. Worker Per-Request CPU Optimization Before Beta *(Recommended Before 20-User Beta)*
+## 5. Worker Per-Request CPU Optimization & Remaining Tail-Jitter Risk *(Optimized — Monitor During Beta)*
 
-- **Current Status:** Post-`CryptoKey`-cache live staging benchmarks (`24` captured requests, `outcome: "ok"` on `24/24`, zero `exceededCpu` errors) measured:
-  - `POST /api/v1/assets/upload-url`: `4–19 ms` (median `11 ms`)
-  - `POST /api/v1/assets/:id/finalize` (`200 OK`): `10–25 ms` (median `18.5 ms`)
-  - `GET /api/v1/assets/:id/url`: `4–13 ms` (median `9 ms`)
-  - `POST /api/v1/assets/sign-read`: `11–19 ms` (median `13 ms`)
-- **Finding:** Although Cloudflare Workers Free allowed burst execution up to `25 ms` without terminating requests during low-volume testing, `finalize` and `sign-read` sit above the nominal `10 ms` Free-tier CPU limit (and the `7 ms` safety headroom target in `COST_ANALYSIS.md`).
-- **Required Steps Before Opening Beta:**
-  1. Cache the UTC-day-scoped SigV4 derived signing `CryptoKey` (`kSigning`) in `worker/storage/sigv4.ts` (reducing 5 `importKey` + 5 `sign` calls per presigned URL to 1 `sign` call).
-  2. Consolidate sequential PostgREST RPC round-trips in `AssetService.finalizeUpload` (combining finalize + R2 operation counters into a single RPC where practical).
-  3. Re-benchmark via `wrangler tail --env staging --format json`. If `finalize` still exceeds `10 ms` under beta concurrency, track the trigger-driven `$5/month` Cloudflare Workers Paid upgrade gate (explicit owner approval required).
+- **Completed Pre-Phase 3 Optimization (`portforyow-app-staging` version `3fd23a30`):**
+  - Added UTC-day-scoped SigV4 `kSigning` `CryptoKey` cache in `worker/storage/sigV4.ts` (SHA-256 credential isolation, strict UTC midnight expiration, bounded to 8 entries).
+  - Coalesced per-request R2 operation metrics in `worker/index.ts` (eliminated 4 redundant HTTPS TLS round-trips per `finalize`).
+  - Eliminated redundant post-finalize `getAssetById` fetch, batched `sign-read` into 1 PostgREST `id=in.(...)` query, and replaced Worker `zod` validators with strict zero-dependency guards (Worker bundle shrunk **11.5x**: `833.30 KiB` → **`72.69 KiB`** / `17.30 KiB` gzip).
+- **Measured Live Staging Telemetry (20 requests: 1 cold + 4 warm cycles, `outcome: "ok"` on `20/20`, `0` `exceededCpu`):**
+  - `POST /api/v1/assets/upload-url`: Cold **`4 ms`**, Warm **`1–2 ms`** (median **`2 ms`**, down from `11 ms`) — **meets `7 ms` headroom target**.
+  - `GET /api/v1/assets/:id/url`: Cold **`5 ms`**, Warm **`2–5 ms`** (median **`2 ms`**, down from `9 ms`) — **meets `7 ms` headroom target**.
+  - `POST /api/v1/assets/sign-read` (1–5 assets batched): Cold **`6 ms`**, Warm **`2–13 ms`** (median **`6 ms`**, 5-asset batch **`5 ms`**, down from `13 ms` for 1 asset) — **median meets `7 ms` target**.
+  - `POST /api/v1/assets/:id/finalize` (`200 OK`): Cold **`8 ms`**, Warm **`4–12 ms`** (median **`8 ms`**, warm best **`4 ms`**, down from `18.5 ms`).
+- **Remaining Performance Risk (Documented — Do Not Delay Phase 3):**
+  - Multi-hop `finalize` (`head` + `getRange` + binary validation + `copy` + `delete` + PostgREST RPC + usage read + SigV4 sign) and occasional TLS/GC jitter on `sign-read` can still spike to `9–13 ms` on ~10–20% of invocations. While Cloudflare Workers Free tolerated these short bursts (`outcome: "ok"` on 20/20 requests), monitor `wrangler tail` / Cloudflare Analytics for `exceededCpu` during the 20-user private beta. If tail spikes trigger `exceededCpu` under real beta concurrency, evaluate combining `finalize` + `getUserStorageUsage` into the single `p2_finalize_asset_upload` SQL RPC or activating the trigger-driven `$5/month` Cloudflare Workers Paid tier (requires explicit owner approval).
 
 ---
 
-## 6. Supabase Auth Security Advisor Remediation *(Pending — Owner Dashboard Toggle)*
+## 6. Supabase Auth Leaked Password Protection *(Paid-Plan Limitation — Do Not Upgrade)*
 
-- **Current Status:** Supabase Security Advisor flagged **Leaked Password Protection Disabled** (Auth configuration setting, not controllable via SQL migrations).
-- **Required Steps:**
-  1. In **Supabase Dashboard → Authentication → Providers / Attack Protection**, enable **Leaked Password Protection** (`HaveIBeenPwned` check) if available on the active Supabase Free tier, or verify its plan eligibility and document status.
+- **Current Status:** Supabase Security Advisor flags **Leaked Password Protection Disabled** (`HaveIBeenPwned` check).
+- **Plan Constraint:** Supabase restricts Leaked Password Protection to paid plans (**Pro and above**). Under PortForYow's Zero-Budget MVP policy (`$0/month`), **do NOT upgrade the Supabase subscription** solely for this toggle.
+- **MVP Compensating Controls:**
+  - Prioritize **Google OAuth** as the primary beta authentication path.
+  - Enforce server-side invite-only beta admission (`public.beta_invites`) and strict RLS isolation on all user records.
+  - Re-evaluate enabling Leaked Password Protection only if/when PortForYow hits a Phase 7 trigger for Supabase Pro.
 
 ---
 

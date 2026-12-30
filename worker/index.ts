@@ -31,11 +31,18 @@ export interface WorkerRuntimeOverrides {
   assetRepo?: AssetRepository;
 }
 
+interface BuiltAssetContext {
+  service: AssetService;
+  flushMetrics: () => Promise<void>;
+}
+
 function buildAssetServiceFromEnv(
   env: WorkerEnv,
   overrides?: WorkerRuntimeOverrides
-): AssetService | null {
-  if (overrides?.assetService) return overrides.assetService;
+): BuiltAssetContext | null {
+  if (overrides?.assetService) {
+    return { service: overrides.assetService, flushMetrics: async () => {} };
+  }
 
   const repo =
     overrides?.assetRepo ??
@@ -49,6 +56,11 @@ function buildAssetServiceFromEnv(
   const endpoint =
     env.R2_ENDPOINT ||
     (env.R2_ACCOUNT_ID ? `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : "");
+
+  // Coalesce R2 operation counters per-request so multi-op calls (e.g. finalize: head+range+copy+delete)
+  // emit ONE Supabase metrics RPC instead of 4-5 redundant HTTPS TLS round-trips.
+  let pendingClassA = 0;
+  let pendingClassB = 0;
 
   const storage =
     overrides?.storage ??
@@ -69,10 +81,10 @@ function buildAssetServiceFromEnv(
           metrics: repo
             ? {
                 onClassAOp: (n) => {
-                  void repo.recordR2Ops(n, 0).catch(() => {});
+                  pendingClassA += n;
                 },
                 onClassBOp: (n) => {
-                  void repo.recordR2Ops(0, n).catch(() => {});
+                  pendingClassB += n;
                 },
               }
             : undefined,
@@ -80,12 +92,31 @@ function buildAssetServiceFromEnv(
       : null);
 
   if (!repo || !storage) return null;
-  return new AssetService(storage, repo);
+  return {
+    service: new AssetService(storage, repo),
+    flushMetrics: async () => {
+      if (pendingClassA > 0 || pendingClassB > 0) {
+        const a = pendingClassA;
+        const b = pendingClassB;
+        pendingClassA = 0;
+        pendingClassB = 0;
+        await repo.recordR2Ops(a, b).catch(() => {});
+      }
+    },
+  };
+}
+
+interface WorkerExecutionContextLike {
+  waitUntil?(promise: Promise<unknown>): void;
 }
 
 export function createWorkerHandler(overrides?: WorkerRuntimeOverrides) {
   return {
-    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    async fetch(
+      request: Request,
+      env: WorkerEnv,
+      ctx?: WorkerExecutionContextLike
+    ): Promise<Response> {
       const url = new URL(request.url);
 
       if (url.pathname.startsWith("/api/")) {
@@ -140,8 +171,8 @@ export function createWorkerHandler(overrides?: WorkerRuntimeOverrides) {
             );
           }
 
-          const assetService = buildAssetServiceFromEnv(env, overrides);
-          if (!assetService) {
+          const assetCtx = buildAssetServiceFromEnv(env, overrides);
+          if (!assetCtx) {
             return jsonResponse(
               {
                 ok: false,
@@ -156,9 +187,17 @@ export function createWorkerHandler(overrides?: WorkerRuntimeOverrides) {
           }
 
           try {
-            const res = await handleAssetApiRequest(request, env, assetService);
+            const res = await handleAssetApiRequest(request, env, assetCtx.service);
+            if (ctx?.waitUntil) {
+              ctx.waitUntil(assetCtx.flushMetrics());
+            } else {
+              await assetCtx.flushMetrics();
+            }
             if (res) return res;
           } catch (err) {
+            if (ctx?.waitUntil) {
+              ctx.waitUntil(assetCtx.flushMetrics());
+            }
             console.error("Asset API unhandled error:", err instanceof Error ? err.message : "unknown");
             return jsonResponse(
               {
@@ -193,9 +232,10 @@ export function createWorkerHandler(overrides?: WorkerRuntimeOverrides) {
      * and physically purging `deleting` objects past their 7-day grace window.
      */
     async scheduled(_controller: unknown, env: WorkerEnv): Promise<void> {
-      const assetService = buildAssetServiceFromEnv(env, overrides);
-      if (!assetService) return;
-      await assetService.runCleanup();
+      const assetCtx = buildAssetServiceFromEnv(env, overrides);
+      if (!assetCtx) return;
+      await assetCtx.service.runCleanup();
+      await assetCtx.flushMetrics();
     },
   };
 }

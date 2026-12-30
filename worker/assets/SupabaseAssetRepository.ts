@@ -200,6 +200,19 @@ export class SupabaseAssetRepository implements AssetRepository {
     return rows[0] ? this.mapAssetRow(rows[0]) : null;
   }
 
+  async getAssetsByIds(assetIds: string[]): Promise<AssetRecord[]> {
+    if (assetIds.length === 0) return [];
+    const unique = Array.from(new Set(assetIds));
+    const list = unique.map((id) => encodeURIComponent(id)).join(",");
+    const res = await fetch(
+      `${this.baseUrl}/rest/v1/assets?id=in.(${list})&select=*`,
+      { headers: this.headers() }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapAssetRow(r));
+  }
+
   async listUserAssets(userId: string, includePlatform: boolean): Promise<AssetRecord[]> {
     const filter = includePlatform
       ? `or=(and(scope.eq.user,owner_id.eq.${encodeURIComponent(userId)},upload_status.eq.verified),and(scope.eq.platform,upload_status.eq.verified))`

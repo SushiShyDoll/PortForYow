@@ -24,6 +24,35 @@ export interface PresignUrlParams {
 
 const enc = new TextEncoder();
 
+interface CachedSigningKeyEntry {
+  signingKey: CryptoKey;
+  dateStamp: string;
+  expiresAtMs: number;
+}
+
+const MAX_SIGNING_KEY_CACHE_ENTRIES = 8;
+const signingKeyCache = new Map<string, CachedSigningKeyEntry>();
+let sigV4CacheHits = 0;
+let sigV4CacheMisses = 0;
+
+export function clearSigV4SigningKeyCacheForTest(): void {
+  signingKeyCache.clear();
+  sigV4CacheHits = 0;
+  sigV4CacheMisses = 0;
+}
+
+export function getSigV4SigningKeyCacheStatsForTest(): {
+  size: number;
+  hits: number;
+  misses: number;
+} {
+  return {
+    size: signingKeyCache.size,
+    hits: sigV4CacheHits,
+    misses: sigV4CacheMisses,
+  };
+}
+
 function toHex(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let out = "";
@@ -49,6 +78,71 @@ async function hmacSha256(key: Uint8Array | ArrayBuffer, data: string): Promise<
   );
   const sig = await crypto.subtle.sign("HMAC", cryptoKey, enc.encode(data));
   return new Uint8Array(sig);
+}
+
+function computeUtcDayEndMs(date: Date): number {
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+}
+
+/**
+ * Derives or retrieves a UTC-day-scoped AWS SigV4 signing CryptoKey (`kSigning`).
+ * - Credential isolation: keyed by SHA-256 fingerprint of (accessKeyId + secretAccessKey),
+ *   so raw credentials are never stored in cache keys and rotated/different keys never collide.
+ * - Bounded lifetime & size: strictly expires at UTC midnight and capped at 8 entries.
+ */
+async function getOrDeriveSigningCryptoKey(
+  accessKeyId: string,
+  secretAccessKey: string,
+  dateStamp: string,
+  region: string,
+  service: string,
+  now: Date
+): Promise<CryptoKey> {
+  const nowMs = now.getTime();
+  const credFingerprint = await sha256Hex(`${accessKeyId}\0${secretAccessKey}`);
+  const cacheKey = `${credFingerprint}:${dateStamp}:${region}:${service}`;
+
+  const existing = signingKeyCache.get(cacheKey);
+  if (existing && existing.dateStamp === dateStamp && nowMs < existing.expiresAtMs) {
+    sigV4CacheHits += 1;
+    return existing.signingKey;
+  }
+
+  sigV4CacheMisses += 1;
+
+  // Prune any expired entries before inserting
+  for (const [k, entry] of signingKeyCache.entries()) {
+    if (nowMs >= entry.expiresAtMs) {
+      signingKeyCache.delete(k);
+    }
+  }
+
+  const kDate = await hmacSha256(enc.encode(`AWS4${secretAccessKey}`), dateStamp);
+  const kRegion = await hmacSha256(kDate, region);
+  const kService = await hmacSha256(kRegion, service);
+  const kSigningBytes = await hmacSha256(kService, "aws4_request");
+  const signingKey = await crypto.subtle.importKey(
+    "raw",
+    kSigningBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  // Enforce bounded cache size (FIFO eviction)
+  while (signingKeyCache.size >= MAX_SIGNING_KEY_CACHE_ENTRIES) {
+    const oldestKey = signingKeyCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    signingKeyCache.delete(oldestKey);
+  }
+
+  signingKeyCache.set(cacheKey, {
+    signingKey,
+    dateStamp,
+    expiresAtMs: computeUtcDayEndMs(now),
+  });
+
+  return signingKey;
 }
 
 function rfc3986Encode(str: string): string {
@@ -133,11 +227,16 @@ export async function presignR2Url(
     await sha256Hex(canonicalRequest),
   ].join("\n");
 
-  const kDate = await hmacSha256(enc.encode(`AWS4${config.secretAccessKey}`), dateStamp);
-  const kRegion = await hmacSha256(kDate, region);
-  const kService = await hmacSha256(kRegion, service);
-  const kSigning = await hmacSha256(kService, "aws4_request");
-  const signature = toHex(await hmacSha256(kSigning, stringToSign));
+  const signingKey = await getOrDeriveSigningCryptoKey(
+    config.accessKeyId,
+    config.secretAccessKey,
+    dateStamp,
+    region,
+    service,
+    now
+  );
+  const sigBuf = await crypto.subtle.sign("HMAC", signingKey, enc.encode(stringToSign));
+  const signature = toHex(sigBuf);
 
   const finalUrl = `${baseUrl.origin}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
   return {

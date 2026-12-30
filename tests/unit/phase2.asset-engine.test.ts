@@ -14,7 +14,11 @@ import {
 } from "../../worker/assets/objectKeys";
 import { CloudflareR2StorageAdapter } from "../../worker/storage/CloudflareR2StorageAdapter";
 import { MemoryStorageAdapter } from "../../worker/storage/MemoryStorageAdapter";
-import { presignR2Url } from "../../worker/storage/sigV4";
+import {
+  clearSigV4SigningKeyCacheForTest,
+  getSigV4SigningKeyCacheStatsForTest,
+  presignR2Url,
+} from "../../worker/storage/sigV4";
 import type { R2BucketLike, R2ObjectBodyLike } from "../../worker/storage/StorageAdapter";
 import type { WorkerEnv } from "../../worker/types";
 import {
@@ -173,6 +177,58 @@ describe("Phase 2A — Object Keys, Binary Format Validation & R2 SigV4 Adapter"
     expect(signedPut.url).toContain("X-Amz-Expires=120");
     expect(signedPut.url).toContain("X-Amz-Signature=");
     expect(signedPut.url).not.toContain(fakeSecret);
+
+    // UTC-day-scoped SigV4 signing key cache: hit parity, credential isolation, UTC rollover, and bounded size
+    clearSigV4SigningKeyCacheForTest();
+    const day1Late = new Date("2026-12-30T23:59:59.000Z");
+    const day2Start = new Date("2026-12-31T00:00:00.000Z");
+    const cfgA = {
+      endpoint: "https://acct123.r2.cloudflarestorage.com",
+      bucketName: "portforyow-private",
+      accessKeyId: "AKIA_KEY_A",
+      secretAccessKey: "secret-alpha-001",
+    };
+    const cfgB = {
+      ...cfgA,
+      secretAccessKey: "secret-beta-002",
+    };
+    const reqFixed = {
+      method: "GET" as const,
+      objectKey: `users/${USER_A}/images/pic.png`,
+      expiresInSeconds: 900,
+      now: day1Late,
+    };
+
+    const coldDay1 = await presignR2Url(cfgA, reqFixed);
+    expect(getSigV4SigningKeyCacheStatsForTest()).toEqual({ size: 1, hits: 0, misses: 1 });
+
+    // Second same-day call hits cache and produces byte-identical signature
+    const warmDay1 = await presignR2Url(cfgA, reqFixed);
+    expect(warmDay1.url).toBe(coldDay1.url);
+    expect(getSigV4SigningKeyCacheStatsForTest()).toEqual({ size: 1, hits: 1, misses: 1 });
+
+    // Credential isolation: different secret key never reuses cached signing key
+    const otherCred = await presignR2Url(cfgB, reqFixed);
+    expect(otherCred.url).not.toBe(coldDay1.url);
+    expect(getSigV4SigningKeyCacheStatsForTest()).toEqual({ size: 2, hits: 1, misses: 2 });
+
+    // UTC date rollover: 2026-12-31T00:00:00Z evicts expired 2026-12-30 keys and matches cold derivation
+    const rolloverWarm = await presignR2Url(cfgA, { ...reqFixed, now: day2Start });
+    expect(rolloverWarm.url).toContain("X-Amz-Date=20261231T000000Z");
+    expect(getSigV4SigningKeyCacheStatsForTest().size).toBe(1);
+    clearSigV4SigningKeyCacheForTest();
+    const rolloverCold = await presignR2Url(cfgA, { ...reqFixed, now: day2Start });
+    expect(rolloverWarm.url).toBe(rolloverCold.url);
+
+    // Bounded cache capacity (<= 8 entries)
+    clearSigV4SigningKeyCacheForTest();
+    for (let i = 0; i < 12; i += 1) {
+      await presignR2Url(
+        { ...cfgA, accessKeyId: `AKIA_BOUND_${i}`, secretAccessKey: `secret-bound-${i}` },
+        reqFixed
+      );
+    }
+    expect(getSigV4SigningKeyCacheStatsForTest().size).toBeLessThanOrEqual(8);
 
     // Exercise CloudflareR2StorageAdapter with a mock R2Bucket binding
     const store = new Map<string, Uint8Array>();

@@ -393,14 +393,40 @@ export class AssetService {
       };
     }
 
-    const updated = (await this.repo.getAssetById(asset.id))!;
-    const signed = await this.storage.createPresignedReadUrl({
-      objectKey: updated.objectKey,
-      expiresInSeconds: READ_URL_TTL_SECONDS,
-      responseContentType: updated.mimeType,
-      responseContentDisposition: "inline",
-    });
-    const usage = await this.repo.getUserStorageUsage(actor.userId);
+    const nowIso = this.nowFn().toISOString();
+    const resolvedWidth = validation.width ?? input.width ?? null;
+    const resolvedHeight = validation.height ?? input.height ?? null;
+    const resolvedDuration = input.durationSec ?? null;
+
+    let updated: AssetRecord;
+    if (fin.alreadyVerified) {
+      updated = (await this.repo.getAssetById(asset.id)) ?? asset;
+    } else {
+      // Avoid a redundant post-finalize PostgREST round-trip; construct exact verified record
+      updated = {
+        ...asset,
+        objectKey: finalKey,
+        sizeBytes: expectedSize,
+        reservedBytes: 0,
+        mimeType: validation.detectedMime,
+        width: resolvedWidth,
+        height: resolvedHeight,
+        durationSec: resolvedDuration,
+        uploadStatus: "verified",
+        expiresAt: null,
+        updatedAt: nowIso,
+      };
+    }
+
+    const [signed, usage] = await Promise.all([
+      this.storage.createPresignedReadUrl({
+        objectKey: updated.objectKey,
+        expiresInSeconds: READ_URL_TTL_SECONDS,
+        responseContentType: updated.mimeType,
+        responseContentDisposition: "inline",
+      }),
+      this.repo.getUserStorageUsage(actor.userId),
+    ]);
 
     return {
       status: 200,
@@ -487,17 +513,54 @@ export class AssetService {
     const urls: Record<string, { url: string; expiresAt: string; mimeType: string }> = {};
     const denied: string[] = [];
 
-    for (const id of unique) {
-      const res = await this.getSignedReadUrl(actor, id);
-      if (res.ok && res.data) {
-        urls[id] = {
-          url: res.data.url,
-          expiresAt: res.data.expiresAt,
-          mimeType: res.data.mimeType,
-        };
-      } else {
-        denied.push(id);
+    // Fetch all requested assets in a single batched DB lookup when supported
+    const byId = new Map<string, AssetRecord>();
+    if (this.repo.getAssetsByIds) {
+      const rows = await this.repo.getAssetsByIds(unique);
+      for (const row of rows) byId.set(row.id, row);
+    } else {
+      const rows = await Promise.all(unique.map((id) => this.repo.getAssetById(id)));
+      for (const row of rows) {
+        if (row) byId.set(row.id, row);
       }
+    }
+
+    const authorized: AssetRecord[] = [];
+    for (const id of unique) {
+      const asset = byId.get(id);
+      if (!asset || asset.uploadStatus !== "verified") {
+        denied.push(id);
+        continue;
+      }
+      const isOwner = asset.scope === "user" && asset.ownerId === actor.userId;
+      const isPlatform = asset.scope === "platform";
+      if ((!isOwner && !isPlatform) || !isObjectKeyAuthorizedForUser(asset.objectKey, asset.scope, asset.ownerId)) {
+        denied.push(id);
+        continue;
+      }
+      authorized.push(asset);
+    }
+
+    if (authorized.length > 0) {
+      const signedList = await Promise.all(
+        authorized.map(async (asset) => {
+          const signed = await this.storage.createPresignedReadUrl({
+            objectKey: asset.objectKey,
+            expiresInSeconds: READ_URL_TTL_SECONDS,
+            responseContentType: asset.mimeType,
+            responseContentDisposition: "inline",
+          });
+          return { asset, signed };
+        })
+      );
+      for (const { asset, signed } of signedList) {
+        urls[asset.id] = {
+          url: signed.url,
+          expiresAt: signed.expiresAt,
+          mimeType: asset.mimeType,
+        };
+      }
+      await this.repo.recordR2Ops(0, authorized.length);
     }
 
     return { status: 200, ok: true, data: { urls, denied } };
