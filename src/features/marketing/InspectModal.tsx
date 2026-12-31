@@ -13,21 +13,28 @@ const INSPECT_INIT_TIMEOUT_MS = 10_000;
 
 export function InspectModal({ item, onClose }: InspectModalProps) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [status, setStatus] = useState<InspectLoadStatus>("loading");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [readyToken, setReadyToken] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ token: string; message: string } | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onCloseRef = useRef(onClose);
   const deviceRef = useRef(device);
-  const statusRef = useRef<InspectLoadStatus>(status);
-
-  onCloseRef.current = onClose;
-  deviceRef.current = device;
-  statusRef.current = status;
 
   const itemId = item?.id ?? null;
   const inspectToken = itemId ? `${itemId}__r${retryCount}` : "";
+  const status: InspectLoadStatus =
+    errorState && errorState.token === inspectToken
+      ? "error"
+      : readyToken === inspectToken
+        ? "ready"
+        : "loading";
+  const errorMessage = errorState && errorState.token === inspectToken ? errorState.message : null;
+
+  const statusRef = useRef<InspectLoadStatus>(status);
+  onCloseRef.current = onClose;
+  deviceRef.current = device;
+  statusRef.current = status;
 
   // Lock body scroll and bind Escape key while modal is open — decoupled from onClose identity
   useEffect(() => {
@@ -44,25 +51,24 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
     };
   }, [itemId]);
 
-  // Reset modal state ONLY when switching to a different portfolio item (never on parent re-renders)
+  // Reset modal device & retry count ONLY when switching to a different portfolio item (never on parent re-renders)
   useEffect(() => {
-    if (!itemId) return;
     setDevice("desktop");
-    setStatus("loading");
-    setErrorMessage(null);
     setRetryCount(0);
+    if (!itemId) {
+      setReadyToken(null);
+      setErrorState(null);
+    }
   }, [itemId]);
 
   // Strict same-origin readiness handshake + timeout guard (prevents indefinite loading)
   useEffect(() => {
-    if (!itemId) return;
-    setStatus("loading");
-    setErrorMessage(null);
+    if (!itemId || !inspectToken) return;
 
     const markReady = () => {
       if (statusRef.current === "ready") return;
-      setStatus("ready");
-      setErrorMessage(null);
+      setReadyToken(inspectToken);
+      setErrorState(null);
       if (deviceRef.current === "mobile") {
         iframeRef.current?.contentWindow?.postMessage(
           { type: "pf-embed-device", device: "mobile" },
@@ -94,10 +100,10 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
 
     const timeoutId = window.setTimeout(() => {
       if (statusRef.current === "loading") {
-        setStatus("error");
-        setErrorMessage(
-          "The interactive portfolio preview timed out before finishing initialization."
-        );
+        setErrorState({
+          token: inspectToken,
+          message: "The interactive portfolio preview timed out before finishing initialization.",
+        });
       }
     }, INSPECT_INIT_TIMEOUT_MS);
 
@@ -116,8 +122,8 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
   };
 
   const handleRetry = () => {
-    setStatus("loading");
-    setErrorMessage(null);
+    setErrorState(null);
+    setReadyToken(null);
     setRetryCount((c) => c + 1);
   };
 
@@ -129,15 +135,17 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
       if (doc && doc.readyState === "complete") {
         const hasSpaRoot = Boolean(doc.getElementById("root"));
         if (!hasSpaRoot) {
-          setStatus("error");
-          setErrorMessage("The portfolio preview failed to initialize.");
+          setErrorState({
+            token: inspectToken,
+            message: "The portfolio preview failed to initialize.",
+          });
           return;
         }
         // If Studio already mounted sections synchronously/prior to listener, reveal immediately
         const renderedSections = doc.querySelectorAll("#portfolioCanvas .pf-section-wrap").length;
         if (renderedSections > 0) {
-          setStatus("ready");
-          setErrorMessage(null);
+          setReadyToken(inspectToken);
+          setErrorState(null);
           if (deviceRef.current === "mobile") {
             win?.postMessage({ type: "pf-embed-device", device: "mobile" }, window.location.origin);
           }
@@ -279,8 +287,10 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
             loading="eager"
             onLoad={handleIframeLoad}
             onError={() => {
-              setStatus("error");
-              setErrorMessage("Network or framing error prevented the portfolio preview from loading.");
+              setErrorState({
+                token: inspectToken,
+                message: "Network or framing error prevented the portfolio preview from loading.",
+              });
             }}
           />
         </div>

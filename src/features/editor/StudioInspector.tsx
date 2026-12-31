@@ -129,9 +129,12 @@ export function StudioInspector({
 
   useEffect(() => {
     setVideoEmbedInput(selectedVideo?.embedUrl ? String(selectedVideo.embedUrl) : "");
+  }, [selectedVideo?.id, selectedVideo?.embedUrl]);
+
+  useEffect(() => {
     setVideoStatusMsg(null);
     setVideoErrorMsg(null);
-  }, [selectedVideo?.id, selectedVideo?.embedUrl]);
+  }, [selectedVideo?.id]);
 
   const handleApplyVideoEmbed = () => {
     if (!selectedVideo) return;
