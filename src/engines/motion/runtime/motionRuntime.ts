@@ -1115,14 +1115,25 @@ export function mountMotionRuntime(
         const eff = resolveEffectiveBinding(sb.binding, device, reducedMotion);
         if (!eff.enabled) continue;
         const rect = sb.el.getBoundingClientRect();
-        const range = sb.trigger.scrollRange ?? [0.1, 0.85];
-        const prog = MOTION_CORE_KERNEL.computeScrollProgress(
-          rect.top - rootTop,
-          rect.height,
-          vh,
-          range[0],
-          range[1]
-        );
+        const range = sb.trigger.scrollRange ?? [0.05, 0.72];
+        const isSectionTransition =
+          sb.binding.targetType === "section" &&
+          (sb.binding.sectionCategory === "transition" || Boolean(sb.binding.transitionConfig?.scrollDriven));
+        const prog = isSectionTransition
+          ? (() => {
+              const startTop = vh * (1 - range[0]);
+              const endTop = vh * (1 - range[1]);
+              return MOTION_CORE_KERNEL.clamp01(
+                (startTop - (rect.top - rootTop)) / Math.max(1, startTop - endTop)
+              );
+            })()
+          : MOTION_CORE_KERNEL.computeScrollProgress(
+              rect.top - rootTop,
+              rect.height,
+              vh,
+              range[0],
+              range[1]
+            );
         ensureSaved(sb.el);
         const list = runsByEl.get(sb.el) ?? [];
         const existingIdx = list.findIndex((r) => r.binding.id === sb.binding.id);

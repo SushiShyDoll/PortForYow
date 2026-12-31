@@ -9,7 +9,22 @@ export type ProceduralDevice = "desktop" | "mobile";
 export type ProceduralParamValue = number | string | boolean;
 export type ProceduralParamMap = Record<string, ProceduralParamValue>;
 
-export type ImplementedProceduralEffectId = "proc.glass-shatter" | "proc.paper-burn";
+export type ImplementedProceduralEffectId =
+  | "proc.glass-shatter"
+  | "proc.paper-burn"
+  | "proc.ink-spread"
+  | "proc.circular-iris"
+  | "proc.manga-panel-wipe"
+  | "proc.sword-slash"
+  | "proc.camera-shutter"
+  | "proc.cinematic-crossfade"
+  | "proc.soft-focus-transition"
+  | "proc.golden-light-sweep"
+  | "proc.crt-transition"
+  | "proc.digital-glitch-section"
+  | "proc.scanline-sweep"
+  | "proc.poster-peel"
+  | "proc.petal-dispersion";
 
 export type GlassDispersionDirection = "radial" | "down" | "left" | "right" | "up";
 export type PaperBurnDirection =

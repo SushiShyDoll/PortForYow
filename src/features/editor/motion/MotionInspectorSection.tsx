@@ -70,6 +70,7 @@ const COMPONENT_TRIGGER_OPTIONS: Array<{ value: MotionTriggerType; label: string
 
 const SECTION_TRIGGER_OPTIONS: Array<{ value: MotionTriggerType; label: string }> = [
   { value: "onEnterViewport", label: "On Scroll Reveal" },
+  { value: "scrollProgress", label: "Scroll Transition" },
   { value: "onLoad", label: "On Page Load" },
   { value: "loop", label: "Continuous Loop" },
 ];
@@ -217,9 +218,11 @@ export default function MotionInspectorSection({
     const nextTrigger =
       nextType === "onEnterViewport"
         ? { type: "onEnterViewport" as const, threshold: 0.15, once: true }
-        : nextType === "onHover"
-          ? { type: "onHover" as const, touchFallback: "tap-toggle" as const }
-          : { type: nextType };
+        : nextType === "scrollProgress"
+          ? { type: "scrollProgress" as const, scrollRange: [0.05, 0.72] as [number, number] }
+          : nextType === "onHover"
+            ? { type: "onHover" as const, touchFallback: "tap-toggle" as const }
+            : { type: nextType };
     const nextTiming = {
       ...activeBinding.timing,
       iterations:

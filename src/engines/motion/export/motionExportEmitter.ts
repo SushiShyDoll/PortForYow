@@ -3,8 +3,7 @@ import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBrid
 import { resolveCssEasing, sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
 import {
   isSupportedProceduralEffect,
-  serializeGlassShatterSource,
-  serializePaperBurnSource,
+  serializeProceduralEffectSource,
   serializeProceduralMathKernelSource,
 } from "@/engines/motion/procedural/proceduralRuntime";
 import { serializeMotionCoreKernelSource } from "@/engines/motion/runtime/sharedMotionKernel";
@@ -12,14 +11,7 @@ import { buildSectionStaggerMap } from "@/features/editor/sectionManager";
 import type { EditorDocumentSnapshot } from "@/types/editor";
 
 function serializeProceduralFactoryForExport(effectId: string): string | null {
-  switch (effectId) {
-    case "proc.glass-shatter":
-      return serializeGlassShatterSource();
-    case "proc.paper-burn":
-      return serializePaperBurnSource();
-    default:
-      return null;
-  }
+  return serializeProceduralEffectSource(effectId);
 }
 
 function serializeSafeInlineJson(value: unknown): string {
@@ -71,6 +63,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     en: b.enabled,
     k: b.kind,
     tt: b.targetType,
+    sc: b.sectionCategory || "",
     tid: b.targetId,
     pri: b.priority,
     ord: idx,
@@ -214,8 +207,9 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
         }
       }
       en.lastP = p;
+      const keepVis = it.trig.type === "loop" || it.tim.iter === "infinite";
       try {
-        if (p >= 0.998) { en.inst.render(1); en.canvas.style.visibility = "hidden"; }
+        if (!keepVis && p >= 0.998) { en.inst.render(1); en.canvas.style.visibility = "hidden"; }
         else { if (en.canvas.style.visibility === "hidden") en.canvas.style.visibility = "visible"; en.inst.render(p); }
       } catch { procUnmount(it.id); failOpen(it.id); }
     };`;
@@ -568,8 +562,10 @@ ${proceduralBootstrapCode}
           if (mob && mob.enabled === false) continue;
           const intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
           const r = s.el.getBoundingClientRect();
-          const rng = Array.isArray(s.it.trig.scrollRange) ? s.it.trig.scrollRange : [0.1, 0.85];
-          const p = K.computeScrollProgress(r.top, r.height, vh, rng[0], rng[1]);
+          const rng = Array.isArray(s.it.trig.scrollRange) ? s.it.trig.scrollRange : [0.05, 0.72];
+          const p = (s.it.tt === "section" && s.it.sc === "transition")
+            ? K.clamp01(((vh * (1 - rng[0])) - r.top) / Math.max(1, vh * (rng[1] - rng[0])))
+            : K.computeScrollProgress(r.top, r.height, vh, rng[0], rng[1]);
           ensureSaved(s.el);
           const list = runsByEl.get(s.el) || [];
           const ex = list.findIndex((x) => x.it.id === s.it.id);

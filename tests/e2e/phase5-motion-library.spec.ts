@@ -91,9 +91,9 @@ test.describe("Checkpoint 5.2 — Motion Library, Drag-and-Drop & Basic Motion I
     await page.locator("#panel-animate").waitFor({ state: "visible" });
     await page.locator('[data-motion-grid="true"]').waitFor({ state: "visible" });
 
-    // Must never render unimplemented procedural effects as active fake cards
-    await expect(page.locator('[data-motion-preset-id="section-glass-shatter"]')).toHaveCount(0);
-    await expect(page.locator('[data-motion-preset-id="section-paper-burn"]')).toHaveCount(0);
+    // Must never render deferred unimplemented procedural effects as active fake cards
+    await expect(page.locator('[data-motion-preset-id="section-curtain-wipe"]')).toHaveCount(0);
+    await expect(page.locator('[data-motion-preset-id="section-ambient-particles"]')).toHaveCount(0);
 
     // Screenshot 1: Complete redesigned Motion Library
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "01-motion-library-complete.png") });
@@ -124,11 +124,9 @@ test.describe("Checkpoint 5.2 — Motion Library, Drag-and-Drop & Basic Motion I
     await expect(page.locator('[data-motion-preset-id="section-editorial-reveal"]')).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
 
-    // Expanding unimplemented Transitions & Ambient shows honest scheduled placeholders (never fake cards)
-    await secGroups.locator('[data-section-group="transition"] button').first().click();
-    await expect(page.locator('[data-section-category-placeholder="transition"]')).toBeVisible();
-    await secGroups.locator('[data-section-group="ambient"] button').first().click();
-    await expect(page.locator('[data-section-category-placeholder="ambient"]')).toBeVisible();
+    // Transitions & Ambient groups now contain implemented Checkpoint 5.4B effects (never fake placeholders)
+    await expect(page.locator('[data-motion-preset-id="section-poster-peel"]')).toBeVisible();
+    await expect(page.locator('[data-motion-preset-id="section-golden-light-sweep"]')).toBeVisible();
 
     // Flat All toggle displays all section effects together
     await page.getByRole("button", { name: "All", exact: true }).click();

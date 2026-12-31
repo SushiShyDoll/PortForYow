@@ -234,6 +234,7 @@ export interface MotionPresetDefinition {
   defaultTracks: MotionTrack[];
   effectId?: ApprovedProceduralEffectId;
   paramSchemas?: EffectParamSchema[];
+  defaultTransitionConfig?: SectionTransitionConfig;
   reducedMotion: "instant" | "fade" | "disable";
   tags: string[];
 }

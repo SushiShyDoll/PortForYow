@@ -260,8 +260,8 @@ export default function MotionLibraryPanel() {
   const [sectionViewMode, setSectionViewMode] = useState<"grouped" | "all">("grouped");
   const [collapsedSecGroups, setCollapsedSecGroups] = useState<Record<SectionMotionCategory, boolean>>({
     reveal: false,
-    transition: true,
-    ambient: true,
+    transition: false,
+    ambient: false,
   });
   const [recentOpen, setRecentOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -327,6 +327,15 @@ export default function MotionLibraryPanel() {
     }
     if (preset.effectId === "proc.paper-burn") {
       return { ...defaults, smokeOpacity: 0.16, charWidth: 0.75, irregularity: 0.72, emberIntensity: 1.15 };
+    }
+    if (preset.effectId === "proc.petal-dispersion") {
+      return { ...defaults, petalCount: 8, opacity: 75 };
+    }
+    if (preset.effectId === "proc.golden-light-sweep") {
+      return { ...defaults, intensity: 0.55 };
+    }
+    if (preset.effectId === "proc.scanline-sweep") {
+      return { ...defaults, opacity: 26, beamIntensity: 0.7 };
     }
     return defaults;
   };

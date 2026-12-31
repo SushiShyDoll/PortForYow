@@ -1,12 +1,46 @@
 import type { MotionBinding } from "@/domain/motion/types";
 import {
+  CAMERA_SHUTTER_PRIMITIVE,
+  CIRCULAR_IRIS_PRIMITIVE,
+  MANGA_PANEL_WIPE_PRIMITIVE,
+  SWORD_SLASH_PRIMITIVE,
+  serializeCameraShutterSource,
+  serializeCircularIrisSource,
+  serializeMangaPanelWipeSource,
+  serializeSwordSlashSource,
+} from "./clipMaskPrimitive";
+import {
+  PETAL_DISPERSION_PRIMITIVE,
+  POSTER_PEEL_PRIMITIVE,
+  serializePetalDispersionSource,
+  serializePosterPeelSource,
+} from "./foldAndPetalPrimitive";
+import {
   GLASS_SHATTER_PRIMITIVE,
   serializeGlassShatterSource,
 } from "./fractureMeshPrimitive";
 import {
+  INK_SPREAD_PRIMITIVE,
+  serializeInkSpreadSource,
+} from "./inkSpreadPrimitive";
+import {
   PAPER_BURN_PRIMITIVE,
   serializePaperBurnSource,
 } from "./noiseErosionPrimitive";
+import {
+  CINEMATIC_CROSSFADE_PRIMITIVE,
+  CRT_TRANSITION_PRIMITIVE,
+  DIGITAL_GLITCH_SECTION_PRIMITIVE,
+  GOLDEN_LIGHT_SWEEP_PRIMITIVE,
+  SCANLINE_SWEEP_PRIMITIVE,
+  SOFT_FOCUS_TRANSITION_PRIMITIVE,
+  serializeCinematicCrossfadeSource,
+  serializeCrtTransitionSource,
+  serializeDigitalGlitchSectionSource,
+  serializeGoldenLightSweepSource,
+  serializeScanlineSweepSource,
+  serializeSoftFocusTransitionSource,
+} from "./opticalSignalPrimitive";
 import { serializeProceduralMathKernelSource } from "./prngAndNoise";
 import type {
   ImplementedProceduralEffectId,
@@ -21,12 +55,63 @@ import type {
 export const SUPPORTED_PROCEDURAL_EFFECT_IDS: readonly ImplementedProceduralEffectId[] = [
   "proc.glass-shatter",
   "proc.paper-burn",
+  "proc.ink-spread",
+  "proc.circular-iris",
+  "proc.manga-panel-wipe",
+  "proc.sword-slash",
+  "proc.camera-shutter",
+  "proc.cinematic-crossfade",
+  "proc.soft-focus-transition",
+  "proc.golden-light-sweep",
+  "proc.crt-transition",
+  "proc.digital-glitch-section",
+  "proc.scanline-sweep",
+  "proc.poster-peel",
+  "proc.petal-dispersion",
 ] as const;
 
 const FACTORY_BY_EFFECT_ID: Readonly<Record<string, ProceduralPrimitiveFactory>> = {
   "proc.glass-shatter": GLASS_SHATTER_PRIMITIVE,
   "proc.paper-burn": PAPER_BURN_PRIMITIVE,
+  "proc.ink-spread": INK_SPREAD_PRIMITIVE,
+  "proc.circular-iris": CIRCULAR_IRIS_PRIMITIVE,
+  "proc.manga-panel-wipe": MANGA_PANEL_WIPE_PRIMITIVE,
+  "proc.sword-slash": SWORD_SLASH_PRIMITIVE,
+  "proc.camera-shutter": CAMERA_SHUTTER_PRIMITIVE,
+  "proc.cinematic-crossfade": CINEMATIC_CROSSFADE_PRIMITIVE,
+  "proc.soft-focus-transition": SOFT_FOCUS_TRANSITION_PRIMITIVE,
+  "proc.golden-light-sweep": GOLDEN_LIGHT_SWEEP_PRIMITIVE,
+  "proc.crt-transition": CRT_TRANSITION_PRIMITIVE,
+  "proc.digital-glitch-section": DIGITAL_GLITCH_SECTION_PRIMITIVE,
+  "proc.scanline-sweep": SCANLINE_SWEEP_PRIMITIVE,
+  "proc.poster-peel": POSTER_PEEL_PRIMITIVE,
+  "proc.petal-dispersion": PETAL_DISPERSION_PRIMITIVE,
 };
+
+const SERIALIZER_BY_EFFECT_ID: Readonly<Record<string, () => string>> = {
+  "proc.glass-shatter": serializeGlassShatterSource,
+  "proc.paper-burn": serializePaperBurnSource,
+  "proc.ink-spread": serializeInkSpreadSource,
+  "proc.circular-iris": serializeCircularIrisSource,
+  "proc.manga-panel-wipe": serializeMangaPanelWipeSource,
+  "proc.sword-slash": serializeSwordSlashSource,
+  "proc.camera-shutter": serializeCameraShutterSource,
+  "proc.cinematic-crossfade": serializeCinematicCrossfadeSource,
+  "proc.soft-focus-transition": serializeSoftFocusTransitionSource,
+  "proc.golden-light-sweep": serializeGoldenLightSweepSource,
+  "proc.crt-transition": serializeCrtTransitionSource,
+  "proc.digital-glitch-section": serializeDigitalGlitchSectionSource,
+  "proc.scanline-sweep": serializeScanlineSweepSource,
+  "proc.poster-peel": serializePosterPeelSource,
+  "proc.petal-dispersion": serializePetalDispersionSource,
+};
+
+export function serializeProceduralEffectSource(effectId: string | undefined): string | null {
+  if (!effectId || !Object.prototype.hasOwnProperty.call(SERIALIZER_BY_EFFECT_ID, effectId)) {
+    return null;
+  }
+  return SERIALIZER_BY_EFFECT_ID[effectId]();
+}
 
 export function isSupportedProceduralEffect(
   effectId: string | undefined
@@ -101,6 +186,7 @@ interface MountedProceduralEntry {
   device: ProceduralDevice;
   resizeObserver: ResizeObserver | null;
   lastProgress: number;
+  keepVisibleAtEnd: boolean;
   onFailOpen?: (bindingId: string, error: unknown) => void;
 }
 
@@ -229,6 +315,8 @@ export class ProceduralOverlayManager implements ProceduralOverlayHost {
         device: opts.device,
         resizeObserver: null,
         lastProgress: typeof opts.initialProgress === "number" ? opts.initialProgress : 0,
+        keepVisibleAtEnd:
+          binding.trigger.type === "loop" || binding.timing.iterations === "infinite",
         onFailOpen: opts.onFailOpen,
       };
 
@@ -293,7 +381,7 @@ export class ProceduralOverlayManager implements ProceduralOverlayHost {
     entry.lastProgress = p;
 
     try {
-      if (p >= 0.998) {
+      if (!entry.keepVisibleAtEnd && p >= 0.998) {
         entry.instance.render(1);
         entry.canvas.style.visibility = "hidden";
         return;

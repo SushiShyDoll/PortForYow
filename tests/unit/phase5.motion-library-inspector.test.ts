@@ -126,19 +126,25 @@ describe("Checkpoint 5.2 — Shared Kernel Parity, Section Presets, Conflicts & 
       expect(count).toBe(5);
     }
 
-    // Independent sectionCategory filter works with onlyImplemented: true (Reveals live, Transitions/Ambient empty until 5.4)
+    // Independent sectionCategory filter works with onlyImplemented: true across Reveals, Transitions, and Ambient (5.4B)
     const liveReveals = listMotionPresets({
       targetType: "section",
       sectionCategory: "reveal",
       onlyImplemented: true,
     });
-    expect(liveReveals.length).toBeGreaterThanOrEqual(4);
-    expect(
-      listMotionPresets({ targetType: "section", sectionCategory: "transition", onlyImplemented: true })
-    ).toHaveLength(0);
-    expect(
-      listMotionPresets({ targetType: "section", sectionCategory: "ambient", onlyImplemented: true })
-    ).toHaveLength(0);
+    expect(liveReveals.length).toBeGreaterThanOrEqual(9);
+    const liveTransitions = listMotionPresets({
+      targetType: "section",
+      sectionCategory: "transition",
+      onlyImplemented: true,
+    });
+    expect(liveTransitions.length).toBeGreaterThanOrEqual(6);
+    const liveAmbient = listMotionPresets({
+      targetType: "section",
+      sectionCategory: "ambient",
+      onlyImplemented: true,
+    });
+    expect(liveAmbient.length).toBeGreaterThanOrEqual(3);
 
     // Valid optional SectionTransitionConfig passes strict schema; invalid direction rejected
     const secReveal = createMotionBindingFromPreset("section-silk-curtain", "sec_1", {

@@ -34,7 +34,31 @@ const SURFACE_DISCLOSURES: Partial<Record<ApprovedProceduralEffectId, string>> =
   "proc.paper-burn":
     "Textured paper burn overlay — reveals live section underneath",
   "proc.ink-spread":
-    "Organic ink reveal overlay — section content stays live & accessible underneath",
+    "Sumi-e ink reveal overlay — section content stays live & accessible underneath",
+  "proc.circular-iris":
+    "Architectural aperture mask — reveals live section underneath",
+  "proc.manga-panel-wipe":
+    "Manga panel gutter overlay — snaps open over live section content",
+  "proc.sword-slash":
+    "Diagonal blade flash overlay — parts cleanly over live section content",
+  "proc.camera-shutter":
+    "Scroll-driven optical iris — follows native scroll smoothly without scroll-jacking",
+  "proc.cinematic-crossfade":
+    "Scroll-driven tonal crossfade — follows native scroll smoothly in both directions",
+  "proc.soft-focus-transition":
+    "Scroll-driven lens bloom veil — clears sharply as section enters view",
+  "proc.poster-peel":
+    "Scroll-driven poster corner fold — peels back smoothly over live section",
+  "proc.crt-transition":
+    "Scroll-driven phosphor aperture — opens cleanly from center scan beam",
+  "proc.digital-glitch-section":
+    "Scroll-driven chromatic bars — peaks mid-scroll and clears completely",
+  "proc.golden-light-sweep":
+    "Continuous ambient light caustics — pauses off-screen and disables on reduced motion",
+  "proc.scanline-sweep":
+    "Continuous editorial scanlines — pauses off-screen and disables on reduced motion",
+  "proc.petal-dispersion":
+    "Bounded ambient botanical petals — pauses off-screen and disables on reduced motion",
   "proc.curtain-wipe":
     "Architectural curtain overlay — reveals live section underneath",
   "proc.ambient-particles":
@@ -51,6 +75,15 @@ const DEFAULT_SURFACE_DISCLOSURE =
 const BASIC_PARAM_PRIORITY: Partial<Record<ApprovedProceduralEffectId, readonly string[]>> = {
   "proc.glass-shatter": ["shardCount", "intensity", "glassTint", "opacity", "origin"],
   "proc.paper-burn": ["burnDirection", "burnSpeed", "irregularity", "edgeColor", "paperColor"],
+  "proc.ink-spread": ["irregularity", "bleedSoftness", "inkColor", "edgeTint"],
+  "proc.circular-iris": ["opacity", "ringWidth", "veilColor", "ringColor"],
+  "proc.manga-panel-wipe": ["panelCount", "angleDeg", "inkColor", "paperTint"],
+  "proc.sword-slash": ["slashAngle", "veilColor", "flashColor"],
+  "proc.camera-shutter": ["bladeCount", "shutterColor", "rimColor"],
+  "proc.poster-peel": ["peelCorner", "shadowStrength", "paperColor", "backColor"],
+  "proc.golden-light-sweep": ["angleDeg", "intensity", "lightColor"],
+  "proc.scanline-sweep": ["opacity", "beamIntensity", "lineColor"],
+  "proc.petal-dispersion": ["petalCount", "driftAngle", "opacity", "petalColor"],
 };
 
 const MAX_GENERIC_BASIC_PARAMS = 5;

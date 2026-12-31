@@ -12,9 +12,13 @@ import {
   ProceduralOverlayManager,
   serializeGlassShatterSource,
   serializePaperBurnSource,
+  serializeProceduralEffectSource,
+  SUPPORTED_PROCEDURAL_EFFECT_IDS,
 } from "@/engines/motion/procedural/proceduralRuntime";
 import {
   createMotionBindingFromPreset,
+  EXPANDED_SECTION_CATALOG_BLUEPRINTS,
+  getMotionPresetById,
   isMotionPresetImplemented,
   listMotionPresets,
 } from "@/engines/motion/registry/presets";
@@ -209,5 +213,57 @@ describe("Checkpoint 5.4A — Procedural Prototypes (Glass Shattering & Paper Bu
     expect(runtimeJs).toContain('"proc.glass-shatter"');
     expect(runtimeJs).not.toContain('"proc.paper-burn"');
     expect(() => new Function(runtimeJs)).not.toThrow();
+  });
+
+  it("Checkpoint 5.4B — reconciles all 30 catalog blueprints, serializes all 15 procedural factories self-contained, and tree-shakes transitions & ambient loops", () => {
+    // 1. Every single one of the 15 supported procedural effect IDs must serialize self-contained with zero closure leaks
+    expect(SUPPORTED_PROCEDURAL_EFFECT_IDS).toHaveLength(15);
+    const evalMath = new Function(
+      `"use strict"; return (${serializeProceduralMathKernelSource()});`
+    )();
+    for (const eid of SUPPORTED_PROCEDURAL_EFFECT_IDS) {
+      const factory = getProceduralPrimitiveFactory(eid);
+      expect(factory, `Missing runtime factory for ${eid}`).not.toBeNull();
+      const src = serializeProceduralEffectSource(eid);
+      expect(src, `Missing serializer for ${eid}`).toBeTruthy();
+      const evalFactory = new Function("PM", `"use strict"; return (${src})(PM);`)(evalMath);
+      expect(typeof evalFactory.createInstance).toBe("function");
+    }
+
+    // 2. Every blueprint marked implemented: true must resolve to an implemented preset & valid runtime factory
+    const implementedBlueprints = EXPANDED_SECTION_CATALOG_BLUEPRINTS.filter((bp) => bp.implemented);
+    expect(implementedBlueprints).toHaveLength(16); // 13 Wave 1 + 2 Wave 2 + Silk Curtain = 16
+    for (const bp of implementedBlueprints) {
+      const preset = getMotionPresetById(bp.id);
+      expect(preset, `Blueprint ${bp.id} missing preset`).toBeDefined();
+      expect(isMotionPresetImplemented(preset!)).toBe(true);
+      if (bp.effectId) {
+        expect(getProceduralPrimitiveFactory(bp.effectId)).not.toBeNull();
+      }
+    }
+
+    // 3. All 6 design collections and all 3 section categories have implemented section effects
+    const liveSec = listMotionPresets({ targetType: "section", onlyImplemented: true });
+    const collectionsCovered = new Set(liveSec.flatMap((p) => p.collections));
+    expect(collectionsCovered.size).toBe(6);
+    expect(liveSec.filter((p) => p.sectionCategory === "reveal").length).toBeGreaterThanOrEqual(9);
+    expect(liveSec.filter((p) => p.sectionCategory === "transition").length).toBe(6);
+    expect(liveSec.filter((p) => p.sectionCategory === "ambient").length).toBe(3);
+
+    // 4. Tree-shaking for Scroll Transitions & Ambient Loops + Pause Motion control emission
+    const peelJs = buildMotionExportJs(
+      makeSnapshot([createMotionBindingFromPreset("section-poster-peel", "sec_hero_1")])
+    );
+    expect(peelJs).toContain('"proc.poster-peel"');
+    expect(peelJs).not.toContain('"proc.glass-shatter"');
+    expect(peelJs).not.toContain('"proc.petal-dispersion"');
+    expect(() => new Function(peelJs)).not.toThrow();
+
+    const ambientJs = buildMotionExportJs(
+      makeSnapshot([createMotionBindingFromPreset("section-petal-dispersion", "sec_hero_1")])
+    );
+    expect(ambientJs).toContain('"proc.petal-dispersion"');
+    expect(ambientJs).toContain("Pause Motion");
+    expect(() => new Function(ambientJs)).not.toThrow();
   });
 });
