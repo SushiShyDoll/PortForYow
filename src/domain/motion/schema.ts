@@ -211,8 +211,16 @@ const EffectParamValueSchema = z.union([
   z.string().regex(SAFE_SHORT_TEXT_RE),
 ]);
 
+const FORBIDDEN_PARAM_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 const EffectParamsRecordSchema = z
-  .record(z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/), EffectParamValueSchema)
+  .record(
+    z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{1,48}$/)
+      .refine((k) => !FORBIDDEN_PARAM_KEYS.has(k), "Forbidden effect parameter key"),
+    EffectParamValueSchema
+  )
   .refine((r) => Object.keys(r).length <= 24, "Too many effect parameters");
 
 export const MotionMobileOverrideSchema = z

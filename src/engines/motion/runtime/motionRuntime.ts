@@ -10,6 +10,7 @@ import type {
   MotionBinding,
   MotionTriggerConfig,
 } from "@/domain/motion/types";
+import type { ProceduralOverlayHost } from "@/engines/motion/procedural/types";
 
 export interface SectionStaggerEntry {
   enabled: boolean;
@@ -137,13 +138,26 @@ function resolveEffectiveBinding(
         delayMs: 0,
         iterations: 1,
         intensityScale: 0,
-        effectiveBinding: {
-          ...binding,
-          tracks: binding.tracks.filter((t) => t.property === "opacity"),
-        },
+        effectiveBinding:
+          binding.kind === "procedural"
+            ? binding
+            : {
+                ...binding,
+                tracks: binding.tracks.filter((t) => t.property === "opacity"),
+              },
       };
     }
-    // "fade": gentle <= 180ms opacity-only transition without spatial translation/scale/rotation
+    // "fade": gentle <= 180ms opacity-only transition (or gentle procedural veil fade <= 260ms)
+    if (binding.kind === "procedural") {
+      return {
+        enabled: true,
+        durationMs: Math.min(260, durationMs),
+        delayMs: Math.min(120, delayMs),
+        iterations: 1,
+        intensityScale: 0,
+        effectiveBinding: binding,
+      };
+    }
     return {
       enabled: true,
       durationMs: Math.min(180, durationMs),
@@ -218,6 +232,104 @@ export function mountMotionRuntime(
   const offscreenEls = new Set<HTMLElement>();
   const scrollRoot = resolveScrollContainer(rootEl, options.scrollRoot);
 
+  // Lazy-loaded Procedural Canvas 2D overlay host (0 bytes loaded unless >= 1 procedural binding exists)
+  let proceduralHost: ProceduralOverlayHost | null = null;
+  let proceduralHostLoading = false;
+  const pendingProceduralOps = new Map<
+    string,
+    { binding: MotionBinding; el: HTMLElement; progress: number; complete: boolean }
+  >();
+
+  const evalProceduralProgress = (binding: MotionBinding, rawProgress: number): number => {
+    const defaultEasingCss = resolveCssEasing(binding.timing.easing);
+    const fxTrack = binding.tracks.find((t) => t.enabled !== false && t.property === "effectProgress");
+    if (fxTrack && fxTrack.keyframes.length > 0) {
+      const kfs: Array<[number, number | string, string]> = fxTrack.keyframes.map((kf) => [
+        kf.offset,
+        kf.value,
+        kf.easing ? resolveCssEasing(kf.easing) : "",
+      ]);
+      const v = MOTION_CORE_KERNEL.evalTrack(kfs, rawProgress, defaultEasingCss);
+      if (typeof v === "number" && Number.isFinite(v)) {
+        return Math.max(0, Math.min(1, v));
+      }
+    }
+    return Math.max(0, Math.min(1, MOTION_CORE_KERNEL.evalEase(defaultEasingCss, rawProgress)));
+  };
+
+  const ensureProceduralHost = () => {
+    if (destroyed || proceduralHost || proceduralHostLoading) return;
+    proceduralHostLoading = true;
+    void import("@/engines/motion/procedural/proceduralRuntime")
+      .then(({ ProceduralOverlayManager }) => {
+        if (destroyed) return;
+        proceduralHost = new ProceduralOverlayManager();
+        for (const [bid, op] of pendingProceduralOps.entries()) {
+          if (op.complete) {
+            proceduralHost.completeBinding(bid);
+            continue;
+          }
+          const mounted = proceduralHost.mountBinding(op.binding, op.el, {
+            device,
+            reducedMotion,
+            initialProgress: op.progress,
+            onFailOpen: (failedId) => failOpenBinding(failedId),
+          });
+          if (!mounted) {
+            failOpenBinding(bid);
+          }
+        }
+        pendingProceduralOps.clear();
+      })
+      .catch(() => {
+        proceduralHostLoading = false;
+        const failedIds = Array.from(pendingProceduralOps.keys());
+        pendingProceduralOps.clear();
+        for (const fid of failedIds) failOpenBinding(fid);
+      });
+  };
+
+  const renderProceduralBindingNow = (
+    binding: MotionBinding,
+    el: HTMLElement,
+    easedProgress: number
+  ) => {
+    if (destroyed) return;
+    if (!proceduralHost) {
+      pendingProceduralOps.set(binding.id, {
+        binding,
+        el,
+        progress: easedProgress,
+        complete: false,
+      });
+      ensureProceduralHost();
+      return;
+    }
+    if (!proceduralHost.hasBinding(binding.id)) {
+      const mounted = proceduralHost.mountBinding(binding, el, {
+        device,
+        reducedMotion,
+        initialProgress: easedProgress,
+        onFailOpen: (failedId) => failOpenBinding(failedId),
+      });
+      if (!mounted) {
+        failOpenBinding(binding.id);
+      }
+      return;
+    }
+    proceduralHost.renderBinding(binding.id, easedProgress);
+  };
+
+  const completeProceduralBindingNow = (bindingId: string) => {
+    pendingProceduralOps.delete(bindingId);
+    proceduralHost?.completeBinding(bindingId);
+  };
+
+  const unmountProceduralBindingNow = (bindingId: string) => {
+    pendingProceduralOps.delete(bindingId);
+    proceduralHost?.unmountBinding(bindingId);
+  };
+
   let rafId: number | null = null;
   let destroyed = false;
 
@@ -239,7 +351,21 @@ export function mountMotionRuntime(
       return null;
     }
 
-    const kernelRuns: KernelRunInput[] = runs.map((run) => ({
+    const cssRuns: ActiveRun[] = [];
+    for (const run of [...runs]) {
+      if (run.binding.kind === "procedural") {
+        const fxProg = evalProceduralProgress(run.binding, run.progress);
+        renderProceduralBindingNow(run.binding, el, fxProg);
+      } else {
+        cssRuns.push(run);
+      }
+    }
+
+    if (cssRuns.length === 0) {
+      return null;
+    }
+
+    const kernelRuns: KernelRunInput[] = cssRuns.map((run) => ({
       bindingId: run.binding.id,
       triggerType: run.trigger.type,
       priority: run.binding.priority,
@@ -314,7 +440,10 @@ export function mountMotionRuntime(
         if (finished) {
           run.completed = true;
           completedNow.push(run.binding.id);
-          if (run.fillMode === "none" || run.fillMode === "backwards") {
+          if (run.binding.kind === "procedural") {
+            runs.splice(i, 1);
+            completeProceduralBindingNow(run.binding.id);
+          } else if (run.fillMode === "none" || run.fillMode === "backwards") {
             runs.splice(i, 1);
           }
         } else {
@@ -341,6 +470,7 @@ export function mountMotionRuntime(
   const failOpenBinding = (bindingId: string) => {
     const raw = bindingById.get(bindingId);
     const el = bindingToEl.get(bindingId);
+    unmountProceduralBindingNow(bindingId);
     if (el) {
       const list = runsByEl.get(el);
       if (list) {
@@ -376,7 +506,7 @@ export function mountMotionRuntime(
     if (!raw || !el) return;
     try {
       const eff = resolveEffectiveBinding(raw, device, reducedMotion);
-      if (!eff.enabled || eff.effectiveBinding.kind === "procedural") return;
+      if (!eff.enabled) return;
       if (raw.timing.fillMode === "none" || raw.timing.fillMode === "forwards") return;
       if (reducedMotion && (raw.reducedMotion === "instant" || raw.reducedMotion === "disable")) return;
       if (eff.iterations === "infinite" && reducedMotion) return;
@@ -384,6 +514,14 @@ export function mountMotionRuntime(
       const trigger = graph.effectiveTriggerById[bindingId] ?? raw.trigger;
       const initProgress =
         raw.timing.direction === "reverse" || raw.timing.direction === "alternate-reverse" ? 1 : 0;
+
+      if (eff.effectiveBinding.kind === "procedural") {
+        // Non-destructive procedural pre-reveal: keep underlying DOM visible (`opacity: 1`)
+        // and mount the Canvas 2D surface overlay at progress=initProgress.
+        const fxProg = evalProceduralProgress(eff.effectiveBinding, initProgress);
+        renderProceduralBindingNow(eff.effectiveBinding, el, fxProg);
+        return;
+      }
 
       const nonClipTracks = eff.effectiveBinding.tracks.filter((t) => !isClipProp(t.property));
       const hasOpacityTrack = nonClipTracks.some((t) => t.property === "opacity");
@@ -453,11 +591,22 @@ export function mountMotionRuntime(
       const trigger = graph.effectiveTriggerById[bindingId] ?? raw.trigger;
       const isSectionEntrance = raw.targetType === "section" && trigger.type === "onEnterViewport";
 
-      if (!eff.enabled || eff.effectiveBinding.kind === "procedural") {
+      if (!eff.enabled) {
         if (isSectionEntrance) {
           releaseChildrenWaitingForSection(raw.targetId);
         }
-        if (!eff.enabled) triggerDependents(bindingId);
+        triggerDependents(bindingId);
+        return;
+      }
+      if (
+        eff.effectiveBinding.kind === "procedural" &&
+        reducedMotion &&
+        (raw.reducedMotion === "instant" || raw.reducedMotion === "disable")
+      ) {
+        unmountProceduralBindingNow(bindingId);
+        if (isSectionEntrance) releaseChildrenWaitingForSection(raw.targetId);
+        options.onBindingComplete?.(bindingId);
+        triggerDependents(bindingId);
         return;
       }
 
@@ -500,7 +649,13 @@ export function mountMotionRuntime(
       if (eff.durationMs <= 1 && totalDelayMs === 0) {
         run.progress = 1;
         run.completed = true;
-        renderElementNow(el);
+        if (run.binding.kind === "procedural") {
+          const idx = list.indexOf(run);
+          if (idx >= 0) list.splice(idx, 1);
+          completeProceduralBindingNow(bindingId);
+        } else {
+          renderElementNow(el);
+        }
         options.onBindingComplete?.(bindingId);
         triggerDependents(bindingId);
         return;
@@ -513,6 +668,7 @@ export function mountMotionRuntime(
   };
 
   const stopBindingOnElement = (bindingId: string) => {
+    unmountProceduralBindingNow(bindingId);
     const el = bindingToEl.get(bindingId);
     if (!el) return;
     const list = runsByEl.get(el);
@@ -1042,6 +1198,14 @@ export function mountMotionRuntime(
       waitingForParentSec.clear();
       pendingSectionRevealIds.clear();
       runsByEl.clear();
+      pendingProceduralOps.clear();
+      if (proceduralHost) {
+        for (const { binding } of registeredEntries) {
+          if (binding.kind === "procedural") {
+            proceduralHost.unmountBinding(binding.id);
+          }
+        }
+      }
       for (const [el, saved] of savedByEl.entries()) {
         MOTION_CORE_KERNEL.restoreInlineStyles(el, saved);
       }
@@ -1095,6 +1259,11 @@ export function mountMotionRuntime(
       if (!eff.enabled) return null;
       const dur = Math.max(1, eff.durationMs);
       const progress = Math.max(0, Math.min(1, (timeMs - eff.delayMs) / dur));
+      if (eff.effectiveBinding.kind === "procedural") {
+        const fxProg = evalProceduralProgress(eff.effectiveBinding, progress);
+        renderProceduralBindingNow(eff.effectiveBinding, el, fxProg);
+        return null;
+      }
       const run: ActiveRun = {
         binding: eff.effectiveBinding,
         trigger: graph.effectiveTriggerById[bindingId] ?? raw.trigger,
@@ -1136,6 +1305,9 @@ export function mountMotionRuntime(
         }
       }
       cleanups.length = 0;
+      pendingProceduralOps.clear();
+      proceduralHost?.destroy();
+      proceduralHost = null;
       for (const [el, saved] of savedByEl.entries()) {
         MOTION_CORE_KERNEL.restoreInlineStyles(el, saved);
       }

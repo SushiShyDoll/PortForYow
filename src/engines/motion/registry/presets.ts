@@ -74,8 +74,8 @@ export const EXPANDED_SECTION_CATALOG_BLUEPRINTS: readonly SectionCatalogBluepri
   { id: "section-golden-light-sweep", name: "Golden Light Sweep", collection: "elegant-luxury", category: "ambient", primitive: "optical-compositor", effectId: "proc.golden-light-sweep", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
 
   // Cinematic & VFX (5)
-  { id: "section-glass-shatter", name: "Glass Shattering", collection: "cinematic-vfx", category: "reveal", primitive: "fracture-mesh", effectId: "proc.glass-shatter", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
-  { id: "section-paper-burn", name: "Paper Burning", collection: "cinematic-vfx", category: "reveal", primitive: "noise-erosion", effectId: "proc.paper-burn", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-glass-shatter", name: "Glass Shattering", collection: "cinematic-vfx", category: "reveal", primitive: "fracture-mesh", effectId: "proc.glass-shatter", implemented: true, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-paper-burn", name: "Paper Burning", collection: "cinematic-vfx", category: "reveal", primitive: "noise-erosion", effectId: "proc.paper-burn", implemented: true, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
   { id: "section-smoke-dissolve", name: "Smoke Dissolve", collection: "cinematic-vfx", category: "transition", primitive: "noise-erosion", effectId: "proc.smoke-dissolve", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
   { id: "section-camera-shutter", name: "Camera Shutter", collection: "cinematic-vfx", category: "transition", primitive: "clip-mask", effectId: "proc.camera-shutter", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
   { id: "section-particle-disintegration", name: "Particle Disintegration", collection: "cinematic-vfx", category: "transition", primitive: "particle-ribbon", effectId: "proc.particle-disintegration", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
@@ -138,26 +138,35 @@ function track(
 }
 
 export const GLASS_SHATTER_PARAMS: EffectParamSchema[] = [
+  { key: "originX", label: "Origin X", type: "number", defaultValue: 50, min: 0, max: 100, step: 1, unit: "%" },
+  { key: "originY", label: "Origin Y", type: "number", defaultValue: 45, min: 0, max: 100, step: 1, unit: "%" },
   { key: "shardCount", label: "Shard Count", type: "number", defaultValue: 28, min: 8, max: 48, step: 2, mobileMax: 24 },
+  { key: "intensity", label: "Burst Force", type: "number", defaultValue: 1.05, min: 0.3, max: 2, step: 0.05 },
+  { key: "glassTint", label: "Glass Tint", type: "color", defaultValue: "#D8E8EE" },
+  { key: "opacity", label: "Glass Opacity", type: "number", defaultValue: 88, min: 30, max: 100, step: 5, unit: "%" },
   {
-    key: "origin",
-    label: "Break Origin",
+    key: "dispersionDirection",
+    label: "Dispersion",
     type: "select",
-    defaultValue: "center",
+    defaultValue: "radial",
     options: [
-      { value: "center", label: "Center" },
-      { value: "top-left", label: "Top Left" },
-      { value: "top-right", label: "Top Right" },
-      { value: "bottom-center", label: "Bottom Center" },
+      { value: "radial", label: "Radial Outward" },
+      { value: "down", label: "Cascade Down" },
+      { value: "left", label: "Sweep Left" },
+      { value: "right", label: "Sweep Right" },
+      { value: "up", label: "Lift Upward" },
     ],
   },
-  { key: "intensity", label: "Burst Intensity", type: "number", defaultValue: 1, min: 0.3, max: 2, step: 0.1 },
+  { key: "shardVariation", label: "Shard Variation", type: "number", defaultValue: 0.7, min: 0, max: 1, step: 0.05 },
   { key: "gravity", label: "Gravity", type: "number", defaultValue: 1.1, min: 0, max: 2.5, step: 0.1 },
   { key: "fragmentRotation", label: "Fragment Spin", type: "number", defaultValue: 1, min: 0, max: 2, step: 0.1 },
-  { key: "opacity", label: "Glass Opacity", type: "number", defaultValue: 92, min: 30, max: 100, step: 5, unit: "%" },
+  { key: "crackDuration", label: "Crack Phase", type: "number", defaultValue: 0.24, min: 0.08, max: 0.45, step: 0.02 },
+  { key: "bevelGlow", label: "Bevel Glint", type: "number", defaultValue: 1, min: 0, max: 2, step: 0.1 },
 ];
 
 export const PAPER_BURN_PARAMS: EffectParamSchema[] = [
+  { key: "originX", label: "Origin X", type: "number", defaultValue: 50, min: 0, max: 100, step: 1, unit: "%" },
+  { key: "originY", label: "Origin Y", type: "number", defaultValue: 88, min: 0, max: 100, step: 1, unit: "%" },
   {
     key: "burnDirection",
     label: "Burn Direction",
@@ -167,12 +176,18 @@ export const PAPER_BURN_PARAMS: EffectParamSchema[] = [
       { value: "bottom-to-top", label: "Bottom to Top" },
       { value: "top-to-bottom", label: "Top to Bottom" },
       { value: "left-to-right", label: "Left to Right" },
+      { value: "right-to-left", label: "Right to Left" },
       { value: "radial-out", label: "Radial Outward" },
+      { value: "point-origin", label: "From Origin Point" },
     ],
   },
+  { key: "burnSpeed", label: "Burn Speed", type: "number", defaultValue: 1, min: 0.5, max: 2, step: 0.05 },
+  { key: "irregularity", label: "Burn Irregularity", type: "number", defaultValue: 0.68, min: 0.1, max: 1, step: 0.05 },
   { key: "edgeColor", label: "Ember Color", type: "color", defaultValue: "#FF6A1A" },
-  { key: "emberIntensity", label: "Ember Intensity", type: "number", defaultValue: 1, min: 0, max: 2, step: 0.1 },
-  { key: "irregularity", label: "Burn Irregularity", type: "number", defaultValue: 0.65, min: 0.1, max: 1, step: 0.05 },
+  { key: "paperColor", label: "Paper Color", type: "color", defaultValue: "#F2ECE1" },
+  { key: "charWidth", label: "Char Rim", type: "number", defaultValue: 1, min: 0.2, max: 2, step: 0.1 },
+  { key: "emberIntensity", label: "Ember Glow", type: "number", defaultValue: 1.1, min: 0, max: 2, step: 0.1 },
+  { key: "smokeOpacity", label: "Smoke Haze", type: "number", defaultValue: 0.55, min: 0, max: 1, step: 0.05 },
 ];
 
 export const INK_SPREAD_PARAMS: EffectParamSchema[] = [
@@ -543,7 +558,7 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     tags: ["section", "glide", "horizontal", "gallery"],
   },
 
-  // === SECTION PROCEDURAL VFX PRESET DEFINITIONS (Implemented visually in Checkpoint 5.4) ===
+  // === SECTION PROCEDURAL VFX PRESET DEFINITIONS (Checkpoint 5.4A+) ===
   {
     id: "section-glass-shatter",
     version: 1,
@@ -552,14 +567,14 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     targetType: "section",
     sectionCategory: "reveal",
     primitive: "fracture-mesh",
-    implemented: false,
+    implemented: true,
     plannedCheckpoint: "5.4",
     collections: ["cinematic-vfx", "experimental-editorial"],
     kind: "procedural",
     effectId: "proc.glass-shatter",
     paramSchemas: GLASS_SHATTER_PARAMS,
     defaultTrigger: { type: "onEnterViewport", threshold: 0.2, once: true },
-    defaultTiming: { durationMs: 1200, delayMs: 0, easing: "snappy", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTiming: { durationMs: 1350, delayMs: 0, easing: "linear", direction: "normal", iterations: 1, fillMode: "both" },
     defaultTracks: [track("tr_fx", "effectProgress", "unitless", [[0, 0], [1, 1]])],
     reducedMotion: "fade",
     tags: ["glass", "shatter", "fracture", "vfx", "section", "reveal"],
@@ -572,14 +587,14 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     targetType: "section",
     sectionCategory: "reveal",
     primitive: "noise-erosion",
-    implemented: false,
+    implemented: true,
     plannedCheckpoint: "5.4",
     collections: ["cinematic-vfx", "organic-artistic"],
     kind: "procedural",
     effectId: "proc.paper-burn",
     paramSchemas: PAPER_BURN_PARAMS,
     defaultTrigger: { type: "onEnterViewport", threshold: 0.2, once: true },
-    defaultTiming: { durationMs: 1500, delayMs: 0, easing: "ease-in-out", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTiming: { durationMs: 1650, delayMs: 0, easing: "linear", direction: "normal", iterations: 1, fillMode: "both" },
     defaultTracks: [track("tr_fx", "effectProgress", "unitless", [[0, 0], [1, 1]])],
     reducedMotion: "fade",
     tags: ["paper", "burn", "fire", "ember", "vfx", "section"],
@@ -656,8 +671,11 @@ export function getMotionPresetById(id: string): MotionPresetDefinition | undefi
 
 export function isMotionPresetImplemented(preset: MotionPresetDefinition): boolean {
   if (preset.implemented === false) return false;
-  // Procedural VFX engines are scheduled for Checkpoint 5.4; motion-asset presets for Checkpoint 5.5.
-  return preset.kind !== "procedural" && preset.targetType !== "motion-asset";
+  if (preset.targetType === "motion-asset") return false;
+  if (preset.kind === "procedural") {
+    return preset.implemented === true;
+  }
+  return true;
 }
 
 export function listMotionPresets(filters?: {

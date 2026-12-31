@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -9,6 +11,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { IconDuplicate, IconLock, IconTrash } from "@/components/common/EditorActionIcons";
+
+const CanvasOriginPickerOverlay = lazy(
+  () => import("@/features/editor/motion/CanvasOriginPickerOverlay")
+);
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   CORNER_KEYS,
@@ -275,6 +281,7 @@ export function PortfolioCanvas({
   const draggingMotionPreset = useEditorStore((s) => s.draggingMotionPreset);
   const motionPreviewRequest = useEditorStore((s) => s.motionPreviewRequest);
   const motionScrubRequest = useEditorStore((s) => s.motionScrubRequest);
+  const pickingMotionOriginBindingId = useEditorStore((s) => s.pickingMotionOriginBindingId);
   const device = useEditorStore((s) => s.device);
   const editMode = useEditorStore((s) => s.editMode);
   const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
@@ -305,6 +312,7 @@ export function PortfolioCanvas({
   const setDraggingMotionPreset = useEditorStore((s) => s.setDraggingMotionPreset);
   const clearMotionPreview = useEditorStore((s) => s.clearMotionPreview);
   const clearMotionScrub = useEditorStore((s) => s.clearMotionScrub);
+  const setPickingMotionOriginBindingId = useEditorStore((s) => s.setPickingMotionOriginBindingId);
 
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
@@ -344,6 +352,7 @@ export function PortfolioCanvas({
   const motionControllerRef = useRef<MotionRuntimeController | null>(null);
   const editTempPreviewCtrlRef = useRef<MotionRuntimeController | null>(null);
   const editScrubCtrlRef = useRef<MotionRuntimeController | null>(null);
+  const editScrubKeyRef = useRef<string | null>(null);
   const continuousPausedRef = useRef(continuousMotionPaused);
   continuousPausedRef.current = continuousMotionPaused;
 
@@ -767,7 +776,7 @@ export function PortfolioCanvas({
         storeSnap.device
       );
       const targetBindings = merged.filter((b) => {
-        if (!b.enabled || b.kind === "procedural") return false;
+        if (!b.enabled) return false;
         if (b.targetId !== motionPreviewRequest.targetId) return false;
         if (
           motionPreviewRequest.bindingIds &&
@@ -851,6 +860,7 @@ export function PortfolioCanvas({
     if (!canvasEl || !isEdit || !motionScrubRequest) {
       editScrubCtrlRef.current?.destroy();
       editScrubCtrlRef.current = null;
+      editScrubKeyRef.current = null;
       return;
     }
 
@@ -872,6 +882,13 @@ export function PortfolioCanvas({
       if (!targetBinding) {
         editScrubCtrlRef.current?.destroy();
         editScrubCtrlRef.current = null;
+        editScrubKeyRef.current = null;
+        return;
+      }
+
+      const mountKey = `${targetBinding.id}|${targetBinding.targetId}|${storeSnap.device}|${targetBinding.effectSeed ?? 42}|${JSON.stringify(targetBinding.effectParams ?? null)}|${JSON.stringify(targetBinding.tracks)}|${JSON.stringify(targetBinding.timing)}`;
+      if (editScrubCtrlRef.current && editScrubKeyRef.current === mountKey) {
+        editScrubCtrlRef.current.scrubBinding(targetBinding.id, motionScrubRequest.timeMs);
         return;
       }
 
@@ -887,6 +904,7 @@ export function PortfolioCanvas({
       });
       ctrl.scrubBinding(manualBinding.id, motionScrubRequest.timeMs);
       editScrubCtrlRef.current = ctrl;
+      editScrubKeyRef.current = mountKey;
     });
 
     return () => {
@@ -894,11 +912,38 @@ export function PortfolioCanvas({
     };
   }, [canvasRef, isEdit, motionScrubRequest, motions, elementOverrides, device]);
 
+  // Auto-exit canvas origin picking when switching to Preview or deselecting target section
+  useEffect(() => {
+    if (!pickingMotionOriginBindingId) return;
+    if (!isEdit) {
+      setPickingMotionOriginBindingId(null);
+      return;
+    }
+    const b = motions.bindings.find((item) => item.id === pickingMotionOriginBindingId);
+    if (!b || b.targetId !== selectedSectionId) {
+      setPickingMotionOriginBindingId(null);
+    }
+  }, [isEdit, pickingMotionOriginBindingId, motions.bindings, selectedSectionId, setPickingMotionOriginBindingId]);
+
+  useEffect(() => {
+    if (!pickingMotionOriginBindingId || !isEdit) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setPickingMotionOriginBindingId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [pickingMotionOriginBindingId, isEdit, setPickingMotionOriginBindingId]);
+
   // Ensure scrub controller always tears down on unmount
   useEffect(() => {
     return () => {
       editScrubCtrlRef.current?.destroy();
       editScrubCtrlRef.current = null;
+      editScrubKeyRef.current = null;
     };
   }, []);
 
@@ -3016,6 +3061,21 @@ export function PortfolioCanvas({
             {secSelRect.locked && <span style={{ opacity: 0.9 }}>· Locked</span>}
             {secSelRect.hidden && <span style={{ opacity: 0.9 }}>· Hidden</span>}
           </span>
+          {(() => {
+            if (!pickingMotionOriginBindingId || secSelRect.locked) return null;
+            const originBinding = motions.bindings.find(
+              (b) =>
+                b.id === pickingMotionOriginBindingId &&
+                b.kind === "procedural" &&
+                b.targetId === secSelRect.secId
+            );
+            if (!originBinding) return null;
+            return (
+              <Suspense fallback={null}>
+                <CanvasOriginPickerOverlay binding={originBinding} secId={secSelRect.secId} />
+              </Suspense>
+            );
+          })()}
         </div>
       )}
 

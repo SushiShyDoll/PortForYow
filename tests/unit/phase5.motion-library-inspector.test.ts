@@ -97,8 +97,8 @@ describe("Checkpoint 5.2 — Shared Kernel Parity, Section Presets, Conflicts & 
   it("filters implemented component & section presets accurately and excludes deferred procedural VFX", () => {
     const allImplemented = listMotionPresets({ onlyImplemented: true });
     expect(allImplemented.every((p) => isMotionPresetImplemented(p))).toBe(true);
-    expect(allImplemented.some((p) => p.kind === "procedural")).toBe(false);
-    expect(MOTION_PRESET_REGISTRY.some((p) => p.kind === "procedural")).toBe(true);
+    expect(allImplemented.every((p) => p.implemented !== false)).toBe(true);
+    expect(MOTION_PRESET_REGISTRY.some((p) => p.kind === "procedural" && p.implemented === false)).toBe(true);
 
     const sectionsOnly = listMotionPresets({ targetType: "section", onlyImplemented: true });
     expect(sectionsOnly.length).toBeGreaterThanOrEqual(4);

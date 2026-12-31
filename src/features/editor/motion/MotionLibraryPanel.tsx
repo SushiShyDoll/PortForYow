@@ -34,7 +34,48 @@ const SHORT_COLLECTION_LABELS: Record<MotionDesignCollection, string> = {
   "organic-artistic": "Organic",
 };
 
-function renderPresetStageActor(preset: MotionPresetDefinition) {
+function renderPresetStageActor(
+  preset: MotionPresetDefinition,
+  proceduralCanvasRefs?: React.MutableRefObject<Map<string, HTMLCanvasElement>>
+) {
+  if (preset.kind === "procedural" && preset.effectId) {
+    return (
+      <div
+        className="pf-motion-stage-actor"
+        data-thumb-anim={preset.id}
+        style={{ width: "100%", height: "100%", position: "relative" }}
+      >
+        <div
+          className="pf-motion-actor-section"
+          style={{ position: "relative", overflow: "hidden", width: 88, height: 50 }}
+        >
+          <div className="pf-motion-actor-sec-left">
+            <span className="pf-motion-actor-line" />
+            <span className="pf-motion-actor-line is-sub" />
+            <span className="pf-motion-actor-line is-sub" style={{ width: "42%" }} />
+          </div>
+          <div className="pf-motion-actor-sec-img" />
+          <canvas
+            ref={(node) => {
+              if (!proceduralCanvasRefs) return;
+              if (node) proceduralCanvasRefs.current.set(preset.id, node);
+              else proceduralCanvasRefs.current.delete(preset.id);
+            }}
+            data-procedural-thumb-canvas={preset.id}
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              pointerEvents: "none",
+              display: "block",
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
   if (preset.targetType === "section") {
     return (
       <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
@@ -228,6 +269,7 @@ export default function MotionLibraryPanel() {
   const [previewNonce, setPreviewNonce] = useState(0);
   const previewTimerRef = useRef<number | null>(null);
   const actorRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const proceduralCanvasRefs = useRef<Map<string, HTMLCanvasElement>>(new Map());
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const visibleCardsRef = useRef<Set<string>>(new Set());
 
@@ -275,6 +317,20 @@ export default function MotionLibraryPanel() {
     return () => io.disconnect();
   }, [targetFilter, sectionViewMode, collapsedSecGroups, collectionFilter, query]);
 
+  const getProceduralThumbParams = (preset: MotionPresetDefinition): Record<string, number | string | boolean> => {
+    const defaults: Record<string, number | string | boolean> = {};
+    if (preset.paramSchemas) {
+      for (const ps of preset.paramSchemas) defaults[ps.key] = ps.defaultValue;
+    }
+    if (preset.effectId === "proc.glass-shatter") {
+      return { ...defaults, shardCount: 16, opacity: 80, bevelGlow: 1.25 };
+    }
+    if (preset.effectId === "proc.paper-burn") {
+      return { ...defaults, smokeOpacity: 0.16, charWidth: 0.75, irregularity: 0.72, emberIntensity: 1.15 };
+    }
+    return defaults;
+  };
+
   // Actual shared MOTION_CORE_KERNEL playback for ONLY the single hovered/focused/previewed card (0 idle loops, 0 GIFs)
   useEffect(() => {
     if (!activePreviewId) return;
@@ -286,6 +342,51 @@ export default function MotionLibraryPanel() {
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Live procedural Canvas 2D thumbnail preview (lazy-loaded, 0 GIFs, 0 idle loops)
+    if (preset.kind === "procedural" && preset.effectId) {
+      const thumbCanvas = proceduralCanvasRefs.current.get(preset.id);
+      if (!thumbCanvas) return;
+      let rafId: number | null = null;
+      let cancelled = false;
+      const thumbParams = getProceduralThumbParams(preset);
+      const durMs = prefersReduced ? 260 : Math.min(1300, preset.defaultTiming.durationMs);
+      let holdTimer: number | null = null;
+      const disposeRef: { current: (() => void) | null } = { current: null };
+      void import("@/engines/motion/procedural/proceduralRuntime").then(
+        ({ renderProceduralThumbnail }) => {
+          if (cancelled) return;
+          const startTime = typeof performance !== "undefined" ? performance.now() : Date.now();
+          const stepProc = (now: number) => {
+            if (cancelled) return;
+            const raw = Math.min(1, Math.max(0, (now - startTime) / durMs));
+            renderProceduralThumbnail(thumbCanvas, preset.effectId!, raw, 42, thumbParams);
+            if (raw < 1) {
+              rafId = window.requestAnimationFrame(stepProc);
+            } else {
+              // Restore signature mid-frame after brief beat so focused/selected cards stay visually consistent
+              holdTimer = window.setTimeout(() => {
+                if (!cancelled) {
+                  renderProceduralThumbnail(thumbCanvas, preset.effectId!, 0.36, 42, thumbParams);
+                }
+              }, 220);
+            }
+          };
+          stepProc(startTime);
+          disposeRef.current = () => {
+            if (thumbCanvas.isConnected) {
+              renderProceduralThumbnail(thumbCanvas, preset.effectId!, 0.36, 42, thumbParams);
+            }
+          };
+        }
+      );
+      return () => {
+        cancelled = true;
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        if (holdTimer !== null) window.clearTimeout(holdTimer);
+        disposeRef.current?.();
+      };
+    }
 
     const saved = MOTION_CORE_KERNEL.captureInlineStyles(actor);
     const isLoop =
@@ -396,6 +497,26 @@ export default function MotionLibraryPanel() {
     });
   }, [targetFilter, collectionFilter, query]);
 
+  // Paint a single static hero mid-frame (progress=0.34) for procedural cards on initial view (0 idle loops, lazy chunk)
+  useEffect(() => {
+    const procPresets = filteredPresets.filter((p) => p.kind === "procedural" && p.effectId);
+    if (procPresets.length === 0) return;
+    let cancelled = false;
+    void import("@/engines/motion/procedural/proceduralRuntime").then(
+      ({ renderProceduralThumbnail }) => {
+        if (cancelled) return;
+        for (const p of procPresets) {
+          const canvas = proceduralCanvasRefs.current.get(p.id);
+          if (!canvas || !p.effectId) continue;
+          renderProceduralThumbnail(canvas, p.effectId, 0.36, 42, getProceduralThumbParams(p));
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [filteredPresets, sectionViewMode, collapsedSecGroups]);
+
   const sectionPresetsByCategory = useMemo(() => {
     const map: Record<SectionMotionCategory, MotionPresetDefinition[]> = {
       reveal: [],
@@ -415,7 +536,7 @@ export default function MotionLibraryPanel() {
     return recentMotionPresetIds
       .map((id) => getMotionPresetById(id))
       .filter((p): p is MotionPresetDefinition => {
-        if (!p || p.kind === "procedural") return false;
+        if (!p || p.implemented === false) return false;
         if (targetFilter !== "all" && p.targetType !== targetFilter) return false;
         return true;
       });
@@ -629,7 +750,7 @@ export default function MotionLibraryPanel() {
             data-motion-stage-actor={preset.id}
             style={{ display: "grid", placeItems: "center" }}
           >
-            {renderPresetStageActor(preset)}
+            {renderPresetStageActor(preset, proceduralCanvasRefs)}
           </div>
         </div>
         <div className="pf-motion-card-foot">

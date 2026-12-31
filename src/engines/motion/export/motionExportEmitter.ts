@@ -1,9 +1,26 @@
 import { resolveMotionDependencies } from "@/domain/motion/dependencyGraph";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
 import { resolveCssEasing, sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
+import {
+  isSupportedProceduralEffect,
+  serializeGlassShatterSource,
+  serializePaperBurnSource,
+  serializeProceduralMathKernelSource,
+} from "@/engines/motion/procedural/proceduralRuntime";
 import { serializeMotionCoreKernelSource } from "@/engines/motion/runtime/sharedMotionKernel";
 import { buildSectionStaggerMap } from "@/features/editor/sectionManager";
 import type { EditorDocumentSnapshot } from "@/types/editor";
+
+function serializeProceduralFactoryForExport(effectId: string): string | null {
+  switch (effectId) {
+    case "proc.glass-shatter":
+      return serializeGlassShatterSource();
+    case "proc.paper-burn":
+      return serializePaperBurnSource();
+    default:
+      return null;
+  }
+}
 
 function serializeSafeInlineJson(value: unknown): string {
   return JSON.stringify(value)
@@ -34,15 +51,25 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     "desktop"
   );
   const { slice } = sanitizeMotionDocumentSlice({ version: 1, bindings: merged });
-  const activeBindings = slice.bindings.filter(
-    (b) => (b.enabled || b.responsive?.mobile?.enabled === true) && b.kind !== "procedural"
-  );
+  const activeBindings = slice.bindings.filter((b) => {
+    if (!(b.enabled || b.responsive?.mobile?.enabled === true)) return false;
+    if (b.kind === "procedural") return isSupportedProceduralEffect(b.effectId);
+    return true;
+  });
   if (activeBindings.length === 0) return "";
+
+  const usedProceduralIds = new Set<string>();
+  for (const b of activeBindings) {
+    if (b.kind === "procedural" && b.effectId && isSupportedProceduralEffect(b.effectId)) {
+      usedProceduralIds.add(b.effectId);
+    }
+  }
 
   const graph = resolveMotionDependencies(activeBindings);
   const compactPayload = graph.orderedBindings.map((b, idx) => ({
     id: b.id,
     en: b.enabled,
+    k: b.kind,
     tt: b.targetType,
     tid: b.targetId,
     pri: b.priority,
@@ -60,6 +87,13 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     },
     rm: b.reducedMotion,
     mob: b.responsive?.mobile ?? null,
+    ...(b.kind === "procedural"
+      ? {
+          eid: b.effectId,
+          seed: typeof b.effectSeed === "number" ? b.effectSeed : 42,
+          ep: b.effectParams ?? {},
+        }
+      : {}),
     tr: b.tracks
       .filter((t) => t.enabled !== false)
       .map((t) => ({
@@ -75,6 +109,117 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
   const payloadJson = serializeSafeInlineJson(compactPayload);
   const staggerJson = serializeSafeInlineJson(buildSectionStaggerMap(snapshot.sections ?? []));
   const kernelExpr = serializeMotionCoreKernelSource();
+
+  let proceduralBootstrapCode = `
+    const procRender = () => {};
+    const procComplete = () => {};
+    const procUnmount = () => {};`;
+
+  if (usedProceduralIds.size > 0) {
+    const factoryEntries: string[] = [];
+    for (const eid of usedProceduralIds) {
+      const src = serializeProceduralFactoryForExport(eid);
+      if (src) {
+        factoryEntries.push(`${JSON.stringify(eid)}: (${src})(PM)`);
+      }
+    }
+    proceduralBootstrapCode = `
+    const PM = ${serializeProceduralMathKernelSource()};
+    const PF_FACTORIES = { ${factoryEntries.join(", ")} };
+    const procEntries = new Map();
+    const procSavedPos = new Map();
+    const procMetrics = (w, h) => {
+      const cw = Math.max(1, Math.round(Number.isFinite(w) ? w : 1));
+      const ch = Math.max(1, Math.round(Number.isFinite(h) ? h : 1));
+      const maxDpr = isMobile ? 1.5 : 2;
+      const maxPx = isMobile ? 900000 : 2400000;
+      const dpr = Math.min(Math.max(1, window.devicePixelRatio || 1), maxDpr);
+      const effDpr = Math.max(0.5, Math.min(dpr, Math.sqrt(maxPx / Math.max(1, cw * ch))));
+      return { cssW: cw, cssH: ch, dpr: effDpr, pxW: Math.max(1, Math.round(cw * effDpr)), pxH: Math.max(1, Math.round(ch * effDpr)) };
+    };
+    const procReleasePos = (el) => {
+      const s = procSavedPos.get(el);
+      if (!s) return;
+      s.c -= 1;
+      if (s.c <= 0) { el.style.position = s.p; procSavedPos.delete(el); }
+    };
+    const procUnmount = (id) => {
+      const en = procEntries.get(id);
+      if (!en) return;
+      procEntries.delete(id);
+      try { if (en.ro) en.ro.disconnect(); } catch {}
+      try { en.inst.destroy(); } catch {}
+      try { en.canvas.remove(); } catch {}
+      procReleasePos(en.el);
+    };
+    const procComplete = (id) => procUnmount(id);
+    const procEvalProgress = (it, rawP) => {
+      const fx = it.tr.find((t) => t.property === "effectProgress");
+      if (fx && fx.keyframes && fx.keyframes.length) {
+        const v = K.evalTrack(fx.keyframes, rawP, it.tim.ease);
+        if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(1, v));
+      }
+      return Math.max(0, Math.min(1, K.evalEase(it.tim.ease, rawP)));
+    };
+    const procRender = (it, el, rawP) => {
+      if (reduced && (it.rm === "disable" || it.rm === "instant")) return;
+      const p = procEvalProgress(it, rawP);
+      let en = procEntries.get(it.id);
+      if (!en) {
+        const fac = PF_FACTORIES[it.eid];
+        if (!fac) { failOpen(it.id); return; }
+        const r = el.getBoundingClientRect();
+        const m = procMetrics(r.width || el.clientWidth || 320, r.height || el.clientHeight || 240);
+        const canvas = document.createElement("canvas");
+        canvas.className = "pf-motion-fx-canvas";
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.setAttribute("data-pf-fx-binding", it.id);
+        canvas.width = m.pxW;
+        canvas.height = m.pxH;
+        canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:30;display:block;";
+        const ctx = canvas.getContext("2d");
+        if (!ctx) { failOpen(it.id); return; }
+        try {
+          const mob = isMobile ? it.mob : null;
+          const params = Object.assign({}, it.ep || {}, (mob && mob.effectParams) || {});
+          const inst = fac.createInstance({ ctx, width: m.cssW, height: m.cssH, dpr: m.dpr, device: isMobile ? "mobile" : "desktop", seed: typeof it.seed === "number" ? it.seed : 42, params, reducedMotion: reduced });
+          const exPos = procSavedPos.get(el);
+          if (exPos) exPos.c += 1;
+          else {
+            const cp = getComputedStyle(el).position;
+            if (!cp || cp === "static") { procSavedPos.set(el, { p: el.style.position || "", c: 1 }); el.style.position = "relative"; }
+          }
+          el.appendChild(canvas);
+          en = { el, canvas, inst, ro: null, lastP: p };
+          if (typeof ResizeObserver !== "undefined") {
+            const ro = new ResizeObserver(() => {
+              const live = procEntries.get(it.id);
+              if (!live) return;
+              const nr = el.getBoundingClientRect();
+              if (!nr.width || !nr.height) return;
+              const nm = procMetrics(nr.width, nr.height);
+              if (live.canvas.width === nm.pxW && live.canvas.height === nm.pxH) return;
+              try { live.canvas.width = nm.pxW; live.canvas.height = nm.pxH; live.inst.resize(nm.cssW, nm.cssH, nm.dpr); live.inst.render(live.lastP); }
+              catch { procUnmount(it.id); failOpen(it.id); }
+            });
+            ro.observe(el);
+            en.ro = ro;
+          }
+          procEntries.set(it.id, en);
+        } catch {
+          try { canvas.remove(); } catch {}
+          procReleasePos(el);
+          failOpen(it.id);
+          return;
+        }
+      }
+      en.lastP = p;
+      try {
+        if (p >= 0.998) { en.inst.render(1); en.canvas.style.visibility = "hidden"; }
+        else { if (en.canvas.style.visibility === "hidden") en.canvas.style.visibility = "visible"; en.inst.render(p); }
+      } catch { procUnmount(it.id); failOpen(it.id); }
+    };`;
+  }
 
   return `
   // 3. PortForYow Shared Motion Runtime (Single-Source Kernel, Channel-Composited & Reduced-Motion Safe)
@@ -103,6 +248,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     const waitingBySec = new Map();
     const offscreen = new Set();
     let rafId = null;
+${proceduralBootstrapCode}
 
     const ensureSaved = (el) => {
       let s = savedMap.get(el);
@@ -121,7 +267,13 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
         K.restoreInlineStyles(el, s);
         return;
       }
-      const kernelRuns = runs.map((r) => ({
+      const cssRuns = [];
+      for (const r of [...runs]) {
+        if (r.it.k === "procedural") procRender(r.it, el, r.prog);
+        else cssRuns.push(r);
+      }
+      if (cssRuns.length === 0) return;
+      const kernelRuns = cssRuns.map((r) => ({
         bindingId: r.it.id,
         triggerType: r.it.trig.type,
         priority: r.it.pri,
@@ -150,7 +302,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
           if (r.pausedAt !== null) { r.t0 += now - r.pausedAt; r.pausedAt = null; }
           const res = K.resolveProgress(now - r.t0, r.dur, r.del, r.iter, r.dir);
           r.prog = res.progress;
-          if (res.finished) { r.done = true; done.push(r.it); if (r.fill === "none" || r.fill === "backwards") runs.splice(i, 1); }
+          if (res.finished) { r.done = true; done.push(r.it); if (r.it.k === "procedural") { runs.splice(i, 1); procComplete(r.it.id); } else if (r.fill === "none" || r.fill === "backwards") runs.splice(i, 1); }
           else more = true;
         }
         renderEl(el);
@@ -160,6 +312,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     };
 
     const failOpen = (id) => {
+      procUnmount(id);
       const it = itemById.get(id), el = elById.get(id);
       if (el) {
         const list = runsByEl.get(el);
@@ -179,6 +332,8 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
         const mob = isMobile ? it.mob : null;
         const iter = (mob && mob.timing && mob.timing.iterations) || it.tim.iter;
         if (reduced && (it.rm === "disable" || it.rm === "instant" || iter === "infinite" || it.trig.type === "loop")) return;
+        const initProg = (it.tim.dir === "reverse" || it.tim.dir === "alternate-reverse") ? 1 : 0;
+        if (it.k === "procedural") { procRender(it, el, initProg); return; }
         let intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
         let tracks = it.tr.filter((t) => !isClipProp(t.property));
         if (!tracks.some((t) => t.property === "opacity")) tracks = tracks.concat([{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]);
@@ -216,8 +371,9 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
         let tracks = it.tr;
         const cont = it.trig.type === "loop" || iter === "infinite";
         if (reduced) {
-          if (it.rm === "disable" || cont || it.trig.type === "scrollProgress") { if (isSecEnt) releaseSecChildren(it.tid); for (const cid of it.deps) startById(cid); return; }
-          if (it.rm === "instant") { dur = 1; del = 0; iter = 1; intr = 0; tracks = tracks.filter((t) => t.property === "opacity"); }
+          if (it.rm === "disable" || cont || it.trig.type === "scrollProgress" || (it.k === "procedural" && it.rm === "instant")) { procUnmount(id); if (isSecEnt) releaseSecChildren(it.tid); for (const cid of it.deps) startById(cid); return; }
+          if (it.k === "procedural") { dur = Math.min(260, dur); del = Math.min(120, del); iter = 1; intr = 0; }
+          else if (it.rm === "instant") { dur = 1; del = 0; iter = 1; intr = 0; tracks = tracks.filter((t) => t.property === "opacity"); }
           else { dur = Math.min(180, dur); del = Math.min(120, del); iter = 1; intr = 0; tracks = [{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]; }
         }
         const now = performance.now();
@@ -229,13 +385,14 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
         list.push(run);
         runsByEl.set(el, list);
         if (isSecEnt) releaseSecChildren(it.tid);
-        if (dur <= 1 && del === 0) { run.prog = 1; run.done = true; renderEl(el); for (const cid of it.deps) startById(cid); return; }
+        if (dur <= 1 && del === 0) { run.prog = 1; run.done = true; if (it.k === "procedural") { const ri = list.indexOf(run); if (ri >= 0) list.splice(ri, 1); procComplete(id); } else renderEl(el); for (const cid of it.deps) startById(cid); return; }
         renderEl(el);
         sched();
       } catch { failOpen(id); }
     };
 
     const stopById = (id) => {
+      procUnmount(id);
       const el = elById.get(id); if (!el) return;
       const list = runsByEl.get(el); if (!list) return;
       const i = list.findIndex((x) => x.it.id === id);

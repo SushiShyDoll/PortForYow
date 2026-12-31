@@ -34,6 +34,9 @@ import "./motion-library.css";
 const AdvancedKeyframeTimeline = lazy(
   () => import("@/features/editor/motion/AdvancedKeyframeTimeline")
 );
+const ProceduralParamsPanel = lazy(
+  () => import("@/features/editor/motion/ProceduralParamsPanel")
+);
 
 const EASING_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "silk-out", label: "Silk Out" },
@@ -101,6 +104,7 @@ export default function MotionInspectorSection({
   const device = useEditorStore((s) => s.device);
   const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
   const selectedMotionBindingId = useEditorStore((s) => s.selectedMotionBindingId);
+  const pickingMotionOriginBindingId = useEditorStore((s) => s.pickingMotionOriginBindingId);
   const copiedMotions = useEditorStore((s) => s.copiedMotions);
 
   const updateMotionBinding = useEditorStore((s) => s.updateMotionBinding);
@@ -114,6 +118,7 @@ export default function MotionInspectorSection({
   const pasteMotionsToTarget = useEditorStore((s) => s.pasteMotionsToTarget);
   const resolvePendingMotionConflict = useEditorStore((s) => s.resolvePendingMotionConflict);
   const setSelectedMotionBindingId = useEditorStore((s) => s.setSelectedMotionBindingId);
+  const setPickingMotionOriginBindingId = useEditorStore((s) => s.setPickingMotionOriginBindingId);
   const requestMotionPreview = useEditorStore((s) => s.requestMotionPreview);
   const clearMotionScrub = useEditorStore((s) => s.clearMotionScrub);
   const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
@@ -134,7 +139,7 @@ export default function MotionInspectorSection({
 
   const targetBindings = useMemo(() => {
     const merged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
-    return merged.filter((b) => b.targetId === targetId && b.kind !== "procedural");
+    return merged.filter((b) => b.targetId === targetId);
   }, [motions, elementOverrides, device, targetId]);
 
   const [selectedBindingId, setSelectedBindingId] = useState<string | null>(
@@ -264,6 +269,8 @@ export default function MotionInspectorSection({
         timing: fresh.timing,
         tracks: fresh.tracks,
         reducedMotion: fresh.reducedMotion,
+        ...(fresh.effectParams ? { effectParams: fresh.effectParams } : {}),
+        ...(fresh.effectSeed !== undefined ? { effectSeed: fresh.effectSeed } : {}),
       },
       true
     );
@@ -272,7 +279,41 @@ export default function MotionInspectorSection({
   const handleRemoveActive = (binding: MotionBinding) => {
     if (locked) return;
     clearMotionScrub();
+    if (pickingMotionOriginBindingId === binding.id) {
+      setPickingMotionOriginBindingId(null);
+    }
     removeMotionBinding(binding.id, targetId);
+  };
+
+  const handleProceduralParamChange = (
+    key: string,
+    value: number | string | boolean,
+    record: boolean
+  ) => {
+    if (!activeBinding || locked) return;
+    const nextParams = { ...(activeBinding.effectParams ?? {}), [key]: value };
+    applyBindingPatch(activeBinding, { effectParams: nextParams }, record);
+  };
+
+  const handleProceduralMultiParamsChange = (
+    patch: Record<string, number | string | boolean>,
+    record: boolean
+  ) => {
+    if (!activeBinding || locked) return;
+    const nextParams = { ...(activeBinding.effectParams ?? {}), ...patch };
+    applyBindingPatch(activeBinding, { effectParams: nextParams }, record);
+  };
+
+  const handleProceduralSeedChange = (seed: number, record = true) => {
+    if (!activeBinding || locked) return;
+    applyBindingPatch(activeBinding, { effectSeed: seed }, record);
+    if (record) {
+      requestMotionPreview({
+        targetId,
+        targetType,
+        bindingIds: [activeBinding.id],
+      });
+    }
   };
 
   const handleCopyAll = () => {
@@ -786,6 +827,32 @@ export default function MotionInspectorSection({
 
               {inspectorMode === "basic" ? (
                 <>
+                  {activeBinding.kind === "procedural" && activePresetDef && (
+                    <Suspense
+                      fallback={
+                        <div style={{ fontSize: "0.7rem", color: "#64748b", padding: "6px 0" }}>
+                          Loading Effect Controls...
+                        </div>
+                      }
+                    >
+                      <ProceduralParamsPanel
+                        binding={activeBinding}
+                        preset={activePresetDef}
+                        mode="basic"
+                        locked={locked}
+                        onChangeParam={handleProceduralParamChange}
+                        onChangeMultiParams={handleProceduralMultiParamsChange}
+                        onChangeSeed={handleProceduralSeedChange}
+                        isCanvasOriginPicking={pickingMotionOriginBindingId === activeBinding.id}
+                        onEnableCanvasOriginPick={() =>
+                          setPickingMotionOriginBindingId(
+                            pickingMotionOriginBindingId === activeBinding.id ? null : activeBinding.id
+                          )
+                        }
+                      />
+                    </Suspense>
+                  )}
+
                   {/* Trigger */}
                   <label className="select-field">
                     <span>Trigger</span>
@@ -1029,6 +1096,23 @@ export default function MotionInspectorSection({
                     </div>
                   }
                 >
+                  {activeBinding.kind === "procedural" && activePresetDef && (
+                    <ProceduralParamsPanel
+                      binding={activeBinding}
+                      preset={activePresetDef}
+                      mode="advanced"
+                      locked={locked}
+                      onChangeParam={handleProceduralParamChange}
+                      onChangeMultiParams={handleProceduralMultiParamsChange}
+                      onChangeSeed={handleProceduralSeedChange}
+                      isCanvasOriginPicking={pickingMotionOriginBindingId === activeBinding.id}
+                      onEnableCanvasOriginPick={() =>
+                        setPickingMotionOriginBindingId(
+                          pickingMotionOriginBindingId === activeBinding.id ? null : activeBinding.id
+                        )
+                      }
+                    />
+                  )}
                   <AdvancedKeyframeTimeline
                     binding={activeBinding}
                     targetId={targetId}

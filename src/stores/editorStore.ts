@@ -305,6 +305,7 @@ export interface EditorStoreState {
   recentMotionPresetIds: string[];
   motionLibraryTargetFilter: MotionLibraryTargetFilter;
   selectedMotionBindingId: string | null;
+  pickingMotionOriginBindingId: string | null;
   isEmbed: boolean;
   launcherOpen: boolean;
   launcherScreen: LauncherScreen;
@@ -427,6 +428,7 @@ export interface EditorStoreState {
   setMotionScrubRequest: (req: MotionScrubRequest | null) => void;
   clearMotionScrub: () => void;
   setMotionLibraryTargetFilter: (filter: MotionLibraryTargetFilter) => void;
+  setPickingMotionOriginBindingId: (bindingId: string | null) => void;
   recordRecentMotionPreset: (presetId: string) => void;
 
   // Atomic Multi-Selection Actions (Single Undo Step)
@@ -517,6 +519,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   recentMotionPresetIds: loadRecentMotions(),
   motionLibraryTargetFilter: "all",
   selectedMotionBindingId: null,
+  pickingMotionOriginBindingId: null,
   isEmbed: false,
   launcherOpen: true,
   launcherScreen: "choices",
@@ -1365,7 +1368,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     const existing = s.motions.bindings.find((b) => b.id === id);
     if (!existing) return false;
-    if (isElementLockedInState(s, existing.targetId)) return false;
+    if (
+      isTargetLockedInState(
+        s,
+        existing.targetId,
+        existing.targetType === "section" ? "section" : "component"
+      )
+    ) {
+      return false;
+    }
     const candidate: MotionBinding = {
       ...deepClone(existing),
       ...deepClone(patch),
@@ -1911,6 +1922,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
   clearMotionScrub: () => set({ motionScrubRequest: null }),
   setMotionLibraryTargetFilter: (motionLibraryTargetFilter) => set({ motionLibraryTargetFilter }),
+  setPickingMotionOriginBindingId: (pickingMotionOriginBindingId) =>
+    set({ pickingMotionOriginBindingId }),
   recordRecentMotionPreset: (presetId) => {
     if (!presetId) return;
     set((s) => {
