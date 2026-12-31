@@ -1,6 +1,6 @@
 # PortForYow — Pre-Launch Operational & Security Checklist
 
-**Status:** Active Tracking Document (Phase 2 Closure Baseline — `feat/component-customization`)
+**Status:** Active Tracking Document (Phase 4 Closure Baseline — `feat/component-customization`)
 **Constraint:** Zero-Budget MVP (`$0/month` recurring infrastructure spend) with single hosted Supabase Free project (`andshonhztmlimdgpmmh`) and private Cloudflare R2 storage.
 
 This checklist records every remaining operational, security, and verification task that MUST be completed before opening a controlled 20-user private beta or cutting over production hosting to Cloudflare Workers.
@@ -57,20 +57,28 @@ This checklist records every remaining operational, security, and verification t
 
 ---
 
-## 5. Worker Per-Request CPU Optimization & Remaining Tail-Jitter Risk *(Optimized — Monitor During Beta)*
+## 5. Worker Per-Request CPU Optimization & Pre-Beta Performance Hardening *(Hardening Required Before Beta)*
 
 - **Completed Pre-Phase 3 Optimization (`portforyow-app-staging` version `3fd23a30`):**
   - Added UTC-day-scoped SigV4 `kSigning` `CryptoKey` cache in `worker/storage/sigV4.ts` (SHA-256 credential isolation, strict UTC midnight expiration, bounded to 8 entries).
   - Coalesced per-request R2 operation metrics in `worker/index.ts` (eliminated 4 redundant HTTPS TLS round-trips per `finalize`).
   - Eliminated redundant post-finalize `getAssetById` fetch, batched `sign-read` into 1 PostgREST `id=in.(...)` query, and replaced Worker `zod` validators with strict zero-dependency guards (Worker bundle shrunk **11.5x**: `833.30 KiB` → **`72.69 KiB`** / `17.30 KiB` gzip).
-- **Measured Live Staging Telemetry (20 requests: 1 cold + 4 warm cycles, `outcome: "ok"` on `20/20`, `0` `exceededCpu`):**
-  - `POST /api/v1/assets/upload-url`: Cold **`4 ms`**, Warm **`1–2 ms`** (median **`2 ms`**, down from `11 ms`) — **meets `7 ms` headroom target**.
-  - `GET /api/v1/assets/:id/url`: Cold **`5 ms`**, Warm **`2–5 ms`** (median **`2 ms`**, down from `9 ms`) — **meets `7 ms` headroom target**.
-  - `POST /api/v1/assets/sign-read` (1–5 assets batched): Cold **`6 ms`**, Warm **`2–13 ms`** (median **`6 ms`**, 5-asset batch **`5 ms`**, down from `13 ms` for 1 asset) — **median meets `7 ms` target**.
-  - `POST /api/v1/assets/:id/finalize` (`200 OK`): Cold **`8 ms`**, Warm **`4–12 ms`** (median **`8 ms`**, warm best **`4 ms`**, down from `18.5 ms`).
-- **Remaining Performance Risk (Documented — Do Not Delay Phase 3):**
-  - Multi-hop `finalize` (`head` + `getRange` + binary validation + `copy` + `delete` + PostgREST RPC + usage read + SigV4 sign) and occasional TLS/GC jitter on `sign-read` can still spike to `9–13 ms` on ~10–20% of invocations.
-  - **Pre-Beta Realistic Load Verification Required:** Before opening the 20-user beta, benchmark realistic `POST /api/v1/assets/sign-read` batch sizes (**10, 20, and 30 assets** representing a full image-rich portfolio reload) alongside concurrent `finalize` requests under `wrangler tail --env staging --format json`. While Cloudflare Workers Free tolerated short `9–13 ms` bursts (`outcome: "ok"` on 20/20 requests), monitor for `exceededCpu` under realistic batch sizes. If tail spikes trigger `exceededCpu`, combine `finalize` + `getUserStorageUsage` into the single `p2_finalize_asset_upload` SQL RPC or activate the trigger-driven `$5/month` Cloudflare Workers Paid tier (requires explicit owner approval).
+- **Phase 4 Controlled Live Staging Telemetry (`portforyow-app-staging` version `a586baae`, `wrangler tail --format json`, `0` `exceededCpu` errors):**
+  - `GET /api/v1/health` (`n=3`): **0 ms** median (`0–1 ms` CPU, `0–1 ms` wall).
+  - `GET /api/v1/assets` (`n=3`): **8 ms** median (`4–9 ms` CPU, `124–619 ms` wall).
+  - `POST /api/v1/assets/sign-read` (**10 assets**, `n=5`): **7 ms** median (`5–13 ms` CPU, `206–265 ms` wall).
+  - `POST /api/v1/assets/sign-read` (**20 assets**, `n=5`): **6 ms** median (`4–13 ms` CPU; earlier cold burst `20 ms`, `399–659 ms` wall).
+  - `POST /api/v1/assets/sign-read` (**30 assets**, `n=5`): **5 ms** median (`4–8 ms` CPU, `179–456 ms` wall).
+  - `POST /api/v1/assets/upload-url` (`n=1`, 68 B PNG): **11 ms** CPU (`182 ms` wall).
+  - `POST /api/v1/assets/:id/finalize` (`n=1`, 68 B PNG): **18 ms** CPU (`1,243 ms` wall).
+- **Pre-Beta Performance Hardening Requirement (Mandatory Before 20-User Beta):**
+  - While warm batched `sign-read` (10–30 assets) stayed well within budget (`5–7 ms` median CPU) and Cloudflare Workers Free tolerated occasional `11–20 ms` edge bursts without `1102 exceededCpu`, `upload-url` (`11 ms`), `finalize` (`18 ms`), and cold/JWKS spikes on `sign-read` (`13–20 ms`) exceed the 10 ms Free-plan CPU guideline.
+  - Furthermore, Phase 4 staging benchmarks used tiny disposable payloads (`68 B` PNGs, `~5 KB` WebMs) and small sample sizes (`n=1` for `upload-url`/`finalize`, `n=5` for `sign-read`).
+  - **Required Pre-Beta Verification & Hardening Steps:**
+    1. Run a larger-sample (`n >= 30` cold + warm requests per endpoint) staging benchmark using **representative asset sizes** (2–8 MB JPEG/WebP images and 5–20 MB MP4/WebM direct videos) alongside concurrent `upload-url`, `finalize`, and 10/20/30-asset `sign-read` traffic.
+    2. Reduce Worker CPU overhead in `finalize` and `upload-url` before considering paid plans (e.g., fold `getUserStorageUsage` into `p2_finalize_asset_upload`, minimize JSON serialization/cloning and PostgREST round-trips, and verify warm JWKS cache hit rate).
+    3. Keep Cloudflare Workers Free during pre-beta; only activate Cloudflare Workers Paid (`$5/month`) with explicit owner approval if hardened `finalize`/`upload-url`/`sign-read` still triggers `exceededCpu` under representative beta load.
+  - **Usage Accounting Note:** Application-level test counters in `public.platform_controls` (`r2_class_a_ops_month`, `r2_class_b_ops_month`) were reset to `0` after staging cleanup, while **actual Cloudflare R2 provider consumption** during Phase 4 staging (`80` Class A ops, `1,225` Class B ops, `18,189 B` peak disposable uploads — `0.008%` / `0.012%` of Free Tier monthly allowances) remains permanently recorded in Cloudflare's provider billing/analytics dashboard and must always be tracked independently from app-level counters.
 
 ---
 
@@ -85,11 +93,9 @@ This checklist records every remaining operational, security, and verification t
 
 ---
 
-## 7. Portfolio `asset_references` Automatic Sync *(Scheduled for Phase 3/4 Persistence)*
+## 7. Portfolio `asset_references` Automatic Sync *(Completed & Verified Live in Phase 3/4)*
 
-- **Current Status:** `public.portfolios.data` stores only durable `pf-asset://<uuid>` references (verified live — zero expiring SigV4 URLs, zero Base64 blobs). The `public.asset_references` table and `409 ASSET_IN_USE` deletion guard are deployed and verified live, but Studio `saveToCloud()` does not yet automatically upsert/prune `public.asset_references` rows on every portfolio save.
-- **Required Steps:**
-  1. Wire `syncPortfolioAssetReferences(portfolioId, assetIds)` into the Phase 3/4 save pipeline (server-verified RPC or Worker save endpoint) so `409 ASSET_IN_USE` automatically protects every asset referenced by saved drafts, version snapshots, and published snapshots.
+- **Current Status:** `p3_save_portfolio_with_assets` atomically validates asset ownership and synchronizes `public.asset_references` on every save, and `isAtomicSaveRpcEnabled()` automatically activates whenever `VITE_ENABLE_R2_ASSETS=true`. Verified live in Phase 4 staging (`409 ASSET_IN_USE` blocked deletion of referenced PNGs in both the Asset Library UI and Worker API).
 
 ---
 
