@@ -296,5 +296,74 @@ describe("Checkpoint 5.3.1 — Preview Scroll-Reveal, Parent-Child Gating, Stagg
     expect(exportedJs).toContain("STAGGER_MAP");
     expect(exportedJs).toContain(targetSec.id);
     expect(exportedJs).toContain("pendingSecReveals");
+    expect(exportedJs).toContain("reconcileVisible");
+  });
+
+  it("QA-001/002/003/006/013: keeps Silk Curtain pre-reveal clip-free, clears identity clipPath & filter, and fails open on missing afterMotion DOM targets", async () => {
+    const { MOTION_CORE_KERNEL } = await import("@/engines/motion/runtime/sharedMotionKernel");
+
+    // QA-002 & QA-003: At progress=1 (0% inset, 0px blur), composeRuns omits clipPath and filter (never pins inset(0%) or filter:none)
+    const composedEnd = MOTION_CORE_KERNEL.composeRuns([
+      {
+        bindingId: "b_silk",
+        triggerType: "onEnterViewport",
+        priority: 0,
+        orderIndex: 0,
+        progress: 1,
+        defaultEasingCss: "linear",
+        intensityScale: 1,
+        tracks: [
+          { property: "clipInsetBottom", keyframes: [[0, 100, ""], [1, 0, ""]] },
+          { property: "blur", keyframes: [[0, 10, ""], [1, 0, ""]] },
+          { property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] },
+        ],
+      },
+    ]);
+    expect(composedEnd.clipPath).toBeUndefined();
+    expect(composedEnd.filter).toBeUndefined();
+    expect(composedEnd.opacity).toBe("1");
+
+    // QA-013: steps(4, start) steps immediately at t > 0
+    expect(MOTION_CORE_KERNEL.evalEase("steps(4, start)", 0.1)).toBe(0.25);
+    expect(MOTION_CORE_KERNEL.evalEase("steps(4, end)", 0.1)).toBe(0);
+
+    // QA-001: With IntersectionObserver present, Silk Curtain pre-reveal holds opacity:0 WITHOUT clip-path:inset(0% 0% 100% 0%)
+    class StubIO implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "0px";
+      readonly thresholds = [0];
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    }
+    globalThis.IntersectionObserver = StubIO as unknown as typeof IntersectionObserver;
+
+    const root = document.createElement("div");
+    root.className = "pf-canvas";
+    root.innerHTML = `<div class="pf-section-wrap" data-sec-id="sec_silk"><h1 data-el-id="sec_silk__h1">Zen</h1></div>`;
+    document.body.appendChild(root);
+
+    const silk = createMotionBindingFromPreset("section-silk-curtain", "sec_silk", {
+      id: "m_silk",
+      targetType: "section",
+    })!;
+    // QA-006: Binding depending on a missing DOM element must auto-demote to onEnterViewport (never deadlock)
+    const orphanPred = createMotionBindingFromPreset("fade-in", "missing_el", { id: "m_missing" })!;
+    const dependent = createMotionBindingFromPreset("fade-in", "sec_silk__h1", { id: "m_dep" })!;
+    dependent.trigger = { type: "afterMotion", afterMotionId: "m_missing" };
+
+    const ctrl = mountMotionRuntime(root, [silk, orphanPred, dependent], {
+      device: "desktop",
+      reducedMotion: false,
+    });
+    try {
+      const secEl = root.querySelector<HTMLElement>('[data-sec-id="sec_silk"]')!;
+      expect(secEl.style.opacity).toBe("0");
+      expect(secEl.style.clipPath).toBe(""); // Clip-free while waiting for IO!
+    } finally {
+      ctrl.destroy();
+      root.remove();
+    }
   });
 });

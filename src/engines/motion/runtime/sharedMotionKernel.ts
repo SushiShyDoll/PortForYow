@@ -121,9 +121,13 @@ export function createMotionCoreKernel(): MotionCoreKernel {
       /^cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)$/
     );
     if (cb) return bezier(t, Number(cb[1]), Number(cb[2]), Number(cb[3]), Number(cb[4]));
-    const st = css.match(/^steps\(\s*(\d+)/);
+    const st = css.match(/^steps\(\s*(\d+)(?:\s*,\s*([a-z-]+))?\s*\)/i);
     if (st) {
       const count = Math.max(1, Number(st[1]));
+      const jump = (st[2] || "end").toLowerCase();
+      if (jump === "start" || jump === "jump-start") {
+        return t <= 0 ? 0 : Math.min(1, Math.ceil(t * count) / count);
+      }
       return Math.min(1, Math.floor(t * count) / count);
     }
     return t;
@@ -295,8 +299,8 @@ export function createMotionCoreKernel(): MotionCoreKernel {
     if (typeof merged.opacity === "number") {
       out.opacity = String(Number((Math.max(0, Math.min(100, merged.opacity)) / 100).toFixed(4)));
     }
-    if (typeof merged.blur === "number") {
-      out.filter = merged.blur > 0.01 ? "blur(" + merged.blur + "px)" : "none";
+    if (typeof merged.blur === "number" && merged.blur > 0.01) {
+      out.filter = "blur(" + merged.blur + "px)";
     }
     if (typeof merged.radius === "number") {
       out.borderRadius = Math.max(0, merged.radius) + "px";
@@ -307,11 +311,13 @@ export function createMotionCoreKernel(): MotionCoreKernel {
       merged.clipInsetBottom !== undefined ||
       merged.clipInsetLeft !== undefined
     ) {
-      const ct = typeof merged.clipInsetTop === "number" ? merged.clipInsetTop : 0;
-      const cr = typeof merged.clipInsetRight === "number" ? merged.clipInsetRight : 0;
-      const cb = typeof merged.clipInsetBottom === "number" ? merged.clipInsetBottom : 0;
-      const cl = typeof merged.clipInsetLeft === "number" ? merged.clipInsetLeft : 0;
-      out.clipPath = "inset(" + ct + "% " + cr + "% " + cb + "% " + cl + "%)";
+      const ct = Math.max(0, Math.min(100, typeof merged.clipInsetTop === "number" ? merged.clipInsetTop : 0));
+      const cr = Math.max(0, Math.min(100, typeof merged.clipInsetRight === "number" ? merged.clipInsetRight : 0));
+      const cb = Math.max(0, Math.min(100, typeof merged.clipInsetBottom === "number" ? merged.clipInsetBottom : 0));
+      const cl = Math.max(0, Math.min(100, typeof merged.clipInsetLeft === "number" ? merged.clipInsetLeft : 0));
+      if (ct > 0.01 || cr > 0.01 || cb > 0.01 || cl > 0.01) {
+        out.clipPath = "inset(" + ct + "% " + cr + "% " + cb + "% " + cl + "%)";
+      }
     }
     if (typeof merged.color === "string") out.color = merged.color;
     if (typeof merged.bgColor === "string") out.backgroundColor = merged.bgColor;

@@ -241,6 +241,10 @@ export default function MotionInspectorSection({
     const nextTiming = {
       ...activeBinding.timing,
       iterations: checked ? ("infinite" as const) : 1,
+      direction:
+        !checked && (activeBinding.timing.direction === "alternate" || activeBinding.timing.direction === "alternate-reverse")
+          ? ("normal" as const)
+          : activeBinding.timing.direction,
     };
     applyBindingPatch(activeBinding, { trigger: nextTrigger, timing: nextTiming }, true);
   };

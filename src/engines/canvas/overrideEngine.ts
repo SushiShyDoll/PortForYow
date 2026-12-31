@@ -257,10 +257,11 @@ export function serializeOverrideRules(
       if (ov.z != null && Number.isFinite(ov.z)) decls.push(`z-index:${Math.round(ov.z)}!important`);
       if (ov.width != null && Number.isFinite(ov.width) && ov.width > 0) decls.push(`width:${ov.width}px!important;box-sizing:border-box`);
       if (ov.height != null && Number.isFinite(ov.height) && ov.height > 0) decls.push(`height:${ov.height}px!important;box-sizing:border-box`);
+      const imp = hasAnim ? "" : "!important";
       const safeColor = sanitizeCssColor(ov.color);
-      if (safeColor) decls.push(`color:${safeColor}!important`);
+      if (safeColor) decls.push(`color:${safeColor}${imp}`);
       const safeBg = sanitizeCssColor(ov.bg);
-      if (safeBg) decls.push(`background:${safeBg}!important`);
+      if (safeBg) decls.push(`background:${safeBg}${imp}`);
       const safeBorder = sanitizeCssColor(ov.border);
       if (safeBorder) {
         const safeBorderStyle = /^(solid|dashed|dotted|double|none)$/i.test(ov.borderStyle || "")
@@ -275,7 +276,7 @@ export function serializeOverrideRules(
       const safeShadow = sanitizeCssValue(ov.shadow);
       if (ov.corners) {
         const cornerCss = computeCornerCss(ov.corners);
-        decls.push(`border-radius:${cornerCss.borderRadius}!important`);
+        decls.push(`border-radius:${cornerCss.borderRadius}${imp}`);
         if (cornerCss.clipPath) {
           decls.push(`clip-path:${cornerCss.clipPath}!important`);
         }
@@ -284,7 +285,7 @@ export function serializeOverrideRules(
         }
         if (cornerCss.hasBevel && safeShadow) {
           const ds = sanitizeCssValue(boxShadowToDropShadow(safeShadow));
-          if (ds) decls.push(`filter:${ds}!important`);
+          if (ds) decls.push(`filter:${ds}${imp}`);
         } else if (safeShadow) {
           decls.push(`box-shadow:${safeShadow}!important`);
         }
@@ -297,7 +298,7 @@ export function serializeOverrideRules(
         if (zenInnerCss.clipPath) zenInnerDecls.push(`clip-path:${zenInnerCss.clipPath}!important`);
         extraIconCornerRule = `\n.pf-canvas [data-el-id="${id}"].free-el-icon > .pf-app-icon-link{${frameDecls}}\n.pf-canvas .zen-portrait-frame[data-el-id="${id}"] > img{${zenInnerDecls.join(";")}}\n.pf-canvas :is(${IMAGE_FRAME_WRAPPER_SELECTORS}):has(> img[data-el-id="${id}"]){${frameDecls}}`;
       } else {
-        if (ov.radius != null && Number.isFinite(ov.radius)) decls.push(`border-radius:${ov.radius}px!important`);
+        if (ov.radius != null && Number.isFinite(ov.radius)) decls.push(`border-radius:${ov.radius}px${imp}`);
         if (safeShadow) decls.push(`box-shadow:${safeShadow}!important`);
       }
       if (ov.opacity != null && ov.opacity !== 100) {

@@ -528,7 +528,7 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     description: "Horizontal sweep entrance suited to editorial spreads and galleries.",
     targetType: "section",
     sectionCategory: "reveal",
-    primitive: "clip-mask",
+    primitive: "optical-compositor",
     implemented: true,
     plannedCheckpoint: "5.2",
     collections: ["organic-artistic", "retro-y2k"],

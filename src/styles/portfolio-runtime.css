@@ -102,6 +102,21 @@ button, input, textarea, select {
   min-height: 700px;
 }
 
+/* Portable section positioning & non-destructive procedural motion overlay host */
+.pf-section-wrap {
+  position: relative;
+}
+
+.pf-motion-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 18;
+  display: block;
+}
+
 /* Font Pairings on Portfolio Canvas */
 .pf-canvas[data-font="editorial"] {
   --pf-font-body: "Montserrat", "Plus Jakarta Sans", sans-serif;

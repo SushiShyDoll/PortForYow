@@ -820,6 +820,9 @@ export function PortfolioCanvas({
         }
       };
 
+      // Always destroy any active Edit-mode scrub pose BEFORE capturing saved styles for one-shot preview (QA-008)
+      editScrubCtrlRef.current?.destroy();
+      editScrubCtrlRef.current = null;
       editTempPreviewCtrlRef.current?.destroy();
       editTempPreviewCtrlRef.current = mountMotionRuntime(canvasRef.current, oneShotBindings, {
         device: storeSnap.device,
