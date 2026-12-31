@@ -4,10 +4,7 @@ import {
   type MeyuAnimation,
   type MeyuPose,
 } from "@/components/common/MeyuMascot";
-import {
-  regexMeyuProvider,
-  type MeyuCommandProvider,
-} from "@/features/meyu/regexCommandParser";
+import type { MeyuCommandProvider } from "@/features/meyu/regexCommandParser";
 import { useEditorStore } from "@/stores/editorStore";
 
 interface ChatMessage {
@@ -67,7 +64,7 @@ interface MeyuAssistantPanelProps {
  * Renders the pinned bottom-right Meyu cutout stage inside `.right-panel-meyu`
  * AND the expandable Meyu AI chat panel — matching legacy `studio.html` / `studio.css`.
  */
-export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssistantPanelProps) {
+export function MeyuAssistantPanel({ provider }: MeyuAssistantPanelProps) {
   const undo = useEditorStore((s) => s.undo);
 
   const [open, setOpen] = useState(false);
@@ -129,7 +126,9 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
     setStatus("Meyu is sketching changes...");
 
     await new Promise((r) => window.setTimeout(r, 240));
-    const reply = await provider.processPrompt(clean);
+    const activeProvider =
+      provider ?? (await import("@/features/meyu/regexCommandParser")).regexMeyuProvider;
+    const reply = await activeProvider.processPrompt(clean);
 
     setThinking(false);
     setMessages((prev) => [

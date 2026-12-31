@@ -1,9 +1,8 @@
-import { useState, type DragEvent } from "react";
+import { lazy, Suspense, useState, type DragEvent } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import { ComponentRegistry } from "@/domain/registry/componentRegistry";
 import { TemplateRegistry } from "@/domain/registry/templateRegistry";
 import {
-  ANIMATION_PRESETS,
   APP_ICON_LIST,
   resolveAppIconVisual,
   type IconColorMode,
@@ -14,6 +13,8 @@ import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { FONT_CATALOG, PALETTES } from "@/features/portfolios/palettes";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
 import type { PaletteKey, PortfolioTemplate } from "@/types/template";
+
+const MotionLibraryPanel = lazy(() => import("@/features/editor/motion/MotionLibraryPanel"));
 
 const TEMPLATE_CATALOG = TemplateRegistry.listPublic();
 const SECTION_CATEGORIES = ComponentRegistry.listSectionDrawerCategories();
@@ -132,9 +133,6 @@ export function StudioLeftDrawer() {
   const openLauncher = useEditorStore((s) => s.openLauncher);
   const generateSurprisePortfolio = useEditorStore((s) => s.generateSurprisePortfolio);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
-  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
-  const setElementOverride = useEditorStore((s) => s.setElementOverride);
-  const showToast = useEditorStore((s) => s.showToast);
 
   const [sectionQuery, setSectionQuery] = useState("");
   const [tplFilter, setTplFilter] = useState<"all" | "editorial" | "dev" | "creative">("all");
@@ -586,79 +584,20 @@ export function StudioLeftDrawer() {
           </section>
         )}
 
-        {/* 4. ANIMATE (Grouped cleanly by Entrance vs Emphasis) */}
+        {/* 4. MOTION LIBRARY (Lazy-loaded Phase 5.2 Visual Motion Library) */}
         {activePanel === "animate" && (
-          <section className="drawer-section active" id="panel-animate">
-            <div className="drawer-header" style={{ marginBottom: 12 }}>
-              <h3>Motion &amp; Animations</h3>
-              <p>Click any component on your canvas, then pick a motion preset below.</p>
-            </div>
-
-            {(["Entrance", "Emphasis"] as const).map((group) => {
-              const items = ANIMATION_PRESETS.filter(
-                (p) => p.category === group && p.id !== "none"
-              );
-              return (
-                <div key={group} className="control-group" style={{ marginBottom: 14 }}>
-                  <label className="control-label">
-                    {group === "Entrance" ? "Entrance Effects" : "Continuous Motion"}
-                  </label>
-                  <div className="sec-cat-items">
-                    {items.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="catalog-item"
-                        onClick={() => {
-                          if (selectedElementIds.length === 0) {
-                            showToast({
-                              pose: "encouraging",
-                              tone: "info",
-                              title: "Select a component first",
-                              message: "Click any component on the canvas or in the right Component Tree.",
-                            });
-                            return;
-                          }
-                          selectedElementIds.forEach((id, idx) => {
-                            setElementOverride(
-                              id,
-                              { anim: { name: preset.id, duration: 0.7, delay: 0 } },
-                              idx === selectedElementIds.length - 1
-                            );
-                          });
-                        }}
-                      >
-                        <span className="cat-icon" style={{ display: "grid", placeItems: "center" }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="15" cy="12" r="5" />
-                            <path d="M2 12h6M5 8h3M5 16h3" />
-                          </svg>
-                        </span>
-                        <div>
-                          <strong>{preset.name}</strong>
-                          <small>{group === "Entrance" ? "Plays on reveal" : "Subtle ambient motion"}</small>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+          <Suspense
+            fallback={
+              <section className="drawer-section active" id="panel-animate">
+                <div className="drawer-header">
+                  <h3>Motion Library</h3>
+                  <p>Loading motion presets...</p>
                 </div>
-              );
-            })}
-
-            {selectedElementIds.length > 0 && (
-              <button
-                type="button"
-                className="btn-secondary-full"
-                onClick={() => {
-                  selectedElementIds.forEach((id, idx) => {
-                    setElementOverride(id, { anim: { name: "none" } }, idx === selectedElementIds.length - 1);
-                  });
-                }}
-              >
-                Remove Animation
-              </button>
-            )}
-          </section>
+              </section>
+            }
+          >
+            <MotionLibraryPanel />
+          </Suspense>
         )}
 
         {/* 5. THEME & STYLING (Clear, Readable Sections + Full Palette Names + Actual Fonts) */}

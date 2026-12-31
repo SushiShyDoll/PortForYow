@@ -1,0 +1,767 @@
+import { useEffect, useMemo, useState } from "react";
+import { ScrubbableNumberInput } from "@/components/common/ScrubbableNumberInput";
+import {
+  findConflictsAmongBindings,
+  formatConflictProperties,
+} from "@/domain/motion/conflicts";
+import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
+import {
+  MAX_DELAY_MS,
+  MAX_DURATION_MS,
+  MAX_FINITE_ITERATIONS,
+  MIN_DURATION_MS,
+  type MotionBinding,
+  type MotionTriggerType,
+} from "@/domain/motion/types";
+import {
+  createMotionBindingFromPreset,
+  getMotionPresetById,
+} from "@/engines/motion/registry/presets";
+import { useEditorStore } from "@/stores/editorStore";
+import "./motion-library.css";
+
+const EASING_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "silk-out", label: "Silk Out" },
+  { value: "ease-out", label: "Ease Out" },
+  { value: "ease-in-out", label: "Ease In Out" },
+  { value: "ease-in", label: "Ease In" },
+  { value: "snappy", label: "Snappy" },
+  { value: "spring-soft", label: "Spring Soft" },
+  { value: "linear", label: "Linear" },
+  { value: "step-retro", label: "Step Retro" },
+];
+
+const DIRECTION_OPTIONS: Array<{
+  value: MotionBinding["timing"]["direction"];
+  label: string;
+}> = [
+  { value: "normal", label: "Normal" },
+  { value: "reverse", label: "Reverse" },
+  { value: "alternate", label: "Alternate" },
+  { value: "alternate-reverse", label: "Alt Reverse" },
+];
+
+const COMPONENT_TRIGGER_OPTIONS: Array<{ value: MotionTriggerType; label: string }> = [
+  { value: "onEnterViewport", label: "On Scroll Reveal" },
+  { value: "onLoad", label: "On Page Load" },
+  { value: "onHover", label: "On Hover" },
+  { value: "onClick", label: "On Click" },
+  { value: "onFocus", label: "On Focus" },
+  { value: "loop", label: "Continuous Loop" },
+];
+
+const SECTION_TRIGGER_OPTIONS: Array<{ value: MotionTriggerType; label: string }> = [
+  { value: "onEnterViewport", label: "On Scroll Reveal" },
+  { value: "onLoad", label: "On Page Load" },
+  { value: "loop", label: "Continuous Loop" },
+];
+
+const TRIGGER_SHORT_LABEL: Record<string, string> = {
+  onEnterViewport: "Reveal",
+  onLeaveViewport: "Exit",
+  onLoad: "Load",
+  onHover: "Hover",
+  onClick: "Click",
+  onFocus: "Focus",
+  loop: "Loop",
+  scrollProgress: "Scroll",
+  afterMotion: "Chained",
+  manual: "Manual",
+};
+
+export interface MotionInspectorSectionProps {
+  targetId: string;
+  targetType: "component" | "section";
+  locked?: boolean;
+}
+
+export default function MotionInspectorSection({
+  targetId,
+  targetType,
+  locked = false,
+}: MotionInspectorSectionProps) {
+  const motions = useEditorStore((s) => s.motions);
+  const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const device = useEditorStore((s) => s.device);
+  const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
+
+  const updateMotionBinding = useEditorStore((s) => s.updateMotionBinding);
+  const materializeLegacyMotion = useEditorStore((s) => s.materializeLegacyMotion);
+  const removeMotionBinding = useEditorStore((s) => s.removeMotionBinding);
+  const resolvePendingMotionConflict = useEditorStore((s) => s.resolvePendingMotionConflict);
+  const requestMotionPreview = useEditorStore((s) => s.requestMotionPreview);
+  const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
+  const setMotionLibraryTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
+
+  const targetBindings = useMemo(() => {
+    const merged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
+    return merged.filter((b) => b.targetId === targetId && b.kind !== "procedural");
+  }, [motions, elementOverrides, device, targetId]);
+
+  const [selectedBindingId, setSelectedBindingId] = useState<string | null>(
+    targetBindings[0]?.id ?? null
+  );
+
+  useEffect(() => {
+    if (targetBindings.length === 0) {
+      setSelectedBindingId(null);
+      return;
+    }
+    if (!selectedBindingId || !targetBindings.some((b) => b.id === selectedBindingId)) {
+      setSelectedBindingId(targetBindings[targetBindings.length - 1].id);
+    }
+  }, [targetBindings, selectedBindingId]);
+
+  const activeBinding = useMemo(
+    () => targetBindings.find((b) => b.id === selectedBindingId) ?? targetBindings[0] ?? null,
+    [targetBindings, selectedBindingId]
+  );
+
+  const conflictsById = useMemo(
+    () => findConflictsAmongBindings(targetBindings),
+    [targetBindings]
+  );
+
+  const hasPendingConflictForTarget = pendingMotionConflict?.targetId === targetId;
+
+  const isLegacySynthesized = (binding: MotionBinding) =>
+    binding.id.startsWith("legacy_anim__") &&
+    !motions.bindings.some((b) => b.id === binding.id);
+
+  const applyBindingPatch = (
+    binding: MotionBinding,
+    patch: Partial<MotionBinding>,
+    record = true
+  ) => {
+    if (locked) return;
+    if (isLegacySynthesized(binding)) {
+      const materialized: MotionBinding = {
+        ...binding,
+        ...patch,
+        id: `mot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        timing: patch.timing ? { ...binding.timing, ...patch.timing } : binding.timing,
+        trigger: patch.trigger ? { ...patch.trigger } : binding.trigger,
+      };
+      if (materializeLegacyMotion(targetId, materialized, record)) {
+        setSelectedBindingId(materialized.id);
+      }
+      return;
+    }
+    updateMotionBinding(binding.id, patch, record);
+  };
+
+  const handleOpenMotionLibrary = () => {
+    setMotionLibraryTargetFilter(targetType);
+    setActiveDrawerPanel("animate");
+  };
+
+  const handleTriggerChange = (nextType: MotionTriggerType) => {
+    if (!activeBinding) return;
+    const nextTrigger =
+      nextType === "onEnterViewport"
+        ? { type: "onEnterViewport" as const, threshold: 0.15, once: true }
+        : nextType === "onHover"
+          ? { type: "onHover" as const, touchFallback: "tap-toggle" as const }
+          : { type: nextType };
+    const nextTiming = {
+      ...activeBinding.timing,
+      iterations:
+        nextType === "loop"
+          ? ("infinite" as const)
+          : activeBinding.timing.iterations === "infinite"
+            ? 1
+            : activeBinding.timing.iterations,
+      direction:
+        nextType === "loop" && activeBinding.timing.direction === "normal"
+          ? ("alternate" as const)
+          : activeBinding.timing.direction,
+    };
+    applyBindingPatch(activeBinding, { trigger: nextTrigger, timing: nextTiming }, true);
+  };
+
+  const handleToggleInfiniteLoop = (checked: boolean) => {
+    if (!activeBinding) return;
+    const nextTrigger = checked
+      ? { type: "loop" as const }
+      : activeBinding.trigger.type === "loop"
+        ? { type: "onEnterViewport" as const, threshold: 0.15, once: true }
+        : activeBinding.trigger;
+    const nextTiming = {
+      ...activeBinding.timing,
+      iterations: checked ? ("infinite" as const) : 1,
+    };
+    applyBindingPatch(activeBinding, { trigger: nextTrigger, timing: nextTiming }, true);
+  };
+
+  const handleResetToPresetDefaults = () => {
+    if (!activeBinding || !activeBinding.presetId || locked) return;
+    const fresh = createMotionBindingFromPreset(activeBinding.presetId, targetId, {
+      id: activeBinding.id,
+      targetType,
+    });
+    if (!fresh) return;
+    applyBindingPatch(
+      activeBinding,
+      {
+        enabled: true,
+        trigger: fresh.trigger,
+        timing: fresh.timing,
+        tracks: fresh.tracks,
+        reducedMotion: fresh.reducedMotion,
+      },
+      true
+    );
+  };
+
+  const handleRemoveActive = (binding: MotionBinding) => {
+    if (locked) return;
+    removeMotionBinding(binding.id, targetId);
+  };
+
+  const triggerOptions =
+    targetType === "section" ? SECTION_TRIGGER_OPTIONS : COMPONENT_TRIGGER_OPTIONS;
+
+  const isLooping =
+    activeBinding !== null &&
+    (activeBinding.trigger.type === "loop" || activeBinding.timing.iterations === "infinite");
+
+  const activePresetDef = activeBinding?.presetId
+    ? getMotionPresetById(activeBinding.presetId)
+    : undefined;
+
+  return (
+    <div id="motionInspectorSection" data-motion-inspector="true" data-motion-target-type={targetType}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 8,
+        }}
+      >
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <label className="control-label" style={{ margin: 0 }}>
+            Motion
+          </label>
+          {targetBindings.length > 0 && (
+            <span
+              style={{
+                fontSize: "0.62rem",
+                fontWeight: 700,
+                padding: "1px 6px",
+                borderRadius: 999,
+                background: "rgba(78, 114, 118, 0.14)",
+                color: "#2F4F52",
+              }}
+            >
+              {targetBindings.length}
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          className="btn-tiny"
+          disabled={locked}
+          onClick={handleOpenMotionLibrary}
+        >
+          + Add Animation
+        </button>
+      </div>
+
+      {/* Explicit Conflict Resolution Banner (Never silently overwrites conflicting motion) */}
+      {hasPendingConflictForTarget && pendingMotionConflict && (
+        <div
+          className="pf-motion-conflict-card"
+          role="alert"
+          data-motion-conflict-banner="true"
+        >
+          <strong>Property Conflict Detected</strong>
+          <div style={{ marginTop: 3 }}>
+            <strong>{pendingMotionConflict.candidate.label || "New motion"}</strong> overlaps with{" "}
+            <strong>{pendingMotionConflict.conflictingNames.join(", ")}</strong> on{" "}
+            <em>{formatConflictProperties(pendingMotionConflict.conflictingProperties)}</em>.
+          </div>
+          <div className="pf-motion-conflict-actions">
+            <button
+              type="button"
+              className="seg-btn active"
+              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
+              onClick={() => resolvePendingMotionConflict("stack")}
+            >
+              Stack Alongside
+            </button>
+            <button
+              type="button"
+              className="seg-btn"
+              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
+              onClick={() => resolvePendingMotionConflict("replace")}
+            >
+              Replace Conflicting
+            </button>
+            <button
+              type="button"
+              className="seg-btn"
+              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
+              onClick={() => resolvePendingMotionConflict("cancel")}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {targetBindings.length === 0 ? (
+        <div
+          style={{
+            padding: "10px 10px",
+            borderRadius: 8,
+            border: "1px dashed var(--ui-border, #cbd5e1)",
+            background: "var(--ui-panel-alt, #f8fafc)",
+            fontSize: "0.72rem",
+            color: "#64748b",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+          }}
+        >
+          <span>No {targetType} motions applied.</span>
+          <button
+            type="button"
+            className="btn-tiny"
+            disabled={locked}
+            onClick={handleOpenMotionLibrary}
+          >
+            Browse
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Active Motion List */}
+          <div className="pf-motion-insp-list" data-motion-active-list="true">
+            {targetBindings.map((b) => {
+              const isSelected = b.id === activeBinding?.id;
+              const overlapProps = conflictsById[b.id];
+              const legacyTag = isLegacySynthesized(b);
+              return (
+                <div
+                  key={b.id}
+                  role="button"
+                  tabIndex={0}
+                  data-motion-binding-row={b.id}
+                  className={[
+                    "pf-motion-insp-row",
+                    isSelected ? "is-active" : "",
+                    !b.enabled ? "is-disabled" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={() => setSelectedBindingId(b.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedBindingId(b.id);
+                    }
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Enable ${b.label || b.presetId || "motion"}`}
+                    checked={b.enabled}
+                    disabled={locked}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => applyBindingPatch(b, { enabled: e.target.checked }, true)}
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontSize: "0.73rem",
+                        fontWeight: 600,
+                        color: "#1E2226",
+                      }}
+                    >
+                      <span
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {b.label || b.presetId || "Custom Motion"}
+                      </span>
+                      {legacyTag && (
+                        <span
+                          style={{
+                            fontSize: "0.56rem",
+                            fontWeight: 700,
+                            padding: "1px 4px",
+                            borderRadius: 4,
+                            background: "rgba(30,34,38,0.08)",
+                            color: "#475569",
+                          }}
+                        >
+                          Migrated
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: "0.64rem",
+                        color: "#64748b",
+                        marginTop: 1,
+                      }}
+                    >
+                      <span>{TRIGGER_SHORT_LABEL[b.trigger.type] || b.trigger.type}</span>
+                      <span>·</span>
+                      <span>{b.timing.durationMs}ms</span>
+                      {overlapProps && overlapProps.length > 0 && (
+                        <span
+                          title={`Overlaps on ${formatConflictProperties(overlapProps)}. Priority order: Hover/Click > Entrance > Loop.`}
+                          style={{
+                            color: "#B45309",
+                            fontWeight: 700,
+                          }}
+                        >
+                          · Overlaps {formatConflictProperties(overlapProps)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-tiny"
+                    aria-label={`Remove ${b.label || b.presetId || "motion"}`}
+                    title="Remove motion"
+                    disabled={locked}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveActive(b);
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Contextual Basic Controls for Selected Binding */}
+          {activeBinding && (
+            <div
+              style={{
+                padding: 10,
+                borderRadius: 9,
+                border: "1px solid var(--ui-border, #e2e8f0)",
+                background: "var(--ui-panel-alt, #f8fafc)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+              data-motion-editor-panel={activeBinding.id}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 6,
+                }}
+              >
+                <strong style={{ fontSize: "0.75rem", color: "#1E2226" }}>
+                  {activeBinding.label || activeBinding.presetId || "Motion"}
+                </strong>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    className="btn-tiny"
+                    aria-label="Preview selected motion"
+                    disabled={!activeBinding.enabled}
+                    onClick={() =>
+                      requestMotionPreview({
+                        targetId,
+                        targetType,
+                        bindingIds: [activeBinding.id],
+                      })
+                    }
+                  >
+                    ▶ Preview
+                  </button>
+                  {targetBindings.filter((b) => b.enabled).length > 1 && (
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      aria-label="Preview coordinated motions"
+                      onClick={() =>
+                        requestMotionPreview({
+                          targetId,
+                          targetType,
+                        })
+                      }
+                    >
+                      ▶ All
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Trigger */}
+              <label className="select-field">
+                <span>Trigger</span>
+                <select
+                  className="studio-select"
+                  aria-label="Motion trigger"
+                  disabled={locked}
+                  value={activeBinding.trigger.type}
+                  onChange={(e) => handleTriggerChange(e.target.value as MotionTriggerType)}
+                >
+                  {triggerOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* Duration & Delay (Reusable ScrubbableNumberInput) */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                <div className="select-field">
+                  <span>Duration</span>
+                  <ScrubbableNumberInput
+                    ariaLabel="Motion duration (ms)"
+                    value={activeBinding.timing.durationMs}
+                    min={MIN_DURATION_MS}
+                    max={MAX_DURATION_MS}
+                    step={50}
+                    shiftMultiplier={4}
+                    altMultiplier={0.2}
+                    unit="ms"
+                    compact
+                    disabled={locked}
+                    onScrubStart={() =>
+                      useEditorStore.getState().beginTransaction("Adjust Motion Duration", "inspector")
+                    }
+                    onChange={(val, isFinal) =>
+                      applyBindingPatch(
+                        activeBinding,
+                        { timing: { ...activeBinding.timing, durationMs: Math.round(val) } },
+                        isFinal
+                      )
+                    }
+                    onScrubEnd={(committed) => {
+                      if (committed) {
+                        useEditorStore
+                          .getState()
+                          .commitTransaction("Adjust Motion Duration", "inspector");
+                      } else {
+                        useEditorStore.getState().cancelTransaction();
+                      }
+                    }}
+                    onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                  />
+                </div>
+                <div className="select-field">
+                  <span>Delay</span>
+                  <ScrubbableNumberInput
+                    ariaLabel="Motion delay (ms)"
+                    value={activeBinding.timing.delayMs}
+                    min={0}
+                    max={MAX_DELAY_MS}
+                    step={50}
+                    shiftMultiplier={4}
+                    altMultiplier={0.2}
+                    unit="ms"
+                    compact
+                    disabled={locked}
+                    onScrubStart={() =>
+                      useEditorStore.getState().beginTransaction("Adjust Motion Delay", "inspector")
+                    }
+                    onChange={(val, isFinal) =>
+                      applyBindingPatch(
+                        activeBinding,
+                        { timing: { ...activeBinding.timing, delayMs: Math.round(val) } },
+                        isFinal
+                      )
+                    }
+                    onScrubEnd={(committed) => {
+                      if (committed) {
+                        useEditorStore
+                          .getState()
+                          .commitTransaction("Adjust Motion Delay", "inspector");
+                      } else {
+                        useEditorStore.getState().cancelTransaction();
+                      }
+                    }}
+                    onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                  />
+                </div>
+              </div>
+
+              {/* Easing & Direction */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                <label className="select-field">
+                  <span>Easing</span>
+                  <select
+                    className="studio-select"
+                    aria-label="Motion easing"
+                    disabled={locked}
+                    value={
+                      EASING_OPTIONS.some((o) => o.value === activeBinding.timing.easing)
+                        ? activeBinding.timing.easing
+                        : "silk-out"
+                    }
+                    onChange={(e) =>
+                      applyBindingPatch(
+                        activeBinding,
+                        { timing: { ...activeBinding.timing, easing: e.target.value } },
+                        true
+                      )
+                    }
+                  >
+                    {EASING_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="select-field">
+                  <span>Direction</span>
+                  <select
+                    className="studio-select"
+                    aria-label="Motion direction"
+                    disabled={locked}
+                    value={activeBinding.timing.direction}
+                    onChange={(e) =>
+                      applyBindingPatch(
+                        activeBinding,
+                        {
+                          timing: {
+                            ...activeBinding.timing,
+                            direction: e.target.value as MotionBinding["timing"]["direction"],
+                          },
+                        },
+                        true
+                      )
+                    }
+                  >
+                    {DIRECTION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {/* Loop & Repeat Controls */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: "0.72rem",
+                    color: "#334155",
+                    cursor: locked ? "default" : "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label="Loop continuously"
+                    checked={isLooping}
+                    disabled={locked}
+                    onChange={(e) => handleToggleInfiniteLoop(e.target.checked)}
+                  />
+                  <span>Infinite Loop</span>
+                </label>
+                {!isLooping && (
+                  <div style={{ width: 92 }}>
+                    <ScrubbableNumberInput
+                      ariaLabel="Repeat count"
+                      prefix="×"
+                      value={
+                        typeof activeBinding.timing.iterations === "number"
+                          ? activeBinding.timing.iterations
+                          : 1
+                      }
+                      min={1}
+                      max={MAX_FINITE_ITERATIONS}
+                      step={1}
+                      shiftMultiplier={5}
+                      altMultiplier={1}
+                      compact
+                      disabled={locked}
+                      onScrubStart={() =>
+                        useEditorStore
+                          .getState()
+                          .beginTransaction("Adjust Motion Repeat", "inspector")
+                      }
+                      onChange={(val, isFinal) =>
+                        applyBindingPatch(
+                          activeBinding,
+                          {
+                            timing: {
+                              ...activeBinding.timing,
+                              iterations: Math.max(1, Math.round(val)),
+                            },
+                          },
+                          isFinal
+                        )
+                      }
+                      onScrubEnd={(committed) => {
+                        if (committed) {
+                          useEditorStore
+                            .getState()
+                            .commitTransaction("Adjust Motion Repeat", "inspector");
+                        } else {
+                          useEditorStore.getState().cancelTransaction();
+                        }
+                      }}
+                      onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Reset & Remove Actions */}
+              <div style={{ display: "flex", gap: 6, paddingTop: 2 }}>
+                {activePresetDef && (
+                  <button
+                    type="button"
+                    className="seg-btn"
+                    style={{ flex: 1, fontSize: "0.69rem", padding: "5px 6px" }}
+                    disabled={locked}
+                    onClick={handleResetToPresetDefaults}
+                  >
+                    ↺ Reset Defaults
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="seg-btn"
+                  style={{
+                    flex: 1,
+                    fontSize: "0.69rem",
+                    padding: "5px 6px",
+                    color: "#B91C1C",
+                  }}
+                  disabled={locked}
+                  onClick={() => handleRemoveActive(activeBinding)}
+                >
+                  Remove Motion
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -361,6 +361,78 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     tags: ["hover", "lift", "interactive", "button", "card"],
   },
 
+  // === SECTION MOTION PRESETS (Implemented in Checkpoint 5.2, non-destructive wrapper transitions) ===
+  {
+    id: "section-editorial-reveal",
+    version: 1,
+    name: "Section Rise",
+    description: "Graceful vertical section reveal with subtle editorial easing.",
+    targetType: "section",
+    collections: ["experimental-editorial", "elegant-luxury"],
+    kind: "preset",
+    defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
+    defaultTiming: { durationMs: 850, delayMs: 0, easing: "silk-out", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTracks: [
+      track("tr_sec_y", "y", "px", [[0, 36], [1, 0]]),
+      track("tr_sec_op", "opacity", "%", [[0, 0], [1, 100]]),
+    ],
+    reducedMotion: "fade",
+    tags: ["section", "rise", "reveal", "editorial", "scroll"],
+  },
+  {
+    id: "section-silk-curtain",
+    version: 1,
+    name: "Silk Curtain",
+    description: "Unmasks the entire section from top to bottom like an atelier folio.",
+    targetType: "section",
+    collections: ["elegant-luxury", "cinematic-vfx"],
+    kind: "preset",
+    defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
+    defaultTiming: { durationMs: 950, delayMs: 0, easing: "silk-out", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTracks: [
+      track("tr_sec_cb", "clipInsetBottom", "%", [[0, 100], [1, 0]]),
+      track("tr_sec_op", "opacity", "%", [[0, 0], [0.25, 100], [1, 100]]),
+    ],
+    reducedMotion: "fade",
+    tags: ["section", "curtain", "mask", "wipe", "luxury"],
+  },
+  {
+    id: "section-depth-settle",
+    version: 1,
+    name: "Depth Settle",
+    description: "Soft rack-focus zoom settle across the whole section frame.",
+    targetType: "section",
+    collections: ["cinematic-vfx", "anime-manga"],
+    kind: "preset",
+    defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
+    defaultTiming: { durationMs: 900, delayMs: 0, easing: "silk-out", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTracks: [
+      track("tr_sec_sx", "scaleX", "x", [[0, 0.96], [1, 1]]),
+      track("tr_sec_sy", "scaleY", "x", [[0, 0.96], [1, 1]]),
+      track("tr_sec_blur", "blur", "px", [[0, 8], [1, 0]]),
+      track("tr_sec_op", "opacity", "%", [[0, 0], [1, 100]]),
+    ],
+    reducedMotion: "fade",
+    tags: ["section", "zoom", "depth", "cinematic", "focus"],
+  },
+  {
+    id: "section-horizon-glide",
+    version: 1,
+    name: "Horizon Glide",
+    description: "Horizontal sweep entrance suited to editorial spreads and galleries.",
+    targetType: "section",
+    collections: ["organic-artistic", "retro-y2k"],
+    kind: "preset",
+    defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
+    defaultTiming: { durationMs: 780, delayMs: 0, easing: "snappy", direction: "normal", iterations: 1, fillMode: "both" },
+    defaultTracks: [
+      track("tr_sec_x", "x", "px", [[0, 40], [1, 0]]),
+      track("tr_sec_op", "opacity", "%", [[0, 0], [1, 100]]),
+    ],
+    reducedMotion: "fade",
+    tags: ["section", "glide", "horizontal", "gallery"],
+  },
+
   // === SECTION PROCEDURAL VFX PRESET DEFINITIONS (Implemented visually in Checkpoint 5.4) ===
   {
     id: "section-glass-shatter",
@@ -452,13 +524,22 @@ export function getMotionPresetById(id: string): MotionPresetDefinition | undefi
   return PRESET_BY_ID.get(id);
 }
 
+export function isMotionPresetImplemented(preset: MotionPresetDefinition): boolean {
+  // Procedural VFX engines are scheduled for Checkpoint 5.4; motion-asset presets for Checkpoint 5.5.
+  return preset.kind !== "procedural" && preset.targetType !== "motion-asset";
+}
+
 export function listMotionPresets(filters?: {
   targetType?: MotionTargetType | "all";
   collection?: MotionDesignCollection | "all";
   query?: string;
+  onlyImplemented?: boolean;
 }): MotionPresetDefinition[] {
   const q = filters?.query?.trim().toLowerCase() || "";
   return MOTION_PRESET_REGISTRY.filter((p) => {
+    if (filters?.onlyImplemented && !isMotionPresetImplemented(p)) {
+      return false;
+    }
     if (filters?.targetType && filters.targetType !== "all" && p.targetType !== filters.targetType) {
       return false;
     }

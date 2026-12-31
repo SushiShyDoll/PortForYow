@@ -1,0 +1,587 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
+import type { MotionDesignCollection, MotionPresetDefinition } from "@/domain/motion/types";
+import {
+  createMotionBindingFromPreset,
+  getMotionPresetById,
+  listMotionPresets,
+  MOTION_COLLECTIONS,
+} from "@/engines/motion/registry/presets";
+import { getSectionDisplayName } from "@/features/editor/sectionManager";
+import { useEditorStore, type MotionLibraryTargetFilter } from "@/stores/editorStore";
+import "./motion-library.css";
+
+const TARGET_TABS: Array<{ id: MotionLibraryTargetFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "component", label: "Component" },
+  { id: "section", label: "Section" },
+  { id: "asset", label: "Asset" },
+];
+
+const SHORT_COLLECTION_LABELS: Record<MotionDesignCollection, string> = {
+  "anime-manga": "Anime & Manga",
+  "elegant-luxury": "Elegant & Luxury",
+  "cinematic-vfx": "Cinematic & VFX",
+  "experimental-editorial": "Editorial",
+  "retro-y2k": "Retro & Y2K",
+  "organic-artistic": "Organic",
+};
+
+function renderPresetStageActor(preset: MotionPresetDefinition) {
+  if (preset.targetType === "section") {
+    return (
+      <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+        <div className="pf-motion-actor-section" style={{ position: "relative", overflow: "hidden" }}>
+          <div className="pf-motion-actor-sec-left">
+            <span className="pf-motion-actor-line" />
+            <span className="pf-motion-actor-line is-sub" />
+            <span className="pf-motion-actor-line is-sub" style={{ width: "36%" }} />
+          </div>
+          <div className="pf-motion-actor-sec-img" />
+          {preset.id === "section-silk-curtain" && <span className="pf-motion-mask-veil" />}
+          {preset.id === "section-horizon-glide" && (
+            <span
+              className="pf-motion-streak"
+              style={{ width: 22, left: 4, bottom: 4 }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  switch (preset.id) {
+    case "fade-in":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-stage-cue">
+            <span className="pf-motion-ghost-card" style={{ transform: "translate(-5px, -3px)", opacity: 0.45 }} />
+            <div className="pf-motion-actor-card" style={{ width: 50, height: 26, position: "relative" }}>
+              <span className="pf-motion-actor-line" />
+              <span className="pf-motion-actor-line is-sub" />
+            </div>
+          </div>
+        </div>
+      );
+    case "editorial-rise":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-stage-cue" style={{ flexDirection: "column", gap: 3 }}>
+            <div className="pf-motion-actor-card" style={{ width: 56, height: 26 }}>
+              <span className="pf-motion-actor-line" style={{ width: "84%" }} />
+              <span className="pf-motion-actor-line is-sub" />
+            </div>
+            <span style={{ fontSize: "0.55rem", color: "#4E7276", fontWeight: 700, lineHeight: 1 }}>
+              ↑
+            </span>
+          </div>
+        </div>
+      );
+    case "slide-left":
+    case "slide-right": {
+      const isLeft = preset.id === "slide-left";
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-stage-cue" style={{ gap: 4 }}>
+            {!isLeft && <span style={{ fontSize: "0.62rem", color: "#4E7276", fontWeight: 700 }}>→</span>}
+            <div className="pf-motion-actor-card" style={{ width: 46, height: 26 }}>
+              <span className="pf-motion-actor-line" />
+              <span className="pf-motion-actor-line is-sub" />
+            </div>
+            {isLeft && <span style={{ fontSize: "0.62rem", color: "#4E7276", fontWeight: 700 }}>←</span>}
+          </div>
+        </div>
+      );
+    }
+    case "silk-mask-reveal":
+    case "kinetic-split-reveal":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-mask-frame">
+            <span className="pf-motion-actor-line" />
+            <span className="pf-motion-actor-line is-sub" />
+            <span
+              className={`pf-motion-mask-veil ${preset.id === "kinetic-split-reveal" ? "is-horiz" : ""}`}
+            />
+          </div>
+        </div>
+      );
+    case "zoom-blur-reveal":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-lens-ring">
+            <span style={{ width: 16, height: 10, borderRadius: 3, background: "#1E2226" }} />
+          </div>
+        </div>
+      );
+    case "impact-pop":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <span className="pf-motion-actor-pill">POP ✦</span>
+        </div>
+      );
+    case "digital-glitch-cut":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-glitch-box">GLITCH</div>
+        </div>
+      );
+    case "watercolor-fade":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-ink-halo">
+            <span style={{ width: 22, height: 12, borderRadius: 999, background: "#4E7276", opacity: 0.72 }} />
+          </div>
+        </div>
+      );
+    case "gentle-float":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+            <div className="pf-motion-actor-accent" style={{ width: 28, height: 28, borderRadius: 8 }}>
+              ✦
+            </div>
+            <span style={{ width: 20, height: 3, borderRadius: 999, background: "rgba(30,34,38,0.16)" }} />
+          </div>
+        </div>
+      );
+    case "breathe-sway":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div
+            className="pf-motion-actor-accent"
+            style={{ width: 30, height: 30, borderRadius: "50%" }}
+          >
+            ◎
+          </div>
+        </div>
+      );
+    case "magnetic-lift-hover":
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <span
+            className="pf-motion-actor-pill"
+            style={{ boxShadow: "0 5px 10px rgba(78, 114, 118, 0.35)" }}
+          >
+            LIFT ↑
+          </span>
+        </div>
+      );
+    default:
+      return (
+        <div className="pf-motion-stage-actor" data-thumb-anim={preset.id}>
+          <div className="pf-motion-actor-card">
+            <span className="pf-motion-actor-line" />
+            <span className="pf-motion-actor-line is-sub" />
+          </div>
+        </div>
+      );
+  }
+}
+
+export default function MotionLibraryPanel() {
+  const [query, setQuery] = useState("");
+  const [collectionFilter, setCollectionFilter] = useState<MotionDesignCollection | "all">("all");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [touchPreviewId, setTouchPreviewId] = useState<string | null>(null);
+  const touchPreviewTimerRef = useRef<number | null>(null);
+
+  const targetFilter = useEditorStore((s) => s.motionLibraryTargetFilter);
+  const setTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
+  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+  const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
+  const sections = useEditorStore((s) => s.sections);
+  const motions = useEditorStore((s) => s.motions);
+  const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const device = useEditorStore((s) => s.device);
+  const recentMotionPresetIds = useEditorStore((s) => s.recentMotionPresetIds);
+  const setDraggingMotionPreset = useEditorStore((s) => s.setDraggingMotionPreset);
+  const applyMotionBindingToTarget = useEditorStore((s) => s.applyMotionBindingToTarget);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  useEffect(() => {
+    return () => {
+      if (touchPreviewTimerRef.current) {
+        window.clearTimeout(touchPreviewTimerRef.current);
+      }
+      setDraggingMotionPreset(null);
+    };
+  }, [setDraggingMotionPreset]);
+
+  const selectedSection = useMemo(
+    () => sections.find((sec) => sec.id === selectedSectionId) ?? null,
+    [sections, selectedSectionId]
+  );
+
+  const activeTargetKind: "component" | "section" | null =
+    selectedElementIds.length > 0 ? "component" : selectedSection ? "section" : null;
+
+  const activeTargetIds = useMemo(() => {
+    if (selectedElementIds.length > 0) return selectedElementIds;
+    if (selectedSection) return [selectedSection.id];
+    return [];
+  }, [selectedElementIds, selectedSection]);
+
+  const mergedForSelection = useMemo(() => {
+    if (activeTargetIds.length === 0) return [];
+    const merged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
+    const idSet = new Set(activeTargetIds);
+    return merged.filter((b) => idSet.has(b.targetId));
+  }, [activeTargetIds, motions, elementOverrides, device]);
+
+  const appliedPresetIds = useMemo(
+    () => new Set(mergedForSelection.map((b) => b.presetId).filter(Boolean) as string[]),
+    [mergedForSelection]
+  );
+
+  const filteredPresets = useMemo(() => {
+    if (targetFilter === "asset") return [];
+    return listMotionPresets({
+      targetType: targetFilter === "all" ? "all" : targetFilter,
+      collection: collectionFilter,
+      query,
+      onlyImplemented: true,
+    });
+  }, [targetFilter, collectionFilter, query]);
+
+  const recentPresets = useMemo(() => {
+    if (query.trim() || targetFilter === "asset") return [];
+    return recentMotionPresetIds
+      .map((id) => getMotionPresetById(id))
+      .filter((p): p is MotionPresetDefinition => {
+        if (!p || p.kind === "procedural") return false;
+        if (targetFilter !== "all" && p.targetType !== targetFilter) return false;
+        return true;
+      });
+  }, [recentMotionPresetIds, query, targetFilter]);
+
+  const triggerTouchPreview = (presetId: string) => {
+    if (touchPreviewTimerRef.current) {
+      window.clearTimeout(touchPreviewTimerRef.current);
+    }
+    setTouchPreviewId(null);
+    window.requestAnimationFrame(() => {
+      setTouchPreviewId(presetId);
+      touchPreviewTimerRef.current = window.setTimeout(() => {
+        setTouchPreviewId(null);
+      }, 1400);
+    });
+  };
+
+  const handleApplyPreset = (preset: MotionPresetDefinition) => {
+    if (preset.targetType === "section") {
+      if (!selectedSection) {
+        showToast({
+          pose: "encouraging",
+          tone: "info",
+          title: "Select a section first",
+          message: `Drag "${preset.name}" onto any section on the canvas, or select a section to apply.`,
+        });
+        return;
+      }
+      const candidate = createMotionBindingFromPreset(preset.id, selectedSection.id, {
+        targetType: "section",
+      });
+      if (!candidate) return;
+      const res = applyMotionBindingToTarget({
+        targetId: selectedSection.id,
+        targetType: "section",
+        candidate,
+        targetLabel: getSectionDisplayName(selectedSection),
+        resolution: "check",
+        selectTarget: true,
+        preview: true,
+      });
+      if (res === "locked") {
+        showToast({
+          pose: "confused",
+          tone: "error",
+          title: "Section is locked",
+          message: "Unlock this section before adding or changing section motion.",
+        });
+      }
+      return;
+    }
+
+    if (selectedElementIds.length === 0) {
+      showToast({
+        pose: "encouraging",
+        tone: "info",
+        title: "Select or drag onto a component",
+        message: `Drag "${preset.name}" directly onto any component on the canvas, or select one first.`,
+      });
+      return;
+    }
+
+    const legacyMerged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
+    let lockedCount = 0;
+    for (const elId of selectedElementIds) {
+      const candidate = createMotionBindingFromPreset(preset.id, elId, {
+        targetType: "component",
+      });
+      if (!candidate) continue;
+      const existingLegacy =
+        legacyMerged.find((b) => b.targetId === elId && b.id.startsWith("legacy_anim__")) ?? null;
+      const res = applyMotionBindingToTarget({
+        targetId: elId,
+        targetType: "component",
+        candidate,
+        existingLegacyBinding: existingLegacy,
+        targetLabel: elId,
+        resolution: selectedElementIds.length === 1 ? "check" : "stack",
+        selectTarget: false,
+        preview: true,
+      });
+      if (res === "locked") lockedCount += 1;
+      if (res === "conflict") break;
+    }
+    if (lockedCount > 0 && lockedCount === selectedElementIds.length) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Component is locked",
+        message: "Unlock this component before applying a motion effect.",
+      });
+    }
+  };
+
+  const handleCardDragStart = (e: DragEvent<HTMLElement>, preset: MotionPresetDefinition) => {
+    const payload = {
+      dropType: "motion" as const,
+      presetId: preset.id,
+      targetType: preset.targetType,
+      label: preset.name,
+    };
+    e.dataTransfer.setData("application/x-pf-motion", JSON.stringify(payload));
+    e.dataTransfer.setData("text/plain", JSON.stringify(payload));
+    e.dataTransfer.effectAllowed = "copy";
+    setDraggingId(preset.id);
+    setDraggingMotionPreset({
+      presetId: preset.id,
+      targetType: preset.targetType,
+      label: preset.name,
+    });
+  };
+
+  const handleCardDragEnd = () => {
+    setDraggingId(null);
+    setDraggingMotionPreset(null);
+  };
+
+  return (
+    <section className="drawer-section active pf-motion-lib" id="panel-animate" aria-label="Motion Library">
+      <div className="drawer-header" style={{ marginBottom: 2 }}>
+        <h3>Motion Library</h3>
+        <p>Drag onto the canvas or click to apply to your selection.</p>
+      </div>
+
+      {/* Contextual selection readiness pill */}
+      <div className="pf-motion-context-bar" data-motion-context-kind={activeTargetKind ?? "none"}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <span className="pf-motion-context-dot" aria-hidden="true" />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {activeTargetKind === "component"
+              ? selectedElementIds.length > 1
+                ? `${selectedElementIds.length} components selected`
+                : "Component selected"
+              : activeTargetKind === "section" && selectedSection
+                ? `Section: ${getSectionDisplayName(selectedSection)}`
+                : "Drag any card onto canvas"}
+          </span>
+        </span>
+        {mergedForSelection.length > 0 && (
+          <span
+            style={{
+              fontSize: "0.62rem",
+              fontWeight: 700,
+              color: "#2F4F52",
+              flexShrink: 0,
+            }}
+          >
+            {mergedForSelection.length} active
+          </span>
+        )}
+      </div>
+
+      {/* Search */}
+      <div className="pf-motion-search-wrap">
+        <span className="pf-motion-search-icon" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </span>
+        <input
+          type="search"
+          className="pf-motion-search-input"
+          aria-label="Search motions"
+          placeholder="Search rise, mask, float, section..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {query && (
+          <button
+            type="button"
+            className="pf-motion-search-clear"
+            aria-label="Clear motion search"
+            onClick={() => setQuery("")}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {/* Independent Motion Target Filter */}
+      <div className="pf-motion-target-tabs" role="tablist" aria-label="Motion target filter">
+        {TARGET_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={targetFilter === tab.id}
+            className={`pf-motion-target-tab ${targetFilter === tab.id ? "is-active" : ""}`}
+            onClick={() => setTargetFilter(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Independent Design Collection Filter */}
+      <div className="pf-motion-collections" role="group" aria-label="Design collection filter">
+        <button
+          type="button"
+          className={`pf-motion-col-chip ${collectionFilter === "all" ? "is-active" : ""}`}
+          aria-pressed={collectionFilter === "all"}
+          onClick={() => setCollectionFilter("all")}
+        >
+          All Styles
+        </button>
+        {MOTION_COLLECTIONS.map((col) => (
+          <button
+            key={col.id}
+            type="button"
+            className={`pf-motion-col-chip ${collectionFilter === col.id ? "is-active" : ""}`}
+            aria-pressed={collectionFilter === col.id}
+            title={col.name}
+            onClick={() => setCollectionFilter(col.id)}
+          >
+            {SHORT_COLLECTION_LABELS[col.id] || col.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Recently Used Strip */}
+      {recentPresets.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          <div className="pf-motion-section-head">
+            <span>Recently Used</span>
+          </div>
+          <div className="pf-motion-recent-row">
+            {recentPresets.map((preset) => (
+              <button
+                key={`recent_${preset.id}`}
+                type="button"
+                className="pf-motion-recent-pill"
+                draggable
+                onDragStart={(e) => handleCardDragStart(e, preset)}
+                onDragEnd={handleCardDragEnd}
+                onClick={() => handleApplyPreset(preset)}
+              >
+                <span>{preset.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Results Grid or Honest Unavailable State for Deferred Checkpoints */}
+      {targetFilter === "asset" ? (
+        <div className="pf-motion-empty" data-motion-assets-placeholder="true">
+          <strong>Motion Assets — Scheduled for Checkpoint 5.5</strong>
+          Curated transparent WebM loops, animated stickers, and custom motion uploads will appear
+          here once the Motion Asset pipeline is implemented.
+        </div>
+      ) : filteredPresets.length === 0 ? (
+        <div className="pf-motion-empty">
+          <strong>No matching motions</strong>
+          Try clearing your search or switching target and collection filters.
+        </div>
+      ) : (
+        <>
+          <div className="pf-motion-section-head">
+            <span>Effects</span>
+            <span>{filteredPresets.length}</span>
+          </div>
+          <div className="pf-motion-grid" data-motion-grid="true">
+            {filteredPresets.map((preset) => {
+              const isApplied = appliedPresetIds.has(preset.id);
+              const isIncompatible =
+                activeTargetKind !== null && activeTargetKind !== preset.targetType;
+              const isPreviewing = touchPreviewId === preset.id;
+              return (
+                <div
+                  key={preset.id}
+                  role="button"
+                  tabIndex={0}
+                  data-motion-preset-id={preset.id}
+                  data-motion-target-type={preset.targetType}
+                  draggable
+                  aria-label={`${preset.name} (${preset.targetType} motion)`}
+                  title={
+                    isIncompatible
+                      ? `${preset.name} targets a ${preset.targetType}. Drag onto a ${preset.targetType} on the canvas.`
+                      : `${preset.name} — Drag onto canvas or click to apply`
+                  }
+                  className={[
+                    "pf-motion-card",
+                    isApplied ? "is-applied" : "",
+                    isIncompatible ? "is-incompatible" : "",
+                    draggingId === preset.id ? "is-dragging" : "",
+                    isPreviewing ? "is-previewing" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onDragStart={(e) => handleCardDragStart(e, preset)}
+                  onDragEnd={handleCardDragEnd}
+                  onClick={() => handleApplyPreset(preset)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleApplyPreset(preset);
+                    }
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="pf-motion-touch-preview"
+                    aria-label={`Preview ${preset.name}`}
+                    title={`Preview ${preset.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerTouchPreview(preset.id);
+                    }}
+                  >
+                    ▶
+                  </button>
+                  <div className="pf-motion-stage" aria-hidden="true">
+                    <span
+                      className={`pf-motion-target-badge ${
+                        preset.targetType === "section" ? "is-section" : "is-component"
+                      }`}
+                    >
+                      {preset.targetType === "section" ? "Sec" : "Comp"}
+                    </span>
+                    {renderPresetStageActor(preset)}
+                  </div>
+                  <div className="pf-motion-card-foot">
+                    <span className="pf-motion-card-title">{preset.name}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

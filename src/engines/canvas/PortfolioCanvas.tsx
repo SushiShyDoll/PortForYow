@@ -268,6 +268,8 @@ export function PortfolioCanvas({
   const groups = useEditorStore((s) => s.groups);
   const motions = useEditorStore((s) => s.motions);
   const continuousMotionPaused = useEditorStore((s) => s.continuousMotionPaused);
+  const draggingMotionPreset = useEditorStore((s) => s.draggingMotionPreset);
+  const motionPreviewRequest = useEditorStore((s) => s.motionPreviewRequest);
   const device = useEditorStore((s) => s.device);
   const editMode = useEditorStore((s) => s.editMode);
   const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
@@ -295,6 +297,8 @@ export function PortfolioCanvas({
   const openLauncher = useEditorStore((s) => s.openLauncher);
   const showToast = useEditorStore((s) => s.showToast);
   const setContinuousMotionPaused = useEditorStore((s) => s.setContinuousMotionPaused);
+  const setDraggingMotionPreset = useEditorStore((s) => s.setDraggingMotionPreset);
+  const clearMotionPreview = useEditorStore((s) => s.clearMotionPreview);
 
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
@@ -313,6 +317,17 @@ export function PortfolioCanvas({
     left: number;
     top: number;
   } | null>(null);
+  const [motionDropTarget, setMotionDropTarget] = useState<{
+    valid: boolean;
+    targetType: "component" | "section";
+    targetId: string | null;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    label: string;
+    reason?: string;
+  } | null>(null);
   const hoveredSecIdRef = useRef<string | null>(null);
   const isDraggingRef = useRef(false);
   const selOverlayRef = useRef<HTMLDivElement | null>(null);
@@ -321,6 +336,7 @@ export function PortfolioCanvas({
   const guideXRef = useRef<HTMLDivElement | null>(null);
   const feedbackTimersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
   const motionControllerRef = useRef<MotionRuntimeController | null>(null);
+  const editTempPreviewCtrlRef = useRef<MotionRuntimeController | null>(null);
   const continuousPausedRef = useRef(continuousMotionPaused);
   continuousPausedRef.current = continuousMotionPaused;
 
@@ -691,6 +707,112 @@ export function PortfolioCanvas({
       motionControllerRef.current = null;
     };
   }, [canvasRef, isEdit, hasAnyMotions, motions, elementOverrides, device, sections, freeElements]);
+
+  // Clear drag highlight whenever drag ends or leaving Edit mode
+  useEffect(() => {
+    if (!isEdit || !draggingMotionPreset) {
+      setMotionDropTarget(null);
+    }
+  }, [isEdit, draggingMotionPreset]);
+
+  // Temporary non-destructive Edit-mode one-shot motion preview (zero document/history/autosave mutations)
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || !isEdit || !motionPreviewRequest) {
+      editTempPreviewCtrlRef.current?.destroy();
+      editTempPreviewCtrlRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    let safetyTimer: number | null = null;
+
+    void Promise.all([
+      import("@/domain/motion/legacyBridge"),
+      import("@/engines/motion/runtime/motionRuntime"),
+    ]).then(([{ mergeLegacyAnimationsWithMotionSlice }, { mountMotionRuntime }]) => {
+      if (cancelled || !canvasRef.current) return;
+      const storeSnap = useEditorStore.getState();
+      const merged = mergeLegacyAnimationsWithMotionSlice(
+        storeSnap.motions,
+        storeSnap.elementOverrides,
+        storeSnap.device
+      );
+      const targetBindings = merged.filter((b) => {
+        if (!b.enabled || b.kind === "procedural") return false;
+        if (b.targetId !== motionPreviewRequest.targetId) return false;
+        if (
+          motionPreviewRequest.bindingIds &&
+          motionPreviewRequest.bindingIds.length > 0 &&
+          !motionPreviewRequest.bindingIds.includes(b.id)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (targetBindings.length === 0) {
+        clearMotionPreview();
+        return;
+      }
+
+      // Convert loops/interactive/viewport triggers into bounded one-shot previews so Edit layout is never disturbed
+      const oneShotBindings = targetBindings.map((b) => {
+        const isLoop = b.trigger.type === "loop" || b.timing.iterations === "infinite";
+        return {
+          ...b,
+          trigger: { type: "onLoad" as const },
+          timing: {
+            ...b.timing,
+            iterations: isLoop ? 1 : Math.min(2, typeof b.timing.iterations === "number" ? b.timing.iterations : 1),
+            durationMs: isLoop ? Math.min(1600, b.timing.durationMs) : Math.min(3000, b.timing.durationMs),
+            delayMs: Math.min(800, b.timing.delayMs),
+          },
+        };
+      });
+
+      const remaining = new Set(oneShotBindings.map((b) => b.id));
+      const maxWindowMs =
+        Math.max(
+          ...oneShotBindings.map(
+            (b) =>
+              b.timing.delayMs +
+              b.timing.durationMs * (typeof b.timing.iterations === "number" ? b.timing.iterations : 1)
+          )
+        ) + 260;
+
+      const teardownPreview = () => {
+        if (safetyTimer !== null) {
+          window.clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
+        editTempPreviewCtrlRef.current?.destroy();
+        editTempPreviewCtrlRef.current = null;
+        if (!cancelled) {
+          clearMotionPreview();
+        }
+      };
+
+      editTempPreviewCtrlRef.current?.destroy();
+      editTempPreviewCtrlRef.current = mountMotionRuntime(canvasRef.current, oneShotBindings, {
+        device: storeSnap.device,
+        onBindingComplete: (doneId) => {
+          remaining.delete(doneId);
+          if (remaining.size === 0) {
+            window.setTimeout(teardownPreview, 120);
+          }
+        },
+      });
+
+      safetyTimer = window.setTimeout(teardownPreview, maxWindowMs);
+    });
+
+    return () => {
+      cancelled = true;
+      if (safetyTimer !== null) window.clearTimeout(safetyTimer);
+      editTempPreviewCtrlRef.current?.destroy();
+      editTempPreviewCtrlRef.current = null;
+    };
+  }, [canvasRef, isEdit, motionPreviewRequest, clearMotionPreview]);
 
   // Synchronize Pause/Resume Continuous Motion control without restarting entrance animations
   useEffect(() => {
@@ -2251,17 +2373,300 @@ export function PortfolioCanvas({
       return renderSectionWrap(row[0], false);
     });
 
-  // Drag-and-drop from Left Drawer (Elements, Icons, Sections) directly onto canvas
+  // Cancel any temporary Edit-mode motion preview immediately when pointer manipulation starts
+  const cancelEditTempPreview = useCallback(() => {
+    if (editTempPreviewCtrlRef.current) {
+      editTempPreviewCtrlRef.current.destroy();
+      editTempPreviewCtrlRef.current = null;
+      clearMotionPreview();
+    }
+  }, [clearMotionPreview]);
+
+  // Drag-and-drop from Left Drawer (Elements, Icons, Sections, and Phase 5.2 Motion Library) directly onto canvas
+  const measureDomNodeForOverlay = (node: HTMLElement) => {
+    const cEl = canvasRef.current;
+    if (!cEl) return { left: 0, top: 0, width: 0, height: 0 };
+    const cRect = cEl.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
+    return {
+      left: (r.left - cRect.left) / scale + cEl.scrollLeft,
+      top: (r.top - cRect.top) / scale + cEl.scrollTop,
+      width: r.width / scale,
+      height: r.height / scale,
+    };
+  };
+
+  const resolveMotionDropHit = (
+    clientX: number,
+    clientY: number,
+    targetType: "component" | "section" | "motion-asset",
+    presetLabel: string,
+    eventTarget?: EventTarget | null
+  ) => {
+    const cEl = canvasRef.current;
+    if (!cEl) return null;
+
+    if (targetType === "motion-asset") {
+      return {
+        valid: false,
+        targetType: "section" as const,
+        targetId: null,
+        left: 16,
+        top: 16,
+        width: Math.max(120, cEl.clientWidth - 32),
+        height: 80,
+        label: "Motion Assets arrive in Checkpoint 5.5",
+        reason: "Motion assets are not yet enabled",
+      };
+    }
+
+    const candidates: HTMLElement[] = [];
+    if (typeof document.elementsFromPoint === "function") {
+      for (const el of document.elementsFromPoint(clientX, clientY)) {
+        if (el instanceof HTMLElement && cEl.contains(el)) {
+          candidates.push(el);
+        }
+      }
+    }
+    if (eventTarget instanceof HTMLElement && cEl.contains(eventTarget)) {
+      candidates.push(eventTarget);
+    }
+
+    const store = useEditorStore.getState();
+
+    if (targetType === "section") {
+      let secWrap: HTMLElement | null = null;
+      for (const cand of candidates) {
+        const found = cand.closest<HTMLElement>(".pf-section-wrap[data-sec-id]");
+        if (found && cEl.contains(found)) {
+          secWrap = found;
+          break;
+        }
+      }
+      if (!secWrap) return null;
+      const secId = secWrap.dataset.secId || null;
+      const secObj = secId ? store.sections.find((s) => s.id === secId) ?? null : null;
+      const rect = measureDomNodeForOverlay(secWrap);
+      if (!secId || !secObj) {
+        return {
+          valid: false,
+          targetType: "section" as const,
+          targetId: null,
+          ...rect,
+          label: "Drop on a portfolio section",
+          reason: "Section not found",
+        };
+      }
+      if (secObj.data?.locked) {
+        return {
+          valid: false,
+          targetType: "section" as const,
+          targetId: secId,
+          ...rect,
+          label: "Locked section",
+          reason: "Unlock this section before applying motion",
+        };
+      }
+      return {
+        valid: true,
+        targetType: "section" as const,
+        targetId: secId,
+        ...rect,
+        label: `Apply "${presetLabel}" → ${getSectionDisplayName(secObj)}`,
+      };
+    }
+
+    // Component preset: hit-test closest `[data-el-id]` (including nested sub-components & free elements)
+    let elNode: HTMLElement | null = null;
+    for (const cand of candidates) {
+      if (cand.closest("[data-motion-drop-overlay='true']")) continue;
+      const found = cand.closest<HTMLElement>("[data-el-id]");
+      if (found && cEl.contains(found)) {
+        elNode = found;
+        break;
+      }
+    }
+
+    if (!elNode) {
+      let secWrap: HTMLElement | null = null;
+      for (const cand of candidates) {
+        const found = cand.closest<HTMLElement>(".pf-section-wrap[data-sec-id]");
+        if (found && cEl.contains(found)) {
+          secWrap = found;
+          break;
+        }
+      }
+      if (!secWrap) return null;
+      const rect = measureDomNodeForOverlay(secWrap);
+      return {
+        valid: false,
+        targetType: "component" as const,
+        targetId: null,
+        ...rect,
+        label: "Drop directly on a component",
+        reason: "Component presets target individual components, not empty section space",
+      };
+    }
+
+    const elId = elNode.dataset.elId || null;
+    const rect = measureDomNodeForOverlay(elNode);
+    if (!elId) return null;
+
+    const ownerSecId = getOwningSectionIdFromElementId(elId, store.sections);
+    const ownerSecLocked = ownerSecId
+      ? Boolean(store.sections.find((s) => s.id === ownerSecId)?.data?.locked)
+      : false;
+    const elLocked = Boolean(store.elementOverrides[store.device]?.[elId]?.locked) || ownerSecLocked;
+
+    if (elLocked) {
+      return {
+        valid: false,
+        targetType: "component" as const,
+        targetId: elId,
+        ...rect,
+        label: "Locked component",
+        reason: "Unlock this component before applying motion",
+      };
+    }
+
+    return {
+      valid: true,
+      targetType: "component" as const,
+      targetId: elId,
+      ...rect,
+      label: `Apply "${presetLabel}"`,
+    };
+  };
+
   const handleCanvasDragOver = (e: ReactDragEvent<HTMLDivElement>) => {
     if (!isEdit) return;
+    if (draggingMotionPreset || e.dataTransfer.types.includes("application/x-pf-motion")) {
+      const activeDrag = draggingMotionPreset ?? {
+        presetId: "",
+        targetType: "component" as const,
+        label: "Motion",
+      };
+      const hit = resolveMotionDropHit(
+        e.clientX,
+        e.clientY,
+        activeDrag.targetType,
+        activeDrag.label,
+        e.target
+      );
+      e.preventDefault();
+      e.dataTransfer.dropEffect = hit?.valid ? "copy" : "none";
+      setMotionDropTarget(hit);
+      return;
+    }
     if (e.dataTransfer.types.includes("application/x-pf-drop")) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
     }
   };
 
+  const handleCanvasDragLeave = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!canvasRef.current) return;
+    const related = e.relatedTarget as Node | null;
+    if (!related || !canvasRef.current.contains(related)) {
+      setMotionDropTarget(null);
+    }
+  };
+
   const handleCanvasDrop = (e: ReactDragEvent<HTMLDivElement>) => {
     if (!isEdit) return;
+    const motionRaw =
+      e.dataTransfer.getData("application/x-pf-motion") ||
+      (draggingMotionPreset
+        ? JSON.stringify({ dropType: "motion", ...draggingMotionPreset })
+        : "");
+    if (motionRaw && canvasRef.current) {
+      e.preventDefault();
+      setMotionDropTarget(null);
+      setDraggingMotionPreset(null);
+      try {
+        const parsed = JSON.parse(motionRaw) as {
+          dropType?: string;
+          presetId?: string;
+          targetType?: "component" | "section" | "motion-asset";
+          label?: string;
+        };
+        if (parsed.dropType === "motion" && parsed.presetId) {
+          const tType = parsed.targetType ?? "component";
+          const hit = resolveMotionDropHit(
+            e.clientX,
+            e.clientY,
+            tType,
+            parsed.label || parsed.presetId,
+            e.target
+          );
+          if (!hit || !hit.valid || !hit.targetId) {
+            showToast({
+              pose: "confused",
+              tone: "error",
+              title: hit?.label || "Incompatible motion target",
+              message:
+                hit?.reason ||
+                (tType === "section"
+                  ? "Drop section presets onto a portfolio section."
+                  : "Drop component presets directly onto an unlocked component."),
+            });
+            return;
+          }
+          const resolvedTargetId = hit.targetId;
+          const resolvedTargetType = hit.targetType;
+          const resolvedPresetId = parsed.presetId;
+          void Promise.all([
+            import("@/engines/motion/registry/presets"),
+            import("@/domain/motion/legacyBridge"),
+          ]).then(([{ createMotionBindingFromPreset, isMotionPresetImplemented, getMotionPresetById }, { mergeLegacyAnimationsWithMotionSlice }]) => {
+            const def = getMotionPresetById(resolvedPresetId);
+            if (!def || !isMotionPresetImplemented(def)) return;
+            const candidate = createMotionBindingFromPreset(resolvedPresetId, resolvedTargetId, {
+              targetType: resolvedTargetType,
+            });
+            if (!candidate) return;
+            const st = useEditorStore.getState();
+            const legacyMerged = mergeLegacyAnimationsWithMotionSlice(
+              st.motions,
+              st.elementOverrides,
+              st.device
+            );
+            const existingLegacy =
+              resolvedTargetType === "component"
+                ? (legacyMerged.find(
+                    (b) => b.targetId === resolvedTargetId && b.id.startsWith("legacy_anim__")
+                  ) ?? null)
+                : null;
+            const secObj =
+              resolvedTargetType === "section"
+                ? st.sections.find((s) => s.id === resolvedTargetId)
+                : null;
+            const res = st.applyMotionBindingToTarget({
+              targetId: resolvedTargetId,
+              targetType: resolvedTargetType,
+              candidate,
+              existingLegacyBinding: existingLegacy,
+              targetLabel: secObj ? getSectionDisplayName(secObj) : resolvedTargetId,
+              resolution: "check",
+              selectTarget: true,
+              preview: true,
+            });
+            if (res === "locked") {
+              showToast({
+                pose: "confused",
+                tone: "error",
+                title: "Target is locked",
+                message: "Unlock this target before applying motion.",
+              });
+            }
+          });
+          return;
+        }
+      } catch {
+        // Fall through to standard drop handling if JSON wasn't a motion payload
+      }
+    }
+
     const raw = e.dataTransfer.getData("application/x-pf-drop");
     if (!raw || !canvasRef.current) return;
     e.preventDefault();
@@ -2322,7 +2727,10 @@ export function PortfolioCanvas({
       data-heading-style={theme.headingStyle || "clean"}
       data-canvas-scale={String(scale)}
       style={scaledCanvasStyle}
-      onPointerDown={handleCanvasPointerDown}
+      onPointerDown={(e) => {
+        cancelEditTempPreview();
+        handleCanvasPointerDown(e);
+      }}
       onPointerMove={handleCanvasPointerMove}
       onPointerLeave={handleCanvasPointerLeave}
       onDoubleClick={handleCanvasDoubleClick}
@@ -2330,6 +2738,7 @@ export function PortfolioCanvas({
         if (isEdit) e.preventDefault();
       }}
       onDragOver={handleCanvasDragOver}
+      onDragLeave={handleCanvasDragLeave}
       onDrop={handleCanvasDrop}
     >
       {sections.length === 0 && freeElements.length === 0 ? (
@@ -2726,6 +3135,53 @@ export function PortfolioCanvas({
             </button>
           )}
         </>
+      )}
+
+      {/* Editor-only Motion Drag-and-Drop Target Highlight Overlay */}
+      {isEdit && motionDropTarget && (
+        <div
+          data-motion-drop-overlay="true"
+          data-motion-drop-state={motionDropTarget.valid ? "valid" : "invalid"}
+          data-motion-drop-target-type={motionDropTarget.targetType}
+          style={{
+            position: "absolute",
+            left: motionDropTarget.left,
+            top: motionDropTarget.top,
+            width: Math.max(24, motionDropTarget.width),
+            height: Math.max(24, motionDropTarget.height),
+            border: motionDropTarget.valid
+              ? `${Math.max(2, Number((2 / scale).toFixed(2)))}px solid #4E7276`
+              : `${Math.max(2, Number((2 / scale).toFixed(2)))}px dashed #DC2626`,
+            background: motionDropTarget.valid
+              ? "rgba(78, 114, 118, 0.14)"
+              : "rgba(220, 38, 38, 0.08)",
+            borderRadius: motionDropTarget.targetType === "section" ? 8 : 6,
+            pointerEvents: "none",
+            zIndex: 120,
+            boxSizing: "border-box",
+          }}
+        >
+          <span
+            style={{
+              position: "absolute",
+              left: 0,
+              top: motionDropTarget.top > 34 / scale ? -(30 / scale) : 8 / scale,
+              padding: "5px 10px",
+              borderRadius: 999,
+              background: motionDropTarget.valid ? "#1E2226" : "#DC2626",
+              color: "#FFFFFF",
+              fontSize: 11,
+              fontWeight: 600,
+              lineHeight: 1.2,
+              whiteSpace: "nowrap",
+              transform: scale !== 1 ? `scale(${(1 / scale).toFixed(3)})` : undefined,
+              transformOrigin: "top left",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.22)",
+            }}
+          >
+            {motionDropTarget.label}
+          </span>
+        </div>
       )}
 
       {/* Accessible Preview-only control to pause/resume continuous non-essential motion (never shown in Edit mode or when OS reduced-motion already disables loops) */}

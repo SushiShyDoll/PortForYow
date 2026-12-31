@@ -41,7 +41,12 @@ test.describe("Checkpoint 5.1 — Motion Runtime Preview, Reduced Motion & Expor
     await page.locator("#panel-animate").waitFor({ state: "visible" });
     await page.locator("#panel-animate").getByRole("button", { name: /Float/i }).first().click();
 
-    // Verify Edit mode stays completely clean: no Preview Pause Motion button, no inline `translate`, no dead `data-pf-anim`
+    // Applying a motion in Edit mode triggers a bounded one-shot preview; wait for it to settle back to resting layout
+    await expect
+      .poll(() => headline.evaluate((el) => (el as HTMLElement).style.translate), { timeout: 3_000 })
+      .toBe("");
+
+    // Verify Edit mode stays completely clean at rest: no Preview Pause Motion button, no inline `translate`, no dead `data-pf-anim`
     const editSnapshot = await headline.evaluate((el) => ({
       transform: (el as HTMLElement).style.transform,
       translate: (el as HTMLElement).style.translate,

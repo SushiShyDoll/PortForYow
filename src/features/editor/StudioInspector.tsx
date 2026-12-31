@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   APP_ICON_LIST,
@@ -36,6 +36,10 @@ import type {
   SectionDesktopMaxWidth,
   SectionMobilePaddingMode,
 } from "@/types/editor";
+
+const MotionInspectorSection = lazy(
+  () => import("@/features/editor/motion/MotionInspectorSection")
+);
 
 interface LiveMetrics {
   x: number;
@@ -79,6 +83,8 @@ export function StudioInspector({
   const freeElements = useEditorStore((s) => s.freeElements);
   const device = useEditorStore((s) => s.device);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const motions = useEditorStore((s) => s.motions);
+  const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
@@ -95,6 +101,8 @@ export function StudioInspector({
   const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
   const startFromBlank = useEditorStore((s) => s.startFromBlank);
   const openLauncher = useEditorStore((s) => s.openLauncher);
+  const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
+  const setMotionLibraryTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
 
   const sectionMgr = useSectionManager();
   const [confirmDeleteSecId, setConfirmDeleteSecId] = useState<string | null>(null);
@@ -108,6 +116,7 @@ export function StudioInspector({
   const stylePropsRef = useRef<HTMLDivElement | null>(null);
   const cornersPropsRef = useRef<HTMLDivElement | null>(null);
   const posPropsRef = useRef<HTMLDivElement | null>(null);
+  const motionPropsRef = useRef<HTMLDivElement | null>(null);
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
   const selectedSectionIndex = selectedSection ? sectionMgr.getSectionIndex(selectedSection.id) : -1;
@@ -299,15 +308,17 @@ export function StudioInspector({
   useEffect(() => {
     if (!inspectorFocusTarget) return;
     const targetRef =
-      inspectorFocusTarget.section === "icon"
-        ? iconPropsRef.current || stylePropsRef.current
-        : inspectorFocusTarget.section === "corners"
-          ? cornersPropsRef.current || stylePropsRef.current
-          : inspectorFocusTarget.section === "colors"
-            ? stylePropsRef.current
-            : inspectorFocusTarget.section === "position"
-              ? posPropsRef.current
-              : textPropsRef.current;
+      inspectorFocusTarget.section === "motion"
+        ? motionPropsRef.current
+        : inspectorFocusTarget.section === "icon"
+          ? iconPropsRef.current || stylePropsRef.current
+          : inspectorFocusTarget.section === "corners"
+            ? cornersPropsRef.current || stylePropsRef.current
+            : inspectorFocusTarget.section === "colors"
+              ? stylePropsRef.current
+              : inspectorFocusTarget.section === "position"
+                ? posPropsRef.current
+                : textPropsRef.current;
     targetRef?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [inspectorFocusTarget]);
 
@@ -1061,6 +1072,58 @@ export function StudioInspector({
                 </label>
               </div>
             </div>
+
+            {/* Contextual Basic Motion Inspector (Lazy-loaded when active or requested) */}
+            {(() => {
+              const hasMotion =
+                motions.bindings.some((b) => b.targetId === primaryElId) ||
+                Boolean(primaryOv.anim?.name && primaryOv.anim.name !== "none") ||
+                pendingMotionConflict?.targetId === primaryElId ||
+                inspectorFocusTarget?.section === "motion";
+              return (
+                <div ref={motionPropsRef} className="control-group">
+                  {hasMotion ? (
+                    <Suspense
+                      fallback={
+                        <div style={{ fontSize: "0.72rem", color: "#64748b", padding: "6px 0" }}>
+                          Loading Motion Inspector...
+                        </div>
+                      }
+                    >
+                      <MotionInspectorSection
+                        targetId={primaryElId}
+                        targetType="component"
+                        locked={anyLocked}
+                      />
+                    </Suspense>
+                  ) : (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                      }}
+                    >
+                      <label className="control-label" style={{ margin: 0 }}>
+                        Motion
+                      </label>
+                      <button
+                        type="button"
+                        className="btn-tiny"
+                        disabled={anyLocked}
+                        onClick={() => {
+                          setMotionLibraryTargetFilter("component");
+                          setActiveDrawerPanel("animate");
+                        }}
+                      >
+                        + Add Animation
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         ) : selectedSection ? (
           /* 2. Section Inspector */
@@ -1709,6 +1772,57 @@ export function StudioInspector({
                     ↺ Reset Section Styles
                   </button>
                 </div>
+
+                {/* Contextual Section Motion Inspector (Lazy-loaded when active or requested) */}
+                {(() => {
+                  const hasSecMotion =
+                    motions.bindings.some((b) => b.targetId === secId) ||
+                    pendingMotionConflict?.targetId === secId ||
+                    inspectorFocusTarget?.section === "motion";
+                  return (
+                    <div ref={motionPropsRef} className="control-group">
+                      {hasSecMotion ? (
+                        <Suspense
+                          fallback={
+                            <div style={{ fontSize: "0.72rem", color: "#64748b", padding: "6px 0" }}>
+                              Loading Motion Inspector...
+                            </div>
+                          }
+                        >
+                          <MotionInspectorSection
+                            targetId={secId}
+                            targetType="section"
+                            locked={secAdv.locked}
+                          />
+                        </Suspense>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          }}
+                        >
+                          <label className="control-label" style={{ margin: 0 }}>
+                            Section Motion
+                          </label>
+                          <button
+                            type="button"
+                            className="btn-tiny"
+                            disabled={secAdv.locked}
+                            onClick={() => {
+                              setMotionLibraryTargetFilter("section");
+                              setActiveDrawerPanel("animate");
+                            }}
+                          >
+                            + Add Animation
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"

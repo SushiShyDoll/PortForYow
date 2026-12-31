@@ -1,6 +1,7 @@
 import { resolveMotionDependencies } from "@/domain/motion/dependencyGraph";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
 import { resolveCssEasing, sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
+import { serializeMotionCoreKernelSource } from "@/engines/motion/runtime/sharedMotionKernel";
 import type { EditorDocumentSnapshot } from "@/types/editor";
 
 function serializeSafeInlineJson(value: unknown): string {
@@ -14,12 +15,14 @@ function serializeSafeInlineJson(value: unknown): string {
 
 /**
  * Emits a self-contained, zero-dependency vanilla JS motion runtime for
- * Standalone HTML and Offline ZIP exports (Amendment 4 & 7).
+ * Standalone HTML and Offline ZIP exports (Amendments 4 & 7).
  *
+ * Runtime Sharing Architecture:
+ * - Embeds `serializeMotionCoreKernelSource()` — the EXACT same `createMotionCoreKernel()`
+ *   implementation executed by Studio Preview (`motionRuntime.ts`) — so easing curves,
+ *   keyframe interpolation, direction/iteration math, channel composition, conflict resolution,
+ *   and CSS Individual Transform Property writes can never diverge between Preview and Export.
  * - Emits 0 bytes when the portfolio has zero active motion bindings.
- * - Preserves base CSS `transform` (`x`, `y`, `rot`, `flipX`, `flipY`) via CSS
- *   Individual Transform Properties (`translate`, `scale`, `rotate`).
- * - Resolves multi-track / multi-binding channel composition identically to Studio Preview.
  * - Enforces `prefers-reduced-motion: reduce`, off-screen loop pausing, touch fallbacks,
  *   and an accessible Pause Motion toggle whenever continuous loops exist.
  */
@@ -56,8 +59,8 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     tr: b.tracks
       .filter((t) => t.enabled !== false)
       .map((t) => ({
-        p: t.property,
-        k: t.keyframes.map((kf) => [
+        property: t.property,
+        keyframes: t.keyframes.map((kf) => [
           kf.offset,
           kf.value,
           kf.easing ? resolveCssEasing(kf.easing) : "",
@@ -66,66 +69,21 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
   }));
 
   const payloadJson = serializeSafeInlineJson(compactPayload);
+  const kernelExpr = serializeMotionCoreKernelSource();
 
   return `
-  // 3. PortForYow Shared Motion Runtime (Channel-Composited, Reduced-Motion & Export Safe)
+  // 3. PortForYow Shared Motion Runtime (Single-Source Kernel, Channel-Composited & Reduced-Motion Safe)
   (() => {
     const MOTION_DATA = ${payloadJson};
     if (!Array.isArray(MOTION_DATA) || MOTION_DATA.length === 0) return;
     const root = document.querySelector(".pf-canvas");
     if (!root) return;
 
-    const TIERS = { onHover:400, onClick:400, onFocus:400, onLoad:300, onEnterViewport:300, onLeaveViewport:300, afterMotion:300, manual:300, scrollProgress:200, loop:100 };
+    const K = ${kernelExpr};
     const isMobile = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isTouch = window.matchMedia && window.matchMedia("(hover: none)").matches;
     let continuousPaused = false;
-
-    const clamp01 = (n) => (n < 0 ? 0 : n > 1 ? 1 : n);
-    const bezier = (t, x1, y1, x2, y2) => {
-      if (t <= 0) return 0; if (t >= 1) return 1;
-      const sx = (u) => ((1 - 3 * x2 + 3 * x1) * u + (3 * x2 - 6 * x1)) * u * u + 3 * x1 * u;
-      const dx = (u) => (3 * (1 - 3 * x2 + 3 * x1) * u + 2 * (3 * x2 - 6 * x1)) * u + 3 * x1;
-      const sy = (u) => ((1 - 3 * y2 + 3 * y1) * u + (3 * y2 - 6 * y1)) * u * u + 3 * y1 * u;
-      let u = t;
-      for (let i = 0; i < 6; i++) {
-        const e = sx(u) - t, d = dx(u);
-        if (Math.abs(e) < 1e-5 || Math.abs(d) < 1e-6) break;
-        u = clamp01(u - e / d);
-      }
-      return sy(u);
-    };
-    const evalEase = (css, tRaw) => {
-      const t = clamp01(tRaw);
-      if (!css || css === "linear") return t;
-      if (css === "ease") return bezier(t, 0.25, 0.1, 0.25, 1);
-      if (css === "ease-in") return bezier(t, 0.42, 0, 1, 1);
-      if (css === "ease-out") return bezier(t, 0, 0, 0.58, 1);
-      if (css === "ease-in-out") return bezier(t, 0.42, 0, 0.58, 1);
-      const m = css.match(/cubic-bezier\\(\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*\\)/);
-      if (m) return bezier(t, +m[1], +m[2], +m[3], +m[4]);
-      const st = css.match(/steps\\(\\s*(\\d+)/);
-      if (st) { const c = Math.max(1, +st[1]); return Math.min(1, Math.floor(t * c) / c); }
-      return t;
-    };
-    const evalTrack = (tr, p, defEase) => {
-      const k = tr.k;
-      if (!k || k.length === 0) return undefined;
-      if (p <= k[0][0]) return k[0][1];
-      if (p >= k[k.length - 1][0]) return k[k.length - 1][1];
-      for (let i = 0; i < k.length - 1; i++) {
-        if (p >= k[i][0] && p <= k[i + 1][0]) {
-          const span = k[i + 1][0] - k[i][0];
-          if (span <= 1e-6) return k[i + 1][1];
-          const et = evalEase(k[i][2] || defEase, (p - k[i][0]) / span);
-          if (typeof k[i][1] === "number" && typeof k[i + 1][1] === "number") {
-            return +(k[i][1] + (k[i + 1][1] - k[i][1]) * et).toFixed(4);
-          }
-          return et < 0.5 ? k[i][1] : k[i + 1][1];
-        }
-      }
-      return k[k.length - 1][1];
-    };
 
     const savedMap = new Map();
     const runsByEl = new Map();
@@ -137,12 +95,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     const ensureSaved = (el) => {
       let s = savedMap.get(el);
       if (!s) {
-        s = {
-          translate: el.style.translate || "", scale: el.style.scale || "", rotate: el.style.rotate || "",
-          opacity: el.style.opacity || "", filter: el.style.filter || "", borderRadius: el.style.borderRadius || "",
-          clipPath: el.style.clipPath || "", color: el.style.color || "", backgroundColor: el.style.backgroundColor || "",
-          transformOrigin: el.style.transformOrigin || "", hadClip: Boolean(el.style.clipPath)
-        };
+        s = K.captureInlineStyles(el);
         savedMap.set(el, s);
       }
       return s;
@@ -151,38 +104,24 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     const renderEl = (el) => {
       const s = savedMap.get(el);
       if (!s) return;
-      const runs = (runsByEl.get(el) || []).slice().sort((a, b) =>
-        ((TIERS[a.it.trig.type] || 200) * 10000 + a.it.pri * 100 + a.it.ord) -
-        ((TIERS[b.it.trig.type] || 200) * 10000 + b.it.pri * 100 + b.it.ord)
-      );
-      const vals = {};
-      let ori = "";
-      for (const r of runs) {
-        if (r.it.tim.ori) ori = r.it.tim.ori;
-        for (const tr of r.tracks) {
-          let v = evalTrack(tr, r.prog, r.it.tim.ease);
-          if (v === undefined) continue;
-          if (typeof v === "number" && r.int !== 1) {
-            if (tr.p === "x" || tr.p === "y" || tr.p === "rotate" || tr.p === "blur") v = +(v * r.int).toFixed(4);
-            else if (tr.p === "scaleX" || tr.p === "scaleY") v = +(1 + (v - 1) * r.int).toFixed(4);
-          }
-          vals[tr.p] = v;
-        }
+      const runs = runsByEl.get(el);
+      if (!runs || runs.length === 0) {
+        K.restoreInlineStyles(el, s);
+        return;
       }
-      el.style.translate = (vals.x !== undefined || vals.y !== undefined) ? (vals.x || 0) + "px " + (vals.y || 0) + "px" : s.translate;
-      el.style.scale = (vals.scaleX !== undefined || vals.scaleY !== undefined) ? (vals.scaleX !== undefined ? vals.scaleX : 1) + " " + (vals.scaleY !== undefined ? vals.scaleY : 1) : s.scale;
-      el.style.rotate = vals.rotate !== undefined ? vals.rotate + "deg" : s.rotate;
-      el.style.opacity = vals.opacity !== undefined ? String(+(Math.max(0, Math.min(100, vals.opacity)) / 100).toFixed(4)) : s.opacity;
-      el.style.filter = vals.blur !== undefined ? (vals.blur > 0.01 ? "blur(" + vals.blur + "px)" : "none") : s.filter;
-      el.style.borderRadius = vals.radius !== undefined ? Math.max(0, vals.radius) + "px" : s.borderRadius;
-      if (!s.hadClip && (vals.clipInsetTop !== undefined || vals.clipInsetRight !== undefined || vals.clipInsetBottom !== undefined || vals.clipInsetLeft !== undefined)) {
-        el.style.clipPath = "inset(" + (vals.clipInsetTop || 0) + "% " + (vals.clipInsetRight || 0) + "% " + (vals.clipInsetBottom || 0) + "% " + (vals.clipInsetLeft || 0) + "%)";
-      } else if (!s.hadClip) {
-        el.style.clipPath = "";
-      }
-      el.style.color = typeof vals.color === "string" ? vals.color : s.color;
-      el.style.backgroundColor = typeof vals.bgColor === "string" ? vals.bgColor : s.backgroundColor;
-      el.style.transformOrigin = ori || s.transformOrigin;
+      const kernelRuns = runs.map((r) => ({
+        bindingId: r.it.id,
+        triggerType: r.it.trig.type,
+        priority: r.it.pri,
+        orderIndex: r.it.ord,
+        progress: r.prog,
+        defaultEasingCss: r.it.tim.ease,
+        intensityScale: r.int,
+        transformOrigin: r.it.tim.ori || undefined,
+        tracks: r.tracks,
+      }));
+      const composed = K.composeRuns(kernelRuns);
+      K.applyComposedStyles(el, composed, s);
     };
 
     const sched = () => { if (rafId === null) rafId = requestAnimationFrame(tick); };
@@ -197,16 +136,9 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
           if (r.done) continue;
           if (r.cont && (continuousPaused || off)) { if (r.pausedAt === null) r.pausedAt = now; continue; }
           if (r.pausedAt !== null) { r.t0 += now - r.pausedAt; r.pausedAt = null; }
-          const ae = now - r.t0 - r.del;
-          if (ae < 0) { r.prog = (r.dir === "reverse" || r.dir === "alternate-reverse") ? 1 : 0; more = true; continue; }
-          const cyc = ae / Math.max(1, r.dur);
-          const maxI = r.iter === "infinite" ? Infinity : Math.max(1, r.iter);
-          const fin = cyc >= maxI;
-          const idx = fin ? Math.max(0, Math.ceil(maxI) - 1) : Math.floor(cyc);
-          let f = fin ? 1 : cyc - Math.floor(cyc);
-          if (r.dir === "reverse" || (r.dir === "alternate" && idx % 2 === 1) || (r.dir === "alternate-reverse" && idx % 2 === 0)) f = 1 - f;
-          r.prog = clamp01(f);
-          if (fin) { r.done = true; done.push(r.it); if (r.fill === "none" || r.fill === "backwards") runs.splice(i, 1); }
+          const res = K.resolveProgress(now - r.t0, r.dur, r.del, r.iter, r.dir);
+          r.prog = res.progress;
+          if (res.finished) { r.done = true; done.push(r.it); if (r.fill === "none" || r.fill === "backwards") runs.splice(i, 1); }
           else more = true;
         }
         renderEl(el);
@@ -228,8 +160,8 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       const cont = it.trig.type === "loop" || iter === "infinite";
       if (reduced) {
         if (it.rm === "disable" || cont || it.trig.type === "scrollProgress") { for (const cid of it.deps) startById(cid); return; }
-        if (it.rm === "instant") { dur = 1; del = 0; iter = 1; intr = 0; tracks = tracks.filter((t) => t.p === "opacity"); }
-        else { dur = Math.min(180, dur); del = Math.min(120, del); iter = 1; intr = 0; tracks = [{ p: "opacity", k: [[0, 0, ""], [1, 100, ""]] }]; }
+        if (it.rm === "instant") { dur = 1; del = 0; iter = 1; intr = 0; tracks = tracks.filter((t) => t.property === "opacity"); }
+        else { dur = Math.min(180, dur); del = Math.min(120, del); iter = 1; intr = 0; tracks = [{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]; }
       }
       const now = performance.now();
       const run = { it, tracks, t0: now, dur, del, iter, dir: it.tim.dir, fill: it.tim.fill, int: intr, cont, pausedAt: cont && continuousPaused ? now : null, done: false, prog: (it.tim.dir === "reverse" || it.tim.dir === "alternate-reverse") ? 1 : 0 };
@@ -306,7 +238,6 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       for (const v of vpItems) if (v.it.trig.type === "onEnterViewport") startById(v.it.id);
     }
 
-    // Accessible Pause/Resume Motion control when continuous loops exist & reduced-motion is not active
     if (hasContinuous && !reduced) {
       const btn = document.createElement("button");
       btn.type = "button";

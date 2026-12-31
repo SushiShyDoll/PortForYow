@@ -1,11 +1,11 @@
-import {
-  composeChannelsForElement,
-  evaluateBindingAt,
-} from "@/domain/motion/compositor";
 import { resolveMotionDependencies } from "@/domain/motion/dependencyGraph";
-import { sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
+import { resolveCssEasing, sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
+import {
+  MOTION_CORE_KERNEL,
+  type KernelRunInput,
+  type KernelSavedInlineStyles,
+} from "@/engines/motion/runtime/sharedMotionKernel";
 import type {
-  ChannelSample,
   ComposedChannelOutput,
   MotionBinding,
   MotionTriggerConfig,
@@ -30,19 +30,7 @@ export interface MotionRuntimeController {
   destroy(): void;
 }
 
-interface SavedInlineStyles {
-  translate: string;
-  scale: string;
-  rotate: string;
-  opacity: string;
-  filter: string;
-  borderRadius: string;
-  clipPath: string;
-  color: string;
-  backgroundColor: string;
-  transformOrigin: string;
-  hadExplicitClipPath: boolean;
-}
+type SavedInlineStyles = KernelSavedInlineStyles;
 
 interface ActiveRun {
   binding: MotionBinding;
@@ -60,82 +48,6 @@ interface ActiveRun {
   isContinuous: boolean;
   /** Current normalized progress in [0..1] */
   progress: number;
-}
-
-function captureInlineStyles(el: HTMLElement): SavedInlineStyles {
-  return {
-    translate: el.style.translate || "",
-    scale: el.style.scale || "",
-    rotate: el.style.rotate || "",
-    opacity: el.style.opacity || "",
-    filter: el.style.filter || "",
-    borderRadius: el.style.borderRadius || "",
-    clipPath: el.style.clipPath || "",
-    color: el.style.color || "",
-    backgroundColor: el.style.backgroundColor || "",
-    transformOrigin: el.style.transformOrigin || "",
-    hadExplicitClipPath: Boolean(el.style.clipPath),
-  };
-}
-
-function restoreInlineStyles(el: HTMLElement, saved: SavedInlineStyles): void {
-  el.style.translate = saved.translate;
-  el.style.scale = saved.scale;
-  el.style.rotate = saved.rotate;
-  el.style.opacity = saved.opacity;
-  el.style.filter = saved.filter;
-  el.style.borderRadius = saved.borderRadius;
-  el.style.clipPath = saved.clipPath;
-  el.style.color = saved.color;
-  el.style.backgroundColor = saved.backgroundColor;
-  el.style.transformOrigin = saved.transformOrigin;
-}
-
-function applyComposedToElement(
-  el: HTMLElement,
-  composed: ComposedChannelOutput,
-  saved: SavedInlineStyles
-): void {
-  // NEVER write `el.style.transform` so base user placement/rotation/flip is preserved 100%!
-  el.style.translate = composed.translate ?? saved.translate;
-  el.style.scale = composed.scale ?? saved.scale;
-  el.style.rotate = composed.rotate ?? saved.rotate;
-  el.style.opacity = composed.opacity ?? saved.opacity;
-  el.style.filter = composed.filter ?? saved.filter;
-  el.style.borderRadius = composed.borderRadius ?? saved.borderRadius;
-  if (composed.clipPath !== undefined && !saved.hadExplicitClipPath) {
-    el.style.clipPath = composed.clipPath;
-  } else if (!saved.hadExplicitClipPath) {
-    el.style.clipPath = "";
-  }
-  el.style.color = composed.color ?? saved.color;
-  el.style.backgroundColor = composed.backgroundColor ?? saved.backgroundColor;
-  el.style.transformOrigin = composed.transformOrigin ?? saved.transformOrigin;
-}
-
-function resolveProgressForElapsed(run: ActiveRun, elapsedMs: number): { progress: number; finished: boolean } {
-  const activeElapsed = elapsedMs - run.delayMs;
-  if (activeElapsed < 0) {
-    return { progress: run.direction === "reverse" || run.direction === "alternate-reverse" ? 1 : 0, finished: false };
-  }
-  const dur = Math.max(1, run.durationMs);
-  const rawCycle = activeElapsed / dur;
-  const maxIter = run.iterations === "infinite" ? Infinity : Math.max(1, run.iterations);
-  const finished = rawCycle >= maxIter;
-  const clampedCycle = finished ? maxIter : rawCycle;
-
-  const iterIndex = finished ? Math.max(0, Math.ceil(maxIter) - 1) : Math.floor(clampedCycle);
-  let frac = finished ? 1 : clampedCycle - Math.floor(clampedCycle);
-
-  if (run.direction === "reverse") {
-    frac = 1 - frac;
-  } else if (run.direction === "alternate") {
-    if (iterIndex % 2 === 1) frac = 1 - frac;
-  } else if (run.direction === "alternate-reverse") {
-    if (iterIndex % 2 === 0) frac = 1 - frac;
-  }
-
-  return { progress: Math.max(0, Math.min(1, frac)), finished };
 }
 
 function findTargetElement(rootEl: HTMLElement, binding: MotionBinding): HTMLElement | null {
@@ -284,7 +196,7 @@ export function mountMotionRuntime(
   const ensureSaved = (el: HTMLElement): SavedInlineStyles => {
     let saved = savedByEl.get(el);
     if (!saved) {
-      saved = captureInlineStyles(el);
+      saved = MOTION_CORE_KERNEL.captureInlineStyles(el);
       savedByEl.set(el, saved);
     }
     return saved;
@@ -295,23 +207,33 @@ export function mountMotionRuntime(
     const saved = savedByEl.get(el);
     if (!saved) return null;
     if (!runs || runs.length === 0) {
-      restoreInlineStyles(el, saved);
+      MOTION_CORE_KERNEL.restoreInlineStyles(el, saved);
       return null;
     }
 
-    const samples: ChannelSample[] = runs.map((run) => ({
+    const kernelRuns: KernelRunInput[] = runs.map((run) => ({
       bindingId: run.binding.id,
       triggerType: run.trigger.type,
       priority: run.binding.priority,
       orderIndex: run.orderIndex,
-      values: evaluateBindingAt(run.binding, run.progress, {
-        intensityScale: run.intensityScale,
-      }),
+      progress: run.progress,
+      defaultEasingCss: resolveCssEasing(run.binding.timing.easing),
+      intensityScale: run.intensityScale,
       transformOrigin: run.binding.timing.transformOrigin,
+      tracks: run.binding.tracks
+        .filter((t) => t.enabled !== false)
+        .map((t) => ({
+          property: t.property,
+          keyframes: t.keyframes.map((kf) => [
+            kf.offset,
+            kf.value,
+            kf.easing ? resolveCssEasing(kf.easing) : "",
+          ]),
+        })),
     }));
 
-    const composed = composeChannelsForElement(samples);
-    applyComposedToElement(el, composed, saved);
+    const composed = MOTION_CORE_KERNEL.composeRuns(kernelRuns);
+    MOTION_CORE_KERNEL.applyComposedStyles(el, composed, saved);
     const targetId = el.dataset.elId || el.dataset.secId || "";
     if (targetId) lastComposedByTarget.set(targetId, composed);
     return composed;
@@ -352,7 +274,13 @@ export function mountMotionRuntime(
           run.pausedAtMs = null;
         }
 
-        const { progress, finished } = resolveProgressForElapsed(run, nowMs - run.startTimeMs);
+        const { progress, finished } = MOTION_CORE_KERNEL.resolveProgress(
+          nowMs - run.startTimeMs,
+          run.durationMs,
+          run.delayMs,
+          run.iterations,
+          run.direction
+        );
         run.progress = progress;
 
         if (finished) {
@@ -642,7 +570,7 @@ export function mountMotionRuntime(
       }
       cleanups.length = 0;
       for (const [el, saved] of savedByEl.entries()) {
-        restoreInlineStyles(el, saved);
+        MOTION_CORE_KERNEL.restoreInlineStyles(el, saved);
       }
       savedByEl.clear();
       runsByEl.clear();

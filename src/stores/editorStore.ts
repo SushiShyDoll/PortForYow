@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { MeyuPose } from "@/components/common/MeyuMascot";
 import { v2ToV1Snapshot, validateAndNormalizeDocument } from "@/domain/document/migrations";
+import { detectMotionChannelConflicts } from "@/domain/motion/conflicts";
 import {
   pruneMotionsForDeletedTargets,
   remapMotionsForClonedTargets,
@@ -13,8 +14,10 @@ import {
 } from "@/domain/motion/schema";
 import {
   MAX_MOTION_BINDINGS,
+  type AnimatableProperty,
   type MotionBinding,
   type MotionDocumentSlice,
+  type MotionTargetType,
 } from "@/domain/motion/types";
 import {
   buildPortfolioByArchitecture,
@@ -93,6 +96,95 @@ export interface SurpriseInput {
   layout: string;
   design?: string;
   style?: string;
+}
+
+export interface DraggingMotionPayload {
+  presetId: string;
+  targetType: MotionTargetType;
+  label: string;
+}
+
+export interface MotionPreviewRequest {
+  targetId: string;
+  targetType: "component" | "section";
+  bindingIds?: string[];
+  nonce: number;
+}
+
+export interface PendingMotionConflict {
+  targetId: string;
+  targetType: "component" | "section";
+  targetLabel: string;
+  candidate: MotionBinding;
+  legacyBindingToMaterialize?: MotionBinding | null;
+  conflictingBindingIds: string[];
+  conflictingProperties: AnimatableProperty[];
+  conflictingNames: string[];
+}
+
+export type MotionLibraryTargetFilter = "all" | "component" | "section" | "asset";
+
+const RECENT_MOTIONS_STORAGE_KEY = "pf_recent_motions_v1";
+
+function loadRecentMotions(): string[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(RECENT_MOTIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentMotions(ids: string[]): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(RECENT_MOTIONS_STORAGE_KEY, JSON.stringify(ids.slice(0, 4)));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function stripLegacyAnimForTarget(
+  overrides: ResponsiveElementOverrides,
+  targetId: string
+): { changed: boolean; next: ResponsiveElementOverrides } {
+  const hasDesk = Boolean(overrides.desktop?.[targetId]?.anim);
+  const hasMob = Boolean(overrides.mobile?.[targetId]?.anim);
+  if (!hasDesk && !hasMob) return { changed: false, next: overrides };
+
+  const stripMap = (map: Record<string, ElementOverride>) => {
+    const cur = map[targetId];
+    if (!cur || !cur.anim) return map;
+    const copy: ElementOverride = { ...cur };
+    delete copy.anim;
+    const nextMap = { ...map };
+    if (Object.keys(copy).length === 0) delete nextMap[targetId];
+    else nextMap[targetId] = copy;
+    return nextMap;
+  };
+
+  return {
+    changed: true,
+    next: {
+      desktop: hasDesk ? stripMap(overrides.desktop) : overrides.desktop,
+      mobile: hasMob ? stripMap(overrides.mobile) : overrides.mobile,
+    },
+  };
+}
+
+function isTargetLockedInState(
+  s: Pick<EditorStoreState, "device" | "elementOverrides" | "sections">,
+  targetId: string,
+  targetType: "component" | "section"
+): boolean {
+  if (targetType === "section") {
+    return Boolean(s.sections.find((sec) => sec.id === targetId)?.data?.locked);
+  }
+  return isElementLockedInState(s, targetId);
 }
 
 const MAX_HISTORY = 100;
@@ -187,6 +279,11 @@ export interface EditorStoreState {
   device: EditorDevice;
   editMode: EditorMode;
   continuousMotionPaused: boolean;
+  draggingMotionPreset: DraggingMotionPayload | null;
+  motionPreviewRequest: MotionPreviewRequest | null;
+  pendingMotionConflict: PendingMotionConflict | null;
+  recentMotionPresetIds: string[];
+  motionLibraryTargetFilter: MotionLibraryTargetFilter;
   isEmbed: boolean;
   launcherOpen: boolean;
   launcherScreen: LauncherScreen;
@@ -201,7 +298,7 @@ export interface EditorStoreState {
   selectedElementIds: string[];
   selectedSubPart: SelectedSubPart | null;
   inspectorFocusTarget: {
-    section: "colors" | "text" | "icon" | "position" | "corners";
+    section: "colors" | "text" | "icon" | "position" | "corners" | "motion";
     nonce: number;
   } | null;
   copiedStyle: Partial<ElementOverride> | null;
@@ -273,9 +370,30 @@ export interface EditorStoreState {
   // Motion Binding Actions (Phase 5)
   addMotionBinding: (binding: MotionBinding, record?: boolean) => boolean;
   updateMotionBinding: (id: string, patch: Partial<MotionBinding>, record?: boolean) => boolean;
-  removeMotionBinding: (id: string) => boolean;
+  removeMotionBinding: (id: string, legacyTargetId?: string) => boolean;
   removeMotionsForTarget: (targetId: string) => void;
+  materializeLegacyMotion: (
+    targetId: string,
+    canonicalBinding: MotionBinding,
+    record?: boolean
+  ) => boolean;
+  applyMotionBindingToTarget: (params: {
+    targetId: string;
+    targetType: "component" | "section";
+    candidate: MotionBinding;
+    existingLegacyBinding?: MotionBinding | null;
+    targetLabel?: string;
+    resolution?: "check" | "stack" | "replace";
+    selectTarget?: boolean;
+    preview?: boolean;
+  }) => "applied" | "conflict" | "locked" | "invalid";
+  resolvePendingMotionConflict: (choice: "stack" | "replace" | "cancel") => void;
   setContinuousMotionPaused: (paused: boolean) => void;
+  setDraggingMotionPreset: (payload: DraggingMotionPayload | null) => void;
+  requestMotionPreview: (req: Omit<MotionPreviewRequest, "nonce">) => void;
+  clearMotionPreview: () => void;
+  setMotionLibraryTargetFilter: (filter: MotionLibraryTargetFilter) => void;
+  recordRecentMotionPreset: (presetId: string) => void;
 
   // Atomic Multi-Selection Actions (Single Undo Step)
   deleteSelectedElements: () => void;
@@ -286,7 +404,9 @@ export interface EditorStoreState {
   ) => void;
   toggleLockSelectedElements: () => void;
   toggleGroupSelectedElements: () => void;
-  focusInspectorSection: (section: "colors" | "text" | "icon" | "position" | "corners") => void;
+  focusInspectorSection: (
+    section: "colors" | "text" | "icon" | "position" | "corners" | "motion"
+  ) => void;
   setCopiedStyle: (style: Partial<ElementOverride> | null) => void;
   setCornerEditMode: (enabled: boolean) => void;
   setActiveCorner: (corner: CornerKey) => void;
@@ -355,6 +475,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   device: "desktop",
   editMode: "edit",
   continuousMotionPaused: false,
+  draggingMotionPreset: null,
+  motionPreviewRequest: null,
+  pendingMotionConflict: null,
+  recentMotionPresetIds: loadRecentMotions(),
+  motionLibraryTargetFilter: "all",
   isEmbed: false,
   launcherOpen: true,
   launcherScreen: "choices",
@@ -1205,15 +1330,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     return true;
   },
 
-  removeMotionBinding: (id) => {
+  removeMotionBinding: (id, legacyTargetId) => {
     const s = get();
     const existing = s.motions.bindings.find((b) => b.id === id);
-    if (!existing) return false;
-    if (isElementLockedInState(s, existing.targetId)) return false;
+    const targetId = existing?.targetId ?? legacyTargetId;
+    if (!existing && !targetId) return false;
+    if (
+      targetId &&
+      isTargetLockedInState(s, targetId, existing?.targetType === "section" ? "section" : "component")
+    ) {
+      return false;
+    }
+
+    const stripped = targetId
+      ? stripLegacyAnimForTarget(s.elementOverrides, targetId)
+      : { changed: false, next: s.elementOverrides };
+    if (!existing && !stripped.changed) return false;
+
     if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
-    const nextMotions = removeMotionBindingWithCleanup(s.motions, id);
+    const nextMotions = existing ? removeMotionBindingWithCleanup(s.motions, id) : s.motions;
     set({
       motions: nextMotions,
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      pendingMotionConflict: null,
       syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
     });
     get().recordHistory("Remove Motion", "inspector");
@@ -1222,18 +1361,213 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   removeMotionsForTarget: (targetId) => {
     const s = get();
-    if (isElementLockedInState(s, targetId)) return;
-    if (!s.motions.bindings.some((b) => b.targetId === targetId)) return;
+    const targetType = s.sections.some((sec) => sec.id === targetId) ? "section" : "component";
+    if (isTargetLockedInState(s, targetId, targetType)) return;
+    const hasCanonical = s.motions.bindings.some((b) => b.targetId === targetId);
+    const stripped = stripLegacyAnimForTarget(s.elementOverrides, targetId);
+    if (!hasCanonical && !stripped.changed) return;
     if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
-    const nextMotions = pruneMotionsForDeletedTargets(s.motions, new Set([targetId]));
+    const nextMotions = hasCanonical
+      ? pruneMotionsForDeletedTargets(s.motions, new Set([targetId]))
+      : s.motions;
     set({
       motions: nextMotions,
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      pendingMotionConflict: null,
       syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
     });
     get().recordHistory("Clear Motions", "inspector");
   },
 
+  materializeLegacyMotion: (targetId, canonicalBinding, record = true) => {
+    const s = get();
+    const targetType = canonicalBinding.targetType === "section" ? "section" : "component";
+    if (isTargetLockedInState(s, targetId, targetType)) return false;
+    const parsed = MotionBindingSchema.safeParse(canonicalBinding);
+    if (!parsed.success) return false;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+
+    const stripped = stripLegacyAnimForTarget(s.elementOverrides, targetId);
+    const existingIdx = s.motions.bindings.findIndex((b) => b.id === parsed.data.id);
+    if (existingIdx < 0 && s.motions.bindings.length >= MAX_MOTION_BINDINGS) return false;
+
+    const nextBindings =
+      existingIdx >= 0
+        ? s.motions.bindings.map((b, idx) => (idx === existingIdx ? deepClone(parsed.data) : b))
+        : [...s.motions.bindings, deepClone(parsed.data)];
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    if (record) get().recordHistory("Update Motion", "inspector");
+    return true;
+  },
+
+  applyMotionBindingToTarget: ({
+    targetId,
+    targetType,
+    candidate,
+    existingLegacyBinding = null,
+    targetLabel,
+    resolution = "check",
+    selectTarget = true,
+    preview = true,
+  }) => {
+    const s = get();
+    if (isTargetLockedInState(s, targetId, targetType)) return "locked";
+
+    const parsed = MotionBindingSchema.safeParse(candidate);
+    if (!parsed.success) return "invalid";
+    const safeCandidate = deepClone(parsed.data);
+
+    const existingForTarget = s.motions.bindings.filter((b) => b.targetId === targetId);
+    const effectiveExisting =
+      existingForTarget.length === 0 && existingLegacyBinding
+        ? [existingLegacyBinding]
+        : existingForTarget;
+
+    const conflict = detectMotionChannelConflicts(effectiveExisting, safeCandidate);
+    if (resolution === "check" && conflict.hasConflict) {
+      if (selectTarget) {
+        if (targetType === "section") get().selectSection(targetId);
+        else get().selectElements([targetId]);
+      }
+      set({
+        pendingMotionConflict: {
+          targetId,
+          targetType,
+          targetLabel: targetLabel || targetId,
+          candidate: safeCandidate,
+          legacyBindingToMaterialize:
+            existingForTarget.length === 0 ? existingLegacyBinding : null,
+          conflictingBindingIds: conflict.conflictingBindingIds,
+          conflictingProperties: conflict.conflictingProperties,
+          conflictingNames: conflict.conflictingNames,
+        },
+        inspectorFocusTarget: { section: "motion", nonce: Date.now() },
+      });
+      return "conflict";
+    }
+
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+
+    const stripped = stripLegacyAnimForTarget(s.elementOverrides, targetId);
+    let nextBindings = [...s.motions.bindings];
+
+    // If stacking on top of a legacy `ov.anim`, materialize it so it is never lost or duplicated
+    if (
+      resolution !== "replace" &&
+      existingForTarget.length === 0 &&
+      existingLegacyBinding
+    ) {
+      const parsedLegacy = MotionBindingSchema.safeParse(existingLegacyBinding);
+      if (parsedLegacy.success && nextBindings.length < MAX_MOTION_BINDINGS) {
+        nextBindings.push(deepClone(parsedLegacy.data));
+      }
+    }
+
+    if (resolution === "replace" && conflict.conflictingBindingIds.length > 0) {
+      const removeSet = new Set(conflict.conflictingBindingIds);
+      nextBindings = nextBindings
+        .filter((b) => !removeSet.has(b.id))
+        .map((b) => {
+          if (
+            b.trigger.type === "afterMotion" &&
+            b.trigger.afterMotionId &&
+            removeSet.has(b.trigger.afterMotionId)
+          ) {
+            return {
+              ...b,
+              trigger: { type: "onEnterViewport" as const, threshold: 0.15, once: true },
+            };
+          }
+          return b;
+        });
+    }
+
+    if (nextBindings.length >= MAX_MOTION_BINDINGS) return "invalid";
+    nextBindings.push(safeCandidate);
+
+    const nextSelectionPatch = selectTarget
+      ? targetType === "section"
+        ? {
+            selectedSectionId: targetId,
+            selectedElementIds: [] as string[],
+            selectedSubPart: null,
+            cornerEditMode: false,
+          }
+        : {
+            selectedSectionId: null,
+            selectedElementIds: [targetId],
+            selectedSubPart: null,
+            cornerEditMode: false,
+          }
+      : {};
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      ...nextSelectionPatch,
+      pendingMotionConflict: null,
+      inspectorFocusTarget: { section: "motion", nonce: Date.now() },
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory(
+      resolution === "replace" ? "Replace Motion" : "Apply Motion",
+      "inspector"
+    );
+
+    if (safeCandidate.presetId) {
+      get().recordRecentMotionPreset(safeCandidate.presetId);
+    }
+    if (preview) {
+      get().requestMotionPreview({
+        targetId,
+        targetType,
+        bindingIds: [safeCandidate.id],
+      });
+    }
+    return "applied";
+  },
+
+  resolvePendingMotionConflict: (choice) => {
+    const pending = get().pendingMotionConflict;
+    if (!pending) return;
+    if (choice === "cancel") {
+      set({ pendingMotionConflict: null });
+      return;
+    }
+    get().applyMotionBindingToTarget({
+      targetId: pending.targetId,
+      targetType: pending.targetType,
+      candidate: pending.candidate,
+      existingLegacyBinding: pending.legacyBindingToMaterialize ?? null,
+      targetLabel: pending.targetLabel,
+      resolution: choice,
+      selectTarget: true,
+      preview: true,
+    });
+  },
+
   setContinuousMotionPaused: (continuousMotionPaused) => set({ continuousMotionPaused }),
+  setDraggingMotionPreset: (draggingMotionPreset) => set({ draggingMotionPreset }),
+  requestMotionPreview: (req) =>
+    set({ motionPreviewRequest: { ...req, nonce: Date.now() + Math.random() } }),
+  clearMotionPreview: () => set({ motionPreviewRequest: null }),
+  setMotionLibraryTargetFilter: (motionLibraryTargetFilter) => set({ motionLibraryTargetFilter }),
+  recordRecentMotionPreset: (presetId) => {
+    if (!presetId) return;
+    set((s) => {
+      const next = [presetId, ...s.recentMotionPresetIds.filter((id) => id !== presetId)].slice(
+        0,
+        4
+      );
+      saveRecentMotions(next);
+      return { recentMotionPresetIds: next };
+    });
+  },
 
   deleteSelectedElements: () => {
     const s = get();
@@ -1444,6 +1778,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
       return {
         ...nextSel,
+        pendingMotionConflict: null,
+        motionPreviewRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1459,6 +1795,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
       return {
         ...nextSel,
+        pendingMotionConflict: null,
+        motionPreviewRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1474,6 +1812,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
       return {
         ...nextSel,
+        pendingMotionConflict: null,
+        motionPreviewRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1487,6 +1827,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
       return {
         ...nextSel,
+        pendingMotionConflict: null,
+        motionPreviewRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
