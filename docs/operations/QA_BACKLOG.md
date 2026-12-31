@@ -140,13 +140,13 @@
 
 ### QA-012 — `magnetic-lift-hover` Instant Snap-Back & Mobile Preview Touch Simulation
 - **Severity:** P2 (Non-blocking)
-- **Affected Functionality:** `motionRuntime.ts`, `magnetic-lift-hover`
+- **Affected Functionality:** `motionRuntime.ts`, `motionExportEmitter.ts`, `magnetic-lift-hover`
 - **Reproduction Steps:** Hover off an element with `magnetic-lift-hover` in Preview, or switch to Mobile Preview on desktop browser.
-- **Expected Behavior:** Smooth return on hover-out; tap-toggle testable in Mobile Preview.
-- **Actual Behavior:** `stopBindingOnElement` removes run immediately; `isCoarsePointer` stays false on desktop Mobile Preview.
-- **Supporting Evidence:** `motionRuntime.ts:202-205, 580-599`.
-- **Recommended Resolution:** Support smooth hover-out return and allow `device === "mobile"` tap-toggle preview behavior.
-- **Status:** Deferred to 5.4B / 5.4C
+- **Expected Behavior:** Smooth return on hover-out (`reverseBindingOnElement` / `reverseById`) back to rest pose instead of abrupt snap-back.
+- **Actual Behavior (Before Fix):** `stopBindingOnElement` removed the run immediately on `pointerleave`/`focusout`.
+- **Supporting Evidence:** `motionRuntime.ts`, `motionExportEmitter.ts`.
+- **Recommended Resolution:** Reverse interactive hover/focus bindings smoothly back to `progress = 0` over `<= 220ms` before splicing cleanly.
+- **Status:** Resolved (Checkpoint 5.4C — verified via `phase5-performance-hardening.spec.ts`)
 - **Target Resolution Checkpoint:** 5.4C
 
 ### QA-013 — Minor Metadata & Easing Parity (`section-horizon-glide`, `steps(..., start)`, `fillMode: "none"`)
@@ -159,3 +159,71 @@
 - **Recommended Resolution:** Update `section-horizon-glide` primitive to `"optical-compositor"` and parse `start` jump term in `evalEase`.
 - **Status:** Resolved (Checkpoint 5.3.1 Hardening — verified via `phase5-clip-and-section-reveals.spec.ts` & `phase5.checkpoint531-ux-runtime.test.ts`)
 - **Target Resolution Checkpoint:** 5.3.1 Hardening
+
+### QA-014 — Paper Burn `charWidth` Parameter Clamped at 2.2× Intended Width
+- **Severity:** P1 (Blocking)
+- **Affected Functionality:** `noiseErosionPrimitive.ts`, `presets.ts` (`PAPER_BURN_PARAMS`)
+- **Reproduction Steps:** Apply Paper Burn Reveal with default `charWidth = 1` or adjust Char Rim slider between `0.3` and `2.0`.
+- **Expected Behavior:** `charWidth` scales the tight charred rim smoothly across `[0.2, 2.0]`.
+- **Actual Behavior (Before Fix):** `noiseErosionPrimitive.ts` clamped `charWidth` to `[0.04, 0.24]`, pinning default `1` to `0.24` and producing a broad muddy char band.
+- **Supporting Evidence:** Identified independently by QA Engineer (`2bee4296`) and corroborated visually by Creative Director (`e89e042b`).
+- **Status:** Resolved (Checkpoint 5.4A — verified by Creative Director `APPROVE` on refined `04-paper-burn-mid-reveal.png`)
+- **Target Resolution Checkpoint:** 5.4A
+
+### QA-015 — `CanvasOriginPickerOverlay` Listener Cleanup & `Escape` Clearing Section Selection
+- **Severity:** P1 (Blocking)
+- **Affected Functionality:** `CanvasOriginPickerOverlay.tsx`, `PortfolioCanvas.tsx`
+- **Reproduction Steps:** Click `Pick on Canvas` on a procedural section motion, then press `Escape`.
+- **Expected Behavior:** `Escape` closes only Canvas Origin Picker mode while keeping the section selected and Motion Inspector open; unmounting mid-drag cancels any active transaction and detaches window listeners.
+- **Actual Behavior (Before Fix):** `StudioPage.tsx` `document` bubble listener fired before `window` bubble listener, deselecting the entire section.
+- **Supporting Evidence:** Identified by QA Engineer (`2bee4296`).
+- **Status:** Resolved (Checkpoint 5.4A — capture-phase `Escape` + unmount teardown verified in `phase5-procedural-prototypes.spec.ts`)
+- **Target Resolution Checkpoint:** 5.4A
+
+### QA-016 — Export `procRender` Missing `failOpen()` on Missing Factory or Null 2D Context
+- **Severity:** P1 (Blocking)
+- **Affected Functionality:** `motionExportEmitter.ts`
+- **Reproduction Steps:** Run exported procedural motion on an environment where `canvas.getContext("2d")` returns `null`.
+- **Expected Behavior:** Binding fails open immediately without allocating detached canvases every rAF.
+- **Status:** Resolved (Checkpoint 5.4A — `failOpen(it.id)` called on `!fac` or `!ctx`, plus `[...runs]` safe iteration)
+- **Target Resolution Checkpoint:** 5.4A
+
+### QA-017 — Tall Section Scroll-Driven Inter-Section Transitions Progress Too Slowly
+- **Severity:** P1 (Blocking)
+- **Affected Functionality:** `motionRuntime.ts`, `motionExportEmitter.ts` (`section-poster-peel`, `section-camera-shutter`, `section-cinematic-crossfade`, `section-soft-focus-transition`, `section-crt-transition`, `section-digital-glitch`)
+- **Reproduction Steps:** Apply `Poster Peel` to Wabi-Sabi Zen `Built Monographs` (~2000px tall) and scroll it into primary reading view.
+- **Expected Behavior:** Inter-section entry transitions progress from `0` to `1` strictly as the incoming section's top enters and rises into reading view (`[0.05, 0.72]` of viewport height), clearing cleanly regardless of section height, and reversing smoothly on scroll up.
+- **Actual Behavior (Before Fix):** Dividing by `vh + rectHeight` left tall sections only ~26% unveiled at `rectTop = 0`.
+- **Status:** Resolved (Checkpoint 5.4B — viewport-anchored entry geometry verified in `phase5-expanded-collections-transitions.spec.ts` & `08-poster-peel-scroll-transition.png`)
+- **Target Resolution Checkpoint:** 5.4B
+
+### QA-018 — Double-Easing Compression on Procedural Section Presets
+- **Severity:** P1 (Blocking)
+- **Affected Functionality:** `presets.ts` (`section-ink-spread`, `section-circular-iris`, `section-manga-panel-wipe`, etc.)
+- **Reproduction Steps:** Scrub `Ink Spreading` to `40%` (`520ms / 1300ms`).
+- **Expected Behavior:** `40%` timeline scrub renders genuine mid-reveal ink progression.
+- **Actual Behavior (Before Fix):** `silk-out` timing easing stacked on top of internal `easeOutCubic` pushed `40%` to `99.7%` completion.
+- **Status:** Resolved (Checkpoint 5.4B — set `timing.easing: "linear"` on internally eased procedural presets; verified in `06-ink-spread-mid-reveal.png`)
+- **Target Resolution Checkpoint:** 5.4B
+
+### QA-019 — `tick()` Redrawing Paused Off-Screen Ambient Loops & Eager Below-the-Fold `scrollProgress` Canvas Allocation
+- **Severity:** P1 (Performance)
+- **Affected Functionality:** `motionRuntime.ts`, `motionExportEmitter.ts`, `proceduralRuntime.ts`
+- **Supporting Evidence:** Identified independently by Performance Engineer (`adde7f89`) during Checkpoint 5.4C audit.
+- **Resolution:** Added per-element `dirty` gating in `tick()`, added `iterations === "infinite"` to `offscreenPauseEls`, added `lastScrollProgById` progress caching + below-the-fold deferral for `scrollProgress` procedural transitions, skipped redundant `render(1)` calls once hidden, lowered mobile noise-grid caps (`32k`/`28k`), and zeroed `canvas.width/height` on teardown for WebKit GPU reclamation.
+- **Status:** Resolved (Checkpoint 5.4C — verified via `phase5-performance-hardening.spec.ts` & 123/123 Vitest)
+- **Target Resolution Checkpoint:** 5.4C
+
+### QA-020 — Remaining P2 Micro-Optimizations (Ambient Sprite Pre-Baking, `CanvasPattern` Scanlines, Debounced `ResizeObserver`, `StudioPage` Bundle Headroom)
+- **Severity:** P2 (Non-blocking — Post-5.5 Optimization)
+- **Affected Functionality:** `foldAndPetalPrimitive.ts`, `opticalSignalPrimitive.ts`, `proceduralRuntime.ts`, `StudioPage` chunk (`499.18 kB`, `0.82 kB` below 500 kB warning limit)
+- **Supporting Evidence:** Performance Engineer (`adde7f89`) Checkpoint 5.4C assessment.
+- **Status:** Open — Tracked for Checkpoint 5.6 / Post-Manual-QA Polish
+- **Target Resolution Checkpoint:** 5.6
+
+### QA-021 — Physical Low-End Mobile Hardware Validation (iOS Safari / Budget Android Chrome)
+- **Severity:** P2 (Validation Requirement — Pre-Beta)
+- **Affected Functionality:** Multi-section procedural reveals, WebKit canvas pool limits, momentum-scroll noise field build timing, slow-network lazy chunk arrival
+- **Supporting Evidence:** Desktop Chromium & `390×844 @3x DPR` Playwright emulation passed cleanly (`<= 900k px` backing cap enforced), but emulated desktop runs cannot substitute for low-end physical mobile hardware.
+- **Status:** Open — Requires Owner Physical Device Testing during Manual QA / Pre-Beta
+- **Target Resolution Checkpoint:** Manual QA / Pre-Beta
