@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MotionDocumentSliceSchema } from "@/domain/motion/schema";
+import type { MotionDocumentSlice } from "@/domain/motion/types";
 import type {
   CornersConfig,
   ElementGroup,
@@ -385,6 +387,7 @@ export const PortfolioDocumentV2Schema = z.object({
   }),
   pages: z.array(PortfolioPageNodeSchema).min(1),
   assets: z.record(z.string(), DocumentAssetRefSchema),
+  motions: MotionDocumentSliceSchema.optional(),
   settings: z
     .object({
       reducedMotionRespect: z.boolean().default(true),
@@ -404,6 +407,7 @@ export interface PortfolioDocumentV2 {
   };
   pages: PortfolioPageNode[];
   assets: Record<string, DocumentAssetRef>;
+  motions?: MotionDocumentSlice;
   settings: {
     reducedMotionRespect: boolean;
     exportStandaloneJs: boolean;

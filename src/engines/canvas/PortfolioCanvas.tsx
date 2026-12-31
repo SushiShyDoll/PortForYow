@@ -45,6 +45,7 @@ import {
   extractAssetId,
   resolveAssetUrlSync,
 } from "@/services/assets/assetResolver";
+import type { MotionRuntimeController } from "@/engines/motion/runtime/motionRuntime";
 import { useEditorStore } from "@/stores/editorStore";
 import type { CornerKey, FreeElement, SectionInstance, ThemeConfig } from "@/types/editor";
 
@@ -265,6 +266,8 @@ export function PortfolioCanvas({
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
   const inlineTextMap = useEditorStore((s) => s.inlineTextMap);
   const groups = useEditorStore((s) => s.groups);
+  const motions = useEditorStore((s) => s.motions);
+  const continuousMotionPaused = useEditorStore((s) => s.continuousMotionPaused);
   const device = useEditorStore((s) => s.device);
   const editMode = useEditorStore((s) => s.editMode);
   const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
@@ -291,6 +294,7 @@ export function PortfolioCanvas({
   const setInlineText = useEditorStore((s) => s.setInlineText);
   const openLauncher = useEditorStore((s) => s.openLauncher);
   const showToast = useEditorStore((s) => s.showToast);
+  const setContinuousMotionPaused = useEditorStore((s) => s.setContinuousMotionPaused);
 
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
@@ -316,9 +320,45 @@ export function PortfolioCanvas({
   const rotHandleRef = useRef<HTMLButtonElement | null>(null);
   const guideXRef = useRef<HTMLDivElement | null>(null);
   const feedbackTimersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
+  const motionControllerRef = useRef<MotionRuntimeController | null>(null);
+  const continuousPausedRef = useRef(continuousMotionPaused);
+  continuousPausedRef.current = continuousMotionPaused;
 
   const isEdit = editMode === "edit";
   const activeOverrides = elementOverrides[device] ?? {};
+
+  const hasLegacyAnims = useMemo(() => {
+    const check = (map: Record<string, { anim?: { name?: string } }> | undefined) =>
+      Object.values(map ?? {}).some((ov) => Boolean(ov?.anim?.name && ov.anim.name !== "none"));
+    return check(elementOverrides.desktop) || check(elementOverrides.mobile);
+  }, [elementOverrides]);
+
+  const hasAnyMotions = motions.bindings.length > 0 || hasLegacyAnims;
+
+  const hasContinuousMotion = useMemo(() => {
+    if (
+      motions.bindings.some(
+        (b) => b.enabled && (b.trigger.type === "loop" || b.timing.iterations === "infinite")
+      )
+    ) {
+      return true;
+    }
+    const loopLegacy = new Set([
+      "float-gentle",
+      "float",
+      "pulse-soft",
+      "pulse",
+      "breathe",
+      "wiggle",
+      "glow",
+      "spin-slow",
+    ]);
+    const checkLoop = (map: Record<string, { anim?: { name?: string } }> | undefined) =>
+      Object.values(map ?? {}).some((ov) =>
+        Boolean(ov?.anim?.name && loopLegacy.has(ov.anim.name.trim().toLowerCase()))
+      );
+    return checkLoop(elementOverrides.desktop) || checkLoop(elementOverrides.mobile);
+  }, [motions, elementOverrides]);
 
   // Subscribe to runtime signed asset URL cache updates (no-op unless `pf-asset://` refs are present)
   useEffect(() => {
@@ -616,6 +656,49 @@ export function PortfolioCanvas({
     previewThemeInverted,
     recomputeSelectionBox,
   ]);
+
+  // Mount the shared Phase 5 Motion Runtime strictly in Preview mode (lazy-loaded so StudioPage stays lightweight)
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || isEdit || !hasAnyMotions) {
+      motionControllerRef.current?.destroy();
+      motionControllerRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    void Promise.all([
+      import("@/domain/motion/legacyBridge"),
+      import("@/engines/motion/runtime/motionRuntime"),
+    ]).then(([{ mergeLegacyAnimationsWithMotionSlice }, { mountMotionRuntime }]) => {
+      if (cancelled || !canvasRef.current) return;
+      const mergedBindings = mergeLegacyAnimationsWithMotionSlice(
+        motions,
+        elementOverrides,
+        device
+      );
+      if (mergedBindings.length === 0) return;
+      motionControllerRef.current?.destroy();
+      motionControllerRef.current = mountMotionRuntime(canvasRef.current, mergedBindings, {
+        device,
+        continuousPaused: continuousPausedRef.current,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      motionControllerRef.current?.destroy();
+      motionControllerRef.current = null;
+    };
+  }, [canvasRef, isEdit, hasAnyMotions, motions, elementOverrides, device, sections, freeElements]);
+
+  // Synchronize Pause/Resume Continuous Motion control without restarting entrance animations
+  useEffect(() => {
+    const ctrl = motionControllerRef.current;
+    if (!ctrl) return;
+    if (continuousMotionPaused) ctrl.pauseContinuous();
+    else ctrl.resumeContinuous();
+  }, [continuousMotionPaused]);
 
   // Typewriter loop animation on hero identity pill
   useEffect(() => {
@@ -2643,6 +2726,40 @@ export function PortfolioCanvas({
             </button>
           )}
         </>
+      )}
+
+      {/* Accessible Preview-only control to pause/resume continuous non-essential motion (never shown in Edit mode or when OS reduced-motion already disables loops) */}
+      {!isEdit &&
+        hasContinuousMotion &&
+        !(typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches) && (
+        <button
+          type="button"
+          data-pf-preview-motion-toggle="true"
+          aria-pressed={continuousMotionPaused}
+          onClick={() => setContinuousMotionPaused(!continuousMotionPaused)}
+          style={{
+            position: "sticky",
+            float: "right",
+            bottom: 14,
+            marginRight: 14,
+            marginBottom: 14,
+            zIndex: 90,
+            padding: "6px 12px",
+            borderRadius: 999,
+            border: "1px solid rgba(128,128,128,0.35)",
+            background: "rgba(17,17,17,0.84)",
+            color: "#FFFFFF",
+            fontSize: 11,
+            fontWeight: 600,
+            lineHeight: 1,
+            cursor: "pointer",
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          {continuousMotionPaused ? "Resume Motion" : "Pause Motion"}
+        </button>
       )}
     </div>
   );

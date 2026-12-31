@@ -2,6 +2,21 @@ import { create } from "zustand";
 import type { MeyuPose } from "@/components/common/MeyuMascot";
 import { v2ToV1Snapshot, validateAndNormalizeDocument } from "@/domain/document/migrations";
 import {
+  pruneMotionsForDeletedTargets,
+  remapMotionsForClonedTargets,
+  removeMotionBindingWithCleanup,
+} from "@/domain/motion/lifecycle";
+import {
+  createEmptyMotionSlice,
+  MotionBindingSchema,
+  sanitizeMotionDocumentSlice,
+} from "@/domain/motion/schema";
+import {
+  MAX_MOTION_BINDINGS,
+  type MotionBinding,
+  type MotionDocumentSlice,
+} from "@/domain/motion/types";
+import {
   buildPortfolioByArchitecture,
   createSection,
   generateUniqueSectionId,
@@ -166,10 +181,12 @@ export interface EditorStoreState {
   inlineTextMap: Record<string, string>;
   groups: ElementGroup[];
   surprisePrefs: SurprisePrefs;
+  motions: MotionDocumentSlice;
 
   // UI & Viewport State
   device: EditorDevice;
   editMode: EditorMode;
+  continuousMotionPaused: boolean;
   isEmbed: boolean;
   launcherOpen: boolean;
   launcherScreen: LauncherScreen;
@@ -253,6 +270,13 @@ export interface EditorStoreState {
   setInlineText: (key: string, value: string, isRich?: boolean) => void;
   setGroups: (groups: ElementGroup[]) => void;
 
+  // Motion Binding Actions (Phase 5)
+  addMotionBinding: (binding: MotionBinding, record?: boolean) => boolean;
+  updateMotionBinding: (id: string, patch: Partial<MotionBinding>, record?: boolean) => boolean;
+  removeMotionBinding: (id: string) => boolean;
+  removeMotionsForTarget: (targetId: string) => void;
+  setContinuousMotionPaused: (paused: boolean) => void;
+
   // Atomic Multi-Selection Actions (Single Undo Step)
   deleteSelectedElements: () => void;
   duplicateSelectedElements: () => void;
@@ -305,6 +329,7 @@ function buildSnapshotFromState(s: EditorStoreState): EditorDocumentSnapshot {
     inlineTextMap: deepClone(s.inlineTextMap),
     groups: deepClone(s.groups),
     surprisePrefs: deepClone(s.surprisePrefs),
+    ...(s.motions.bindings.length > 0 ? { motions: deepClone(s.motions) } : {}),
   };
 }
 
@@ -325,9 +350,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   inlineTextMap: {},
   groups: [],
   surprisePrefs: deepClone(DEFAULT_SURPRISE_PREFS),
+  motions: createEmptyMotionSlice(),
 
   device: "desktop",
   editMode: "edit",
+  continuousMotionPaused: false,
   isEmbed: false,
   launcherOpen: true,
   launcherScreen: "choices",
@@ -437,6 +464,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
     set({
       ...restoredDoc,
+      motions: restoredDoc.motions ? deepClone(restoredDoc.motions) : createEmptyMotionSlice(),
       selectedSectionId: restoredSel.selectedSectionId,
       selectedElementIds: restoredSel.selectedElementIds,
       selectedSubPart: restoredSel.selectedSubPart,
@@ -513,6 +541,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     // Atomic single-commit restoration across document, selection, and history stacks
     set({
       ...deepClone(restoredDoc),
+      motions: restoredDoc.motions ? deepClone(restoredDoc.motions) : createEmptyMotionSlice(),
       selectedSectionId: restoredSel.selectedSectionId,
       selectedElementIds: restoredSel.selectedElementIds,
       selectedSubPart: restoredSel.selectedSubPart,
@@ -541,6 +570,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     // Atomic single-commit replay across document, selection, and history stacks
     set({
       ...deepClone(restoredDoc),
+      motions: restoredDoc.motions ? deepClone(restoredDoc.motions) : createEmptyMotionSlice(),
       selectedSectionId: restoredSel.selectedSectionId,
       selectedElementIds: restoredSel.selectedElementIds,
       selectedSubPart: restoredSel.selectedSubPart,
@@ -584,6 +614,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       richTextMap: {},
       inlineTextMap: {},
       groups: [],
+      motions: createEmptyMotionSlice(),
       selectedSectionId: null,
       selectedElementIds: [],
       editMode: "edit",
@@ -631,6 +662,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       richTextMap: {},
       inlineTextMap: {},
       groups: [],
+      motions: createEmptyMotionSlice(),
       selectedSectionId: null,
       selectedElementIds: [],
       editMode: "edit",
@@ -690,6 +722,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       richTextMap: {},
       inlineTextMap: {},
       groups: [],
+      motions: createEmptyMotionSlice(),
       selectedSectionId: null,
       selectedElementIds: [],
       editMode: "edit",
@@ -748,6 +781,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         inlineTextMap: saved.inlineTextMap ? deepClone(saved.inlineTextMap) : {},
         groups: Array.isArray(saved.groups) ? deepClone(saved.groups) : [],
         surprisePrefs: { ...DEFAULT_SURPRISE_PREFS, ...(saved.surprisePrefs ?? {}) },
+        motions: sanitizeMotionDocumentSlice(saved.motions).slice,
         selectedSectionId: null,
         selectedElementIds: [],
         launcherOpen: false,
@@ -860,12 +894,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       selectedSubPart: s.selectedSubPart,
     });
 
+    const nextMotions = pruneMotionsForDeletedTargets(s.motions, new Set<string>(), id);
+
     set({
       sections: s.sections.filter((sec) => sec.id !== id),
       elementOverrides: pruned.elementOverrides,
       inlineTextMap: pruned.inlineTextMap,
       richTextMap: pruned.richTextMap,
       groups: pruned.groups,
+      motions: nextMotions,
       selectedSectionId: s.selectedSectionId === id ? null : s.selectedSectionId,
       selectedElementIds: pruned.selectedElementIds,
       selectedSubPart: pruned.clearSubPart ? null : s.selectedSubPart,
@@ -910,12 +947,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const nextSections = [...s.sections];
     nextSections.splice(idx + 1, 0, cloned.duplicate);
 
+    const nextMotions = remapMotionsForClonedTargets(s.motions, new Map<string, string>(), {
+      oldSecId: id,
+      newSecId: cloned.duplicate.id,
+    });
+
     set({
       sections: nextSections,
       elementOverrides: cloned.elementOverrides,
       inlineTextMap: cloned.inlineTextMap,
       richTextMap: cloned.richTextMap,
       groups: cloned.groups,
+      motions: nextMotions,
       selectedSectionId: cloned.duplicate.id,
       selectedElementIds: [],
       selectedSubPart: null,
@@ -1056,6 +1099,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     set((cur) => ({
       freeElements: cur.freeElements.filter((el) => el.id !== id),
+      motions: pruneMotionsForDeletedTargets(cur.motions, new Set([id])),
       selectedElementIds: cur.selectedElementIds.filter((x) => x !== id),
     }));
     get().recordHistory("Delete Element", "manual");
@@ -1113,6 +1157,84 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     get().recordHistory("Update Groups", "manual");
   },
 
+  addMotionBinding: (binding, record = true) => {
+    const s = get();
+    if (isElementLockedInState(s, binding.targetId)) return false;
+    const parsed = MotionBindingSchema.safeParse(binding);
+    if (!parsed.success) return false;
+    const existingIdx = s.motions.bindings.findIndex((b) => b.id === parsed.data.id);
+    if (existingIdx < 0 && s.motions.bindings.length >= MAX_MOTION_BINDINGS) return false;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+
+    const nextBindings =
+      existingIdx >= 0
+        ? s.motions.bindings.map((b, idx) => (idx === existingIdx ? deepClone(parsed.data) : b))
+        : [...s.motions.bindings, deepClone(parsed.data)];
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    if (record) get().recordHistory("Add Motion", "inspector");
+    return true;
+  },
+
+  updateMotionBinding: (id, patch, record = true) => {
+    const s = get();
+    const existing = s.motions.bindings.find((b) => b.id === id);
+    if (!existing) return false;
+    if (isElementLockedInState(s, existing.targetId)) return false;
+    const candidate: MotionBinding = {
+      ...deepClone(existing),
+      ...deepClone(patch),
+      id: existing.id,
+      schemaVersion: existing.schemaVersion,
+    };
+    const parsed = MotionBindingSchema.safeParse(candidate);
+    if (!parsed.success) return false;
+    if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+
+    set({
+      motions: {
+        version: s.motions.version,
+        bindings: s.motions.bindings.map((b) => (b.id === id ? deepClone(parsed.data) : b)),
+      },
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    if (record) get().recordHistory("Update Motion", "inspector");
+    return true;
+  },
+
+  removeMotionBinding: (id) => {
+    const s = get();
+    const existing = s.motions.bindings.find((b) => b.id === id);
+    if (!existing) return false;
+    if (isElementLockedInState(s, existing.targetId)) return false;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    const nextMotions = removeMotionBindingWithCleanup(s.motions, id);
+    set({
+      motions: nextMotions,
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory("Remove Motion", "inspector");
+    return true;
+  },
+
+  removeMotionsForTarget: (targetId) => {
+    const s = get();
+    if (isElementLockedInState(s, targetId)) return;
+    if (!s.motions.bindings.some((b) => b.targetId === targetId)) return;
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    const nextMotions = pruneMotionsForDeletedTargets(s.motions, new Set([targetId]));
+    set({
+      motions: nextMotions,
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory("Clear Motions", "inspector");
+  },
+
+  setContinuousMotionPaused: (continuousMotionPaused) => set({ continuousMotionPaused }),
+
   deleteSelectedElements: () => {
     const s = get();
     if (s.selectedElementIds.length === 0) {
@@ -1138,12 +1260,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       }
     });
 
+    const nextMotions = pruneMotionsForDeletedTargets(s.motions, new Set(unlockedIds));
+
     set({
       freeElements: s.freeElements.filter((f) => !toRemoveFree.has(f.id)),
       elementOverrides: {
         ...s.elementOverrides,
         [dev]: nextOverrides,
       },
+      motions: nextMotions,
       selectedElementIds: s.selectedElementIds.filter((id) => !unlockedIds.includes(id)),
     });
     get().recordHistory("Delete Selection", "shortcut");
@@ -1153,6 +1278,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     if (s.selectedElementIds.length === 0) return;
     const copies: FreeElement[] = [];
+    const targetIdMap = new Map<string, string>();
     const nextDesktopOverrides = { ...(s.elementOverrides.desktop ?? {}) };
     const nextMobileOverrides = { ...(s.elementOverrides.mobile ?? {}) };
 
@@ -1160,6 +1286,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       const free = s.freeElements.find((f) => f.id === id);
       if (free) {
         const newId = `free-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+        targetIdMap.set(id, newId);
         copies.push({
           ...deepClone(free),
           id: newId,
@@ -1177,12 +1304,14 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     });
     if (copies.length === 0) return;
     if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    const nextMotions = remapMotionsForClonedTargets(s.motions, targetIdMap);
     set({
       freeElements: [...s.freeElements, ...copies],
       elementOverrides: {
         desktop: nextDesktopOverrides,
         mobile: nextMobileOverrides,
       },
+      motions: nextMotions,
       selectedElementIds: copies.map((c) => c.id),
     });
     get().recordHistory();

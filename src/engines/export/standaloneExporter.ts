@@ -1,3 +1,4 @@
+import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
 import {
   escapeHtml,
   sanitizeCssColor,
@@ -26,6 +27,7 @@ import {
   collectUsedFontFamilies,
   type FontCatalogEntry,
 } from "@/engines/export/fontCatalog";
+import { buildMotionExportJs } from "@/engines/motion/export/motionExportEmitter";
 import { buildExportSectionStyleAttr } from "@/features/editor/sectionManager";
 import { getResolvedFonts, hexToRgba, isHexDark } from "@/features/editor/themeUtils";
 import { collectAssetIdsFromValue, extractAssetId } from "@/services/assets/assetResolver";
@@ -56,9 +58,11 @@ export function buildStandaloneRuntimeJs(snapshot: EditorDocumentSnapshot): stri
     Object.keys(snapshot.elementOverrides?.desktop || {}).length > 0 ||
     Object.keys(snapshot.elementOverrides?.mobile || {}).length > 0;
   const hasInlineText = Object.keys(snapshot.inlineTextMap || {}).length > 0;
+  const motionJs = buildMotionExportJs(snapshot);
+  const hasMotions = motionJs.length > 0;
 
   const targetSelectorsJson =
-    hasOverrides || hasInlineText
+    hasOverrides || hasInlineText || hasMotions
       ? serializeInlineScriptJson(ELEMENT_TARGETS.map((t) => t.sel))
       : "[]";
   const inlineTextJson = hasInlineText
@@ -385,7 +389,7 @@ export function buildStandaloneRuntimeJs(snapshot: EditorDocumentSnapshot): stri
     const status = form.querySelector("[data-term-status]");
     if (status) flashText(status, "[DISPATCHED ✓] Transmission logged", 2600);
     form.reset();
-  });
+  });${motionJs}
 })();`;
 }
 
@@ -554,7 +558,23 @@ export function buildStandaloneParts(
           .join("")}</div>`
       : "";
 
-  const overridesCss = buildExportOverridesCss(snapshot.elementOverrides);
+  const animatedTargetIds = new Set<string>();
+  for (const b of mergeLegacyAnimationsWithMotionSlice(
+    snapshot.motions,
+    snapshot.elementOverrides,
+    "desktop"
+  )) {
+    if (b.enabled) animatedTargetIds.add(b.targetId);
+  }
+  for (const b of mergeLegacyAnimationsWithMotionSlice(
+    snapshot.motions,
+    snapshot.elementOverrides,
+    "mobile"
+  )) {
+    if (b.enabled) animatedTargetIds.add(b.targetId);
+  }
+
+  const overridesCss = buildExportOverridesCss(snapshot.elementOverrides, animatedTargetIds);
   const safeBg = sanitizeCssColor(t.bg) || "#F8F7F4";
   const safeSurface = sanitizeCssColor(t.surface) || "#FFFFFF";
   const safeText = sanitizeCssColor(t.text) || "#181716";

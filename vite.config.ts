@@ -17,6 +17,11 @@ export default defineConfig({
           supabase: ["@supabase/supabase-js"],
           state: ["zustand", "immer"],
           validation: ["zod"],
+          "motion-core": [
+            "./src/domain/motion/types.ts",
+            "./src/domain/motion/schema.ts",
+            "./src/domain/motion/lifecycle.ts",
+          ],
         },
       },
     },

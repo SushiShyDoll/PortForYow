@@ -1,3 +1,4 @@
+import type { MotionDocumentSlice } from "@/domain/motion/types";
 import type { PortfolioMode } from "./supabase";
 import type { FontPreset, HeadingStyle, PaletteKey, RoleKey, SurfaceStyle } from "./template";
 
@@ -191,4 +192,5 @@ export interface EditorDocumentSnapshot {
   inlineTextMap: Record<string, string>;
   groups: ElementGroup[];
   surprisePrefs: SurprisePrefs;
+  motions?: MotionDocumentSlice;
 }

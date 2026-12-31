@@ -218,20 +218,21 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
 
   el.classList.toggle("is-el-locked", Boolean(ov?.locked));
 
-  if (ov?.anim?.name && ov.anim.name !== "none") {
-    el.dataset.pfAnim = ov.anim.name;
-    el.style.setProperty("--el-anim-dur", `${ov.anim.duration ?? 0.7}s`);
-    el.style.setProperty("--el-anim-delay", `${ov.anim.delay ?? 0}s`);
-    el.style.setProperty("--el-anim-ease", ov.anim.easing || "cubic-bezier(0.22, 1, 0.36, 1)");
-  } else {
-    delete el.dataset.pfAnim;
-    el.style.removeProperty("--el-anim-dur");
-    el.style.removeProperty("--el-anim-delay");
-    el.style.removeProperty("--el-anim-ease");
-  }
+  // Legacy `[data-el-anim]` / `data-pf-anim` attributes are no longer used for playback:
+  // `ov.anim` is preserved losslessly in state and bridged idempotently into the
+  // Phase 5 Motion Runtime during Preview and Export. Clear stale DOM attributes so
+  // legacy CSS animation rules never conflict with channel-level composition.
+  delete el.dataset.pfAnim;
+  delete el.dataset.elAnim;
+  el.style.removeProperty("--el-anim-dur");
+  el.style.removeProperty("--el-anim-delay");
+  el.style.removeProperty("--el-anim-ease");
 }
 
-export function serializeOverrideRules(map: Record<string, ElementOverride> | undefined): string {
+export function serializeOverrideRules(
+  map: Record<string, ElementOverride> | undefined,
+  animatedTargetIds?: ReadonlySet<string>
+): string {
   return Object.entries(map || {})
     .map(([rawId, ov]) => {
       const id = sanitizeDomId(rawId, "");
@@ -244,11 +245,13 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
       const sx = sc * (ov.flipX ? -1 : 1);
       const sy = sc * (ov.flipY ? -1 : 1);
       const op = ov.opacity != null && Number.isFinite(ov.opacity) ? Math.max(0, Math.min(1, ov.opacity / 100)) : 1;
-      const hasAnim = Boolean(ov.anim?.name && ov.anim.name !== "none");
+      const hasAnim = Boolean((ov.anim?.name && ov.anim.name !== "none") || animatedTargetIds?.has(id));
 
       if (x || y || rot || sx !== 1 || sy !== 1) {
+        // Motion Runtime uses CSS Individual Transform Properties (`translate`, `scale`, `rotate`),
+        // so base `transform` composes cleanly without conflicting with animated channels.
         decls.push(
-          `transform:translate(${x}px,${y}px) rotate(${rot}deg) scale(${sx},${sy})${hasAnim ? "" : "!important"}`
+          `transform:translate(${x}px,${y}px) rotate(${rot}deg) scale(${sx},${sy})!important`
         );
       }
       if (ov.z != null && Number.isFinite(ov.z)) decls.push(`z-index:${Math.round(ov.z)}!important`);
@@ -321,9 +324,12 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
     .join("\n");
 }
 
-export function buildExportOverridesCss(overrides: ResponsiveElementOverrides): string {
-  const deskRules = serializeOverrideRules(overrides.desktop);
-  const mobRules = serializeOverrideRules(overrides.mobile);
+export function buildExportOverridesCss(
+  overrides: ResponsiveElementOverrides,
+  animatedTargetIds?: ReadonlySet<string>
+): string {
+  const deskRules = serializeOverrideRules(overrides.desktop, animatedTargetIds);
+  const mobRules = serializeOverrideRules(overrides.mobile, animatedTargetIds);
   return `
 @media (min-width: 769px) { ${deskRules} }
 @media (max-width: 768px) { ${mobRules} }

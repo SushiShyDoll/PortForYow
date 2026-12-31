@@ -1,3 +1,4 @@
+import { sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
 import { extractAssetId } from "@/services/assets/assetResolver";
 import type {
   EditorDocumentSnapshot,
@@ -359,6 +360,8 @@ export function migrateV1ToV2(
     legacyInlineTextMap: inlineTextMap,
   };
 
+  const sanitizedMotions = v1.motions ? sanitizeMotionDocumentSlice(v1.motions).slice : null;
+
   return {
     schemaVersion: PORTFOLIO_SCHEMA_VERSION_V2,
     documentId: options.documentId || "draft_local",
@@ -379,6 +382,7 @@ export function migrateV1ToV2(
     },
     pages: [homePage],
     assets,
+    ...(sanitizedMotions && sanitizedMotions.bindings.length > 0 ? { motions: sanitizedMotions } : {}),
     settings: {
       reducedMotionRespect: true,
       exportStandaloneJs: true,
@@ -444,6 +448,7 @@ export function v2ToV1Snapshot(doc: PortfolioDocumentV2): EditorDocumentSnapshot
     inlineTextMap: deepClone(page?.legacyInlineTextMap ?? {}),
     groups: deepClone(page?.groups ?? []),
     surprisePrefs: deepClone(doc.meta.surprisePrefs ?? {}),
+    ...(doc.motions ? { motions: deepClone(doc.motions) } : {}),
   };
 }
 
