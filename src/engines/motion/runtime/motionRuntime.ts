@@ -11,10 +11,19 @@ import type {
   MotionTriggerConfig,
 } from "@/domain/motion/types";
 
+export interface SectionStaggerEntry {
+  enabled: boolean;
+  intervalMs: number;
+}
+
 export interface MotionRuntimeOptions {
   device: "desktop" | "mobile";
   reducedMotion?: boolean;
   continuousPaused?: boolean;
+  /** Explicit scroll container for IntersectionObserver & scrollProgress (falls back to nearest scrollable ancestor or document viewport) */
+  scrollRoot?: HTMLElement | null;
+  /** Optional per-section child entrance stagger config (disabled by default) */
+  sectionStaggerBySecId?: Record<string, SectionStaggerEntry>;
   /** Optional hook notified when a binding finishes (useful for diagnostics & tests) */
   onBindingComplete?: (bindingId: string) => void;
 }
@@ -59,6 +68,20 @@ function findTargetElement(rootEl: HTMLElement, binding: MotionBinding): HTMLEle
     return rootEl.querySelector<HTMLElement>(`.pf-section-wrap[data-sec-id="${esc}"]`);
   }
   return rootEl.querySelector<HTMLElement>(`[data-el-id="${esc}"]`);
+}
+
+function resolveScrollContainer(rootEl: HTMLElement, explicit?: HTMLElement | null): HTMLElement | null {
+  if (explicit) return explicit;
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return null;
+  let cur: HTMLElement | null = rootEl.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const oy = window.getComputedStyle(cur).overflowY;
+    if (oy === "auto" || oy === "scroll" || cur.classList.contains("canvas-viewport")) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
 }
 
 function resolveEffectiveBinding(
@@ -187,8 +210,13 @@ export function mountMotionRuntime(
   const bindingToEl = new Map<string, HTMLElement>();
   const bindingById = new Map<string, MotionBinding>();
   const orderIndexById = new Map<string, number>();
+  const staggerDelayByBindingId = new Map<string, number>();
+  const pendingSectionRevealIds = new Set<string>();
+  const revealedSectionIds = new Set<string>();
+  const waitingForParentSec = new Map<string, string[]>();
   const cleanups: Array<() => void> = [];
   const offscreenEls = new Set<HTMLElement>();
+  const scrollRoot = resolveScrollContainer(rootEl, options.scrollRoot);
 
   let rafId: number | null = null;
   let destroyed = false;
@@ -307,6 +335,54 @@ export function mountMotionRuntime(
     }
   };
 
+  const applyPreRevealPose = (bindingId: string) => {
+    const raw = bindingById.get(bindingId);
+    const el = bindingToEl.get(bindingId);
+    if (!raw || !el) return;
+    const eff = resolveEffectiveBinding(raw, device, reducedMotion);
+    if (!eff.enabled || eff.effectiveBinding.kind === "procedural") return;
+    if (raw.timing.fillMode === "none" || raw.timing.fillMode === "forwards") return;
+    if (reducedMotion && raw.reducedMotion === "instant") return;
+
+    const trigger = graph.effectiveTriggerById[bindingId] ?? raw.trigger;
+    const initProgress =
+      raw.timing.direction === "reverse" || raw.timing.direction === "alternate-reverse" ? 1 : 0;
+    const holdRun: ActiveRun = {
+      binding: eff.effectiveBinding,
+      trigger,
+      orderIndex: orderIndexById.get(bindingId) ?? 0,
+      startTimeMs: 0,
+      durationMs: eff.durationMs,
+      delayMs: eff.delayMs,
+      iterations: eff.iterations,
+      direction: raw.timing.direction,
+      fillMode: raw.timing.fillMode,
+      intensityScale: eff.intensityScale,
+      pausedAtMs: 0,
+      completed: true,
+      isContinuous: false,
+      progress: initProgress,
+    };
+    ensureSaved(el);
+    const list = runsByEl.get(el) ?? [];
+    const existingIdx = list.findIndex((r) => r.binding.id === bindingId);
+    if (existingIdx >= 0) list[existingIdx] = holdRun;
+    else list.push(holdRun);
+    runsByEl.set(el, list);
+    renderElementNow(el);
+  };
+
+  const releaseChildrenWaitingForSection = (secId: string) => {
+    pendingSectionRevealIds.delete(secId);
+    revealedSectionIds.add(secId);
+    const queued = waitingForParentSec.get(secId);
+    if (!queued || queued.length === 0) return;
+    waitingForParentSec.delete(secId);
+    for (const childBindingId of queued) {
+      startBindingById(childBindingId);
+    }
+  };
+
   const startBindingById = (bindingId: string) => {
     if (destroyed) return;
     const raw = bindingById.get(bindingId);
@@ -315,12 +391,16 @@ export function mountMotionRuntime(
 
     const eff = resolveEffectiveBinding(raw, device, reducedMotion);
     if (!eff.enabled || eff.effectiveBinding.kind === "procedural") {
-      // If reduced-motion disabled a parent binding, still unblock dependents cleanly
+      if (raw.targetType === "section") {
+        releaseChildrenWaitingForSection(raw.targetId);
+      }
       if (!eff.enabled) triggerDependents(bindingId);
       return;
     }
 
     const trigger = graph.effectiveTriggerById[bindingId] ?? raw.trigger;
+    const staggerOffset = staggerDelayByBindingId.get(bindingId) ?? 0;
+    const totalDelayMs = eff.delayMs + staggerOffset;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const isContinuous = trigger.type === "loop" || eff.iterations === "infinite";
     const run: ActiveRun = {
@@ -329,7 +409,7 @@ export function mountMotionRuntime(
       orderIndex: orderIndexById.get(bindingId) ?? 0,
       startTimeMs: now,
       durationMs: eff.durationMs,
-      delayMs: eff.delayMs,
+      delayMs: totalDelayMs,
       iterations: eff.iterations,
       direction: raw.timing.direction,
       fillMode: raw.timing.fillMode,
@@ -342,18 +422,20 @@ export function mountMotionRuntime(
 
     ensureSaved(el);
     const list = runsByEl.get(el) ?? [];
-    // Replace prior run of the exact same bindingId on replay
     const existingIdx = list.findIndex((r) => r.binding.id === bindingId);
     if (existingIdx >= 0) list.splice(existingIdx, 1);
     list.push(run);
     runsByEl.set(el, list);
 
-    // Apply initial frame immediately (progress=0 for backwards/both fill)
     if (run.fillMode === "backwards" || run.fillMode === "both" || run.delayMs === 0) {
       renderElementNow(el);
     }
 
-    if (eff.durationMs <= 1 && eff.delayMs === 0) {
+    if (raw.targetType === "section") {
+      releaseChildrenWaitingForSection(raw.targetId);
+    }
+
+    if (eff.durationMs <= 1 && totalDelayMs === 0) {
       run.progress = 1;
       run.completed = true;
       renderElementNow(el);
@@ -390,31 +472,110 @@ export function mountMotionRuntime(
     registeredEntries.push({ binding, el });
   });
 
+  // Pass 1b: Compute deterministic section-level child entrance stagger (disabled unless opted in per section)
+  const staggerCfg = options.sectionStaggerBySecId;
+  if (staggerCfg && Object.keys(staggerCfg).length > 0 && !reducedMotion) {
+    const domOrderByEl = new Map<HTMLElement, number>();
+    rootEl.querySelectorAll<HTMLElement>("[data-el-id]").forEach((node, idx) => {
+      domOrderByEl.set(node, idx);
+    });
+
+    const entranceBySec = new Map<string, Array<{ binding: MotionBinding; domIdx: number }>>();
+    for (const { binding, el } of registeredEntries) {
+      if (binding.targetType === "section") continue;
+      const eff = resolveEffectiveBinding(binding, device, reducedMotion);
+      if (!eff.enabled) continue;
+      const trig = graph.effectiveTriggerById[binding.id] ?? binding.trigger;
+      const isContinuous = trig.type === "loop" || eff.iterations === "infinite";
+      // Stagger applies ONLY to primary entrance triggers; afterMotion chains keep their own dependency timing
+      if (isContinuous || (trig.type !== "onEnterViewport" && trig.type !== "onLoad")) continue;
+      const parentSecEl = el.closest<HTMLElement>(".pf-section-wrap[data-sec-id]");
+      const secId = parentSecEl?.dataset.secId;
+      if (!secId || !staggerCfg[secId]?.enabled) continue;
+      const list = entranceBySec.get(secId) ?? [];
+      list.push({ binding, domIdx: domOrderByEl.get(el) ?? 0 });
+      entranceBySec.set(secId, list);
+    }
+
+    for (const [secId, entries] of entranceBySec.entries()) {
+      const intervalMs = Math.min(600, Math.max(20, Math.round(staggerCfg[secId].intervalMs)));
+      entries.sort((a, b) => a.domIdx - b.domIdx || (orderIndexById.get(a.binding.id) ?? 0) - (orderIndexById.get(b.binding.id) ?? 0));
+      const seenElOrder = new Map<string, number>();
+      let step = 0;
+      for (const item of entries) {
+        let elStep = seenElOrder.get(item.binding.targetId);
+        if (elStep === undefined) {
+          elStep = step;
+          seenElOrder.set(item.binding.targetId, elStep);
+          step += 1;
+        }
+        staggerDelayByBindingId.set(item.binding.id, elStep * intervalMs);
+      }
+    }
+  }
+
   // Pass 2: Wire triggers & fire initial onLoad/loop bindings
-  const viewportBindings: Array<{ binding: MotionBinding; trigger: MotionTriggerConfig; el: HTMLElement }> = [];
+  const viewportBindings: Array<{
+    binding: MotionBinding;
+    trigger: MotionTriggerConfig;
+    el: HTMLElement;
+    parentSecId: string | null;
+  }> = [];
   const scrollBindings: Array<{ binding: MotionBinding; trigger: MotionTriggerConfig; el: HTMLElement }> = [];
   const offscreenPauseEls = new Set<HTMLElement>();
+
+  // Identify sections that have a pending scroll-reveal entrance so nested children never finish before parent reveals
+  for (const { binding } of registeredEntries) {
+    if (binding.targetType !== "section") continue;
+    const eff = resolveEffectiveBinding(binding, device, reducedMotion);
+    if (!eff.enabled) continue;
+    const trig = graph.effectiveTriggerById[binding.id] ?? binding.trigger;
+    if (trig.type === "onEnterViewport") {
+      pendingSectionRevealIds.add(binding.targetId);
+    }
+  }
 
   registeredEntries.forEach(({ binding, el }) => {
     const eff = resolveEffectiveBinding(binding, device, reducedMotion);
     if (!eff.enabled) return;
 
     const trigger = graph.effectiveTriggerById[binding.id] ?? binding.trigger;
+    const parentSecId =
+      binding.targetType === "section"
+        ? null
+        : (el.closest<HTMLElement>(".pf-section-wrap[data-sec-id]")?.dataset.secId ?? null);
 
     if (trigger.type === "onLoad" || trigger.type === "loop") {
       if (trigger.type === "loop") offscreenPauseEls.add(el);
-      startBindingById(binding.id);
+      if (
+        trigger.type === "onLoad" &&
+        parentSecId &&
+        pendingSectionRevealIds.has(parentSecId) &&
+        !revealedSectionIds.has(parentSecId)
+      ) {
+        applyPreRevealPose(binding.id);
+        const list = waitingForParentSec.get(parentSecId) ?? [];
+        list.push(binding.id);
+        waitingForParentSec.set(parentSecId, list);
+      } else {
+        startBindingById(binding.id);
+      }
     } else if (trigger.type === "scrollProgress") {
       scrollBindings.push({ binding, trigger, el });
     } else if (trigger.type === "onEnterViewport" || trigger.type === "onLeaveViewport") {
-      viewportBindings.push({ binding, trigger, el });
+      if (trigger.type === "onEnterViewport") {
+        applyPreRevealPose(binding.id);
+      }
+      viewportBindings.push({ binding, trigger, el, parentSecId });
     } else if (trigger.type === "onHover") {
       if (isCoarsePointer) {
         if (trigger.touchFallback === "onEnterViewport") {
+          applyPreRevealPose(binding.id);
           viewportBindings.push({
             binding,
             trigger: { type: "onEnterViewport", threshold: 0.15, once: true },
             el,
+            parentSecId,
           });
         } else if (trigger.touchFallback !== "none") {
           let active = false;
@@ -453,72 +614,129 @@ export function mountMotionRuntime(
     // "afterMotion" and "manual" wait for parent completion or explicit replay/scrub
   });
 
-  // Single shared IntersectionObserver for viewport triggers & off-screen loop pausing
-  if (
-    typeof IntersectionObserver !== "undefined" &&
-    (viewportBindings.length > 0 || offscreenPauseEls.size > 0)
-  ) {
-    const firedOnce = new Set<string>();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const target = entry.target as HTMLElement;
-          if (offscreenPauseEls.has(target)) {
-            if (entry.isIntersecting) {
-              offscreenEls.delete(target);
-              scheduleTick();
-            } else {
-              offscreenEls.add(target);
-            }
-          }
-          for (const vb of viewportBindings) {
-            if (vb.el !== target) continue;
-            if (vb.trigger.type === "onEnterViewport" && entry.isIntersecting) {
-              if (vb.trigger.once !== false && firedOnce.has(vb.binding.id)) continue;
-              firedOnce.add(vb.binding.id);
-              startBindingById(vb.binding.id);
-            } else if (vb.trigger.type === "onLeaveViewport" && !entry.isIntersecting) {
-              if (vb.trigger.once !== false && firedOnce.has(vb.binding.id)) continue;
-              firedOnce.add(vb.binding.id);
-              startBindingById(vb.binding.id);
-            }
-          }
-        }
-      },
-      { threshold: [0, 0.15, 0.35] }
-    );
+  // Single shared IntersectionObserver anchored to the ACTUAL scroll container with strict threshold checking
+  const firedOnce = new Set<string>();
+  let activeIo: IntersectionObserver | null = null;
 
-    const observed = new Set<HTMLElement>();
-    for (const vb of viewportBindings) observed.add(vb.el);
-    for (const el of offscreenPauseEls) observed.add(el);
-    observed.forEach((el) => io.observe(el));
-    cleanups.push(() => io.disconnect());
-  } else {
-    // Fallback for environments without IntersectionObserver (e.g., jsdom): trigger immediately
-    for (const vb of viewportBindings) {
-      if (vb.trigger.type === "onEnterViewport") {
-        startBindingById(vb.binding.id);
+  const setupViewportObserver = () => {
+    if (activeIo) {
+      activeIo.disconnect();
+      activeIo = null;
+    }
+    if (
+      typeof IntersectionObserver !== "undefined" &&
+      (viewportBindings.length > 0 || offscreenPauseEls.size > 0)
+    ) {
+      const thresholdSet = new Set<number>([0, 0.05, 0.15, 0.25, 0.5]);
+      for (const vb of viewportBindings) {
+        if (typeof vb.trigger.threshold === "number" && Number.isFinite(vb.trigger.threshold)) {
+          thresholdSet.add(Math.min(0.95, Math.max(0.01, vb.trigger.threshold)));
+        }
+      }
+      const thresholds = Array.from(thresholdSet).sort((a, b) => a - b);
+
+      const io = new IntersectionObserver(
+        (entries) => {
+          const rootH = scrollRoot
+            ? scrollRoot.clientHeight || window.innerHeight || 800
+            : window.innerHeight || 800;
+
+          // Process section entries BEFORE child element entries in the same observer batch
+          const sortedEntries = [...entries].sort((a, b) => {
+            const aSec = (a.target as HTMLElement).classList.contains("pf-section-wrap") ? 0 : 1;
+            const bSec = (b.target as HTMLElement).classList.contains("pf-section-wrap") ? 0 : 1;
+            return aSec - bSec;
+          });
+
+          for (const entry of sortedEntries) {
+            const target = entry.target as HTMLElement;
+            if (offscreenPauseEls.has(target)) {
+              if (entry.isIntersecting) {
+                offscreenEls.delete(target);
+                scheduleTick();
+              } else {
+                offscreenEls.add(target);
+              }
+            }
+            for (const vb of viewportBindings) {
+              if (vb.el !== target) continue;
+              if (vb.trigger.type === "onEnterViewport") {
+                const reqThreshold =
+                  typeof vb.trigger.threshold === "number" && Number.isFinite(vb.trigger.threshold)
+                    ? Math.min(0.95, Math.max(0.01, vb.trigger.threshold))
+                    : 0.15;
+                const effectiveThreshold =
+                  entry.boundingClientRect.height > rootH * 0.85
+                    ? Math.min(reqThreshold, 0.05)
+                    : reqThreshold;
+                if (!entry.isIntersecting || entry.intersectionRatio < effectiveThreshold) continue;
+                if (vb.trigger.once !== false && firedOnce.has(vb.binding.id)) continue;
+                firedOnce.add(vb.binding.id);
+
+                if (
+                  vb.parentSecId &&
+                  pendingSectionRevealIds.has(vb.parentSecId) &&
+                  !revealedSectionIds.has(vb.parentSecId)
+                ) {
+                  const list = waitingForParentSec.get(vb.parentSecId) ?? [];
+                  if (!list.includes(vb.binding.id)) list.push(vb.binding.id);
+                  waitingForParentSec.set(vb.parentSecId, list);
+                } else {
+                  startBindingById(vb.binding.id);
+                }
+              } else if (vb.trigger.type === "onLeaveViewport" && !entry.isIntersecting) {
+                if (vb.trigger.once !== false && firedOnce.has(vb.binding.id)) continue;
+                firedOnce.add(vb.binding.id);
+                startBindingById(vb.binding.id);
+              }
+            }
+          }
+        },
+        {
+          root: scrollRoot,
+          threshold: thresholds,
+        }
+      );
+
+      const observed = new Set<HTMLElement>();
+      for (const vb of viewportBindings) observed.add(vb.el);
+      for (const el of offscreenPauseEls) observed.add(el);
+      observed.forEach((el) => io.observe(el));
+      activeIo = io;
+    } else {
+      // Fallback for environments without IntersectionObserver (e.g., jsdom): trigger immediately
+      for (const vb of viewportBindings) {
+        if (vb.trigger.type === "onEnterViewport") {
+          startBindingById(vb.binding.id);
+        }
       }
     }
-  }
+  };
+
+  setupViewportObserver();
+  cleanups.push(() => {
+    activeIo?.disconnect();
+    activeIo = null;
+  });
 
   // Passive scroll-progress scrub engine (ZERO scroll-jacking, reversible bidirectional scrubbing)
+  let updateScrollBindingsRef: (() => void) | null = null;
   if (scrollBindings.length > 0 && !reducedMotion && typeof window !== "undefined") {
     let scrollRafId: number | null = null;
-    const scrollContainer =
-      rootEl.closest<HTMLElement>(".studio-canvas-area, .canvas-stage, main") ?? null;
 
     const updateScrollBindings = () => {
       scrollRafId = null;
       if (destroyed) return;
-      const vh = window.innerHeight || 800;
+      const rootRect = scrollRoot ? scrollRoot.getBoundingClientRect() : null;
+      const rootTop = rootRect ? rootRect.top : 0;
+      const vh = rootRect ? rootRect.height || window.innerHeight || 800 : window.innerHeight || 800;
       for (const sb of scrollBindings) {
         const eff = resolveEffectiveBinding(sb.binding, device, reducedMotion);
         if (!eff.enabled) continue;
         const rect = sb.el.getBoundingClientRect();
         const range = sb.trigger.scrollRange ?? [0.1, 0.85];
         const prog = MOTION_CORE_KERNEL.computeScrollProgress(
-          rect.top,
+          rect.top - rootTop,
           rect.height,
           vh,
           range[0],
@@ -549,6 +767,7 @@ export function mountMotionRuntime(
         renderElementNow(sb.el);
       }
     };
+    updateScrollBindingsRef = updateScrollBindings;
 
     const onScrollPassive = () => {
       if (scrollRafId === null && !destroyed) {
@@ -559,15 +778,15 @@ export function mountMotionRuntime(
     updateScrollBindings();
     window.addEventListener("scroll", onScrollPassive, { passive: true });
     window.addEventListener("resize", onScrollPassive, { passive: true });
-    if (scrollContainer) {
-      scrollContainer.addEventListener("scroll", onScrollPassive, { passive: true });
+    if (scrollRoot) {
+      scrollRoot.addEventListener("scroll", onScrollPassive, { passive: true });
     }
     cleanups.push(() => {
       if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
       window.removeEventListener("scroll", onScrollPassive);
       window.removeEventListener("resize", onScrollPassive);
-      if (scrollContainer) {
-        scrollContainer.removeEventListener("scroll", onScrollPassive);
+      if (scrollRoot) {
+        scrollRoot.removeEventListener("scroll", onScrollPassive);
       }
     });
   }
@@ -586,12 +805,54 @@ export function mountMotionRuntime(
       }
     },
     replayAll() {
-      for (const b of graph.orderedBindings) {
-        const trig = graph.effectiveTriggerById[b.id] ?? b.trigger;
-        if (trig.type !== "afterMotion" && trig.type !== "onHover" && trig.type !== "onClick") {
-          startBindingById(b.id);
+      if (scrollRoot) {
+        scrollRoot.scrollTop = 0;
+      } else if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+      firedOnce.clear();
+      revealedSectionIds.clear();
+      waitingForParentSec.clear();
+      pendingSectionRevealIds.clear();
+      runsByEl.clear();
+      for (const [el, saved] of savedByEl.entries()) {
+        MOTION_CORE_KERNEL.restoreInlineStyles(el, saved);
+      }
+      for (const { binding } of registeredEntries) {
+        if (binding.targetType !== "section") continue;
+        const eff = resolveEffectiveBinding(binding, device, reducedMotion);
+        if (!eff.enabled) continue;
+        const trig = graph.effectiveTriggerById[binding.id] ?? binding.trigger;
+        if (trig.type === "onEnterViewport") {
+          pendingSectionRevealIds.add(binding.targetId);
         }
       }
+      for (const vb of viewportBindings) {
+        if (vb.trigger.type === "onEnterViewport") {
+          applyPreRevealPose(vb.binding.id);
+        }
+      }
+      for (const { binding, el } of registeredEntries) {
+        const eff = resolveEffectiveBinding(binding, device, reducedMotion);
+        if (!eff.enabled) continue;
+        const trig = graph.effectiveTriggerById[binding.id] ?? binding.trigger;
+        if (trig.type === "onLoad" || trig.type === "loop") {
+          const parentSecId =
+            binding.targetType === "section"
+              ? null
+              : (el.closest<HTMLElement>(".pf-section-wrap[data-sec-id]")?.dataset.secId ?? null);
+          if (trig.type === "onLoad" && parentSecId && pendingSectionRevealIds.has(parentSecId)) {
+            applyPreRevealPose(binding.id);
+            const list = waitingForParentSec.get(parentSecId) ?? [];
+            list.push(binding.id);
+            waitingForParentSec.set(parentSecId, list);
+          } else {
+            startBindingById(binding.id);
+          }
+        }
+      }
+      setupViewportObserver();
+      updateScrollBindingsRef?.();
     },
     scrubBinding(bindingId: string, timeMs: number): ComposedChannelOutput | null {
       const raw = bindingById.get(bindingId);

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { MeyuPose } from "@/components/common/MeyuMascot";
 import { v2ToV1Snapshot, validateAndNormalizeDocument } from "@/domain/document/migrations";
-import { detectMotionChannelConflicts } from "@/domain/motion/conflicts";
+import { evaluateMotionApplication } from "@/domain/motion/conflicts";
 import {
   pruneMotionsForDeletedTargets,
   remapMotionsForClonedTargets,
@@ -26,6 +26,7 @@ import {
 } from "@/features/editor/sectionFactory";
 import {
   cloneSectionWithDescendantRemap,
+  getSectionDisplayName,
   pruneDeletedSectionArtifacts,
 } from "@/features/editor/sectionManager";
 import { PALETTES } from "@/features/portfolios/palettes";
@@ -79,6 +80,11 @@ export interface SelectedSubPart {
   label: string;
 }
 
+export interface StudioToastAction {
+  label: string;
+  onAction: () => void;
+}
+
 export interface StudioToast {
   id: number;
   pose: MeyuPose;
@@ -86,6 +92,9 @@ export interface StudioToast {
   title: string;
   message: string;
   duration?: number;
+  action?: StudioToastAction;
+  /** Default true: dismissed automatically upon entering Preview mode */
+  editorOnly?: boolean;
 }
 
 export interface SurpriseInput {
@@ -127,6 +136,8 @@ export interface PendingMotionConflict {
   conflictingBindingIds: string[];
   conflictingProperties: AnimatableProperty[];
   conflictingNames: string[];
+  canPlayAfter: boolean;
+  playAfterBindingId: string | null;
 }
 
 export type MotionLibraryTargetFilter = "all" | "component" | "section" | "asset";
@@ -293,6 +304,7 @@ export interface EditorStoreState {
   copiedMotions: MotionBinding[] | null;
   recentMotionPresetIds: string[];
   motionLibraryTargetFilter: MotionLibraryTargetFilter;
+  selectedMotionBindingId: string | null;
   isEmbed: boolean;
   launcherOpen: boolean;
   launcherScreen: LauncherScreen;
@@ -392,11 +404,12 @@ export interface EditorStoreState {
     candidate: MotionBinding;
     existingLegacyBinding?: MotionBinding | null;
     targetLabel?: string;
-    resolution?: "check" | "stack" | "replace";
+    resolution?: "smart" | "check" | "stack" | "replace" | "after";
     selectTarget?: boolean;
     preview?: boolean;
-  }) => "applied" | "conflict" | "locked" | "invalid";
-  resolvePendingMotionConflict: (choice: "stack" | "replace" | "cancel") => void;
+  }) => "applied" | "replaced" | "selected-existing" | "conflict" | "locked" | "invalid";
+  resolvePendingMotionConflict: (choice: "stack" | "replace" | "after" | "cancel") => void;
+  setSelectedMotionBindingId: (id: string | null) => void;
   reorderMotionBinding: (targetId: string, bindingId: string, delta: -1 | 1) => boolean;
   duplicateMotionBinding: (bindingId: string, fallbackBinding?: MotionBinding | null) => MotionBinding | null;
   copyMotionBinding: (bindingId: string, fallbackBinding?: MotionBinding | null) => boolean;
@@ -406,7 +419,7 @@ export interface EditorStoreState {
     targetType: "component" | "section";
     existingLegacyBinding?: MotionBinding | null;
     targetLabel?: string;
-  }) => "applied" | "conflict" | "locked" | "empty" | "invalid";
+  }) => "applied" | "replaced" | "selected-existing" | "conflict" | "locked" | "empty" | "invalid";
   setContinuousMotionPaused: (paused: boolean) => void;
   setDraggingMotionPreset: (payload: DraggingMotionPayload | null) => void;
   requestMotionPreview: (req: Omit<MotionPreviewRequest, "nonce">) => void;
@@ -503,6 +516,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   copiedMotions: null,
   recentMotionPresetIds: loadRecentMotions(),
   motionLibraryTargetFilter: "all",
+  selectedMotionBindingId: null,
   isEmbed: false,
   launcherOpen: true,
   launcherScreen: "choices",
@@ -1033,6 +1047,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     if (target.data?.locked) return false;
     if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
 
+    const secName = getSectionDisplayName(target);
     const pruned = pruneDeletedSectionArtifacts(id, {
       elementOverrides: s.elementOverrides,
       inlineTextMap: s.inlineTextMap,
@@ -1051,11 +1066,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       richTextMap: pruned.richTextMap,
       groups: pruned.groups,
       motions: nextMotions,
+      pendingMotionConflict:
+        s.pendingMotionConflict?.targetId === id ? null : s.pendingMotionConflict,
+      motionScrubRequest:
+        s.motionScrubRequest?.targetId === id ? null : s.motionScrubRequest,
       selectedSectionId: s.selectedSectionId === id ? null : s.selectedSectionId,
       selectedElementIds: pruned.selectedElementIds,
       selectedSubPart: pruned.clearSubPart ? null : s.selectedSubPart,
     });
-    get().recordHistory();
+    get().recordHistory("Delete Section", "inspector");
+    get().showToast({
+      pose: "encouraging",
+      tone: "info",
+      title: "Section deleted",
+      message: `Removed "${secName}" and its elements.`,
+      duration: 5000,
+      editorOnly: true,
+      action: {
+        label: "Undo",
+        onAction: () => {
+          get().undo();
+        },
+      },
+    });
     return true;
   },
 
@@ -1189,8 +1222,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     const s = get();
     const target = s.sections.find((sec) => sec.id === id);
     if (!target) return;
-    // Block edits to locked sections unless explicitly unlocking (`locked: false`)
-    if (target.data?.locked && patch.locked !== false) return;
+    // Block edits to locked sections unless explicitly unlocking (`locked: false` or `locked: undefined`)
+    const isUnlocking = Object.prototype.hasOwnProperty.call(patch, "locked") && !patch.locked;
+    if (target.data?.locked && !isUnlocking) return;
     if (record && !s.lastCommittedDoc) s.recordHistory("Baseline", "system");
     set((cur) => ({
       sections: cur.sections.map((sec) => {
@@ -1434,7 +1468,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     candidate,
     existingLegacyBinding = null,
     targetLabel,
-    resolution = "check",
+    resolution = "smart",
     selectTarget = true,
     preview = true,
   }) => {
@@ -1443,7 +1477,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
     const parsed = MotionBindingSchema.safeParse(candidate);
     if (!parsed.success) return "invalid";
-    const safeCandidate = deepClone(parsed.data);
+    let safeCandidate = deepClone(parsed.data);
 
     const existingForTarget = s.motions.bindings.filter((b) => b.targetId === targetId);
     const effectiveExisting =
@@ -1451,8 +1485,57 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ? [existingLegacyBinding]
         : existingForTarget;
 
-    const conflict = detectMotionChannelConflicts(effectiveExisting, safeCandidate);
-    if (resolution === "check" && conflict.hasConflict) {
+    const evaluation = evaluateMotionApplication(effectiveExisting, safeCandidate, {
+      allowDuplicatePreset: resolution === "stack" || resolution === "after",
+    });
+    const conflict = evaluation.conflict;
+
+    // Rule C (Smart): Identical preset reapplied -> select existing instance instead of accidental duplicate
+    if (resolution === "smart" && evaluation.decision === "select-existing" && evaluation.existingBindingId) {
+      const nextSelectionPatch = selectTarget
+        ? targetType === "section"
+          ? {
+              selectedSectionId: targetId,
+              selectedElementIds: [] as string[],
+              selectedSubPart: null,
+              cornerEditMode: false,
+            }
+          : {
+              selectedSectionId: null,
+              selectedElementIds: [targetId],
+              selectedSubPart: null,
+              cornerEditMode: false,
+            }
+        : {};
+      set({
+        ...nextSelectionPatch,
+        selectedMotionBindingId: evaluation.existingBindingId,
+        pendingMotionConflict: null,
+        inspectorFocusTarget: { section: "motion", nonce: Date.now() },
+      });
+      if (preview) {
+        get().requestMotionPreview({
+          targetId,
+          targetType,
+          bindingIds: [evaluation.existingBindingId],
+        });
+      }
+      get().showToast({
+        pose: "encouraging",
+        tone: "info",
+        title: "Already applied",
+        message: `Selected existing "${safeCandidate.label || safeCandidate.presetId || "animation"}". Use Duplicate to add another copy.`,
+        duration: 2400,
+        editorOnly: true,
+      });
+      return "selected-existing";
+    }
+
+    // Rule F (Smart or explicit Check): Genuine conflict -> show compact plain-language contextual prompt
+    if (
+      (resolution === "check" && conflict.hasConflict) ||
+      (resolution === "smart" && evaluation.decision === "conflict")
+    ) {
       if (selectTarget) {
         if (targetType === "section") get().selectSection(targetId);
         else get().selectElements([targetId]);
@@ -1468,6 +1551,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
           conflictingBindingIds: conflict.conflictingBindingIds,
           conflictingProperties: conflict.conflictingProperties,
           conflictingNames: conflict.conflictingNames,
+          canPlayAfter: evaluation.canPlayAfter,
+          playAfterBindingId: evaluation.playAfterBindingId,
         },
         inspectorFocusTarget: { section: "motion", nonce: Date.now() },
       });
@@ -1478,10 +1563,30 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
     const stripped = stripLegacyAnimForTarget(s.elementOverrides, targetId);
     let nextBindings = [...s.motions.bindings];
+    let didSmartReplaceEntrance = false;
+    const replacedEntranceLabel = evaluation.replacedLabel || "previous entrance";
 
-    // If stacking on top of a legacy `ov.anim`, materialize it so it is never lost or duplicated
+    // Rule D (Smart): Replace single primary entrance while preserving all unrelated motions
+    const replaceIds =
+      resolution === "smart" &&
+      evaluation.decision === "replace-primary-entrance" &&
+      evaluation.replacedBindingId
+        ? [evaluation.replacedBindingId]
+        : resolution === "replace"
+          ? conflict.conflictingBindingIds
+          : [];
+
     if (
-      resolution !== "replace" &&
+      resolution === "smart" &&
+      evaluation.decision === "replace-primary-entrance" &&
+      evaluation.replacedBindingId
+    ) {
+      didSmartReplaceEntrance = true;
+    }
+
+    // If stacking or sequencing on top of a legacy `ov.anim`, materialize it so it is never lost or duplicated
+    if (
+      replaceIds.length === 0 &&
       existingForTarget.length === 0 &&
       existingLegacyBinding
     ) {
@@ -1491,8 +1596,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       }
     }
 
-    if (resolution === "replace" && conflict.conflictingBindingIds.length > 0) {
-      const removeSet = new Set(conflict.conflictingBindingIds);
+    if (replaceIds.length > 0) {
+      const removeSet = new Set(replaceIds);
       nextBindings = nextBindings
         .filter((b) => !removeSet.has(b.id))
         .map((b) => {
@@ -1508,6 +1613,25 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
           }
           return b;
         });
+    }
+
+    // Rule F ("Play after current animation"): chain via afterMotion to the primary finite conflicting binding
+    if (resolution === "after") {
+      const chainParentId =
+        evaluation.playAfterBindingId ??
+        nextBindings.find(
+          (b) =>
+            b.targetId === targetId &&
+            b.enabled &&
+            b.trigger.type !== "loop" &&
+            b.timing.iterations !== "infinite"
+        )?.id;
+      if (chainParentId) {
+        safeCandidate = {
+          ...safeCandidate,
+          trigger: { type: "afterMotion", afterMotionId: chainParentId },
+        };
+      }
     }
 
     if (nextBindings.length >= MAX_MOTION_BINDINGS) return "invalid";
@@ -1533,12 +1657,17 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       motions: { version: s.motions.version, bindings: nextBindings },
       ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
       ...nextSelectionPatch,
+      selectedMotionBindingId: safeCandidate.id,
       pendingMotionConflict: null,
       inspectorFocusTarget: { section: "motion", nonce: Date.now() },
       syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
     });
     get().recordHistory(
-      resolution === "replace" ? "Replace Motion" : "Apply Motion",
+      replaceIds.length > 0
+        ? "Replace Motion"
+        : resolution === "after"
+          ? "Sequence Motion"
+          : "Apply Motion",
       "inspector"
     );
 
@@ -1551,6 +1680,23 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         targetType,
         bindingIds: [safeCandidate.id],
       });
+    }
+    if (didSmartReplaceEntrance) {
+      get().showToast({
+        pose: "celebrating",
+        tone: "info",
+        title: "Entrance updated",
+        message: `Replaced "${replacedEntranceLabel}" with "${safeCandidate.label || safeCandidate.presetId}".`,
+        duration: 4200,
+        editorOnly: true,
+        action: {
+          label: "Undo",
+          onAction: () => {
+            get().undo();
+          },
+        },
+      });
+      return "replaced";
     }
     return "applied";
   },
@@ -1573,6 +1719,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       preview: true,
     });
   },
+
+  setSelectedMotionBindingId: (id) => set({ selectedMotionBindingId: id }),
 
   reorderMotionBinding: (targetId, bindingId, delta) => {
     const s = get();

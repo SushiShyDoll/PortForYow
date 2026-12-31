@@ -1,8 +1,18 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  IconCopy,
+  IconDuplicate,
+  IconMoveDown,
+  IconMoveUp,
+  IconReset,
+  IconTrash,
+} from "@/components/common/EditorActionIcons";
 import { ScrubbableNumberInput } from "@/components/common/ScrubbableNumberInput";
 import {
+  classifyMotionPurpose,
   findConflictsAmongBindings,
   formatConflictProperties,
+  MOTION_PURPOSE_LABELS,
 } from "@/domain/motion/conflicts";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
 import {
@@ -17,6 +27,7 @@ import {
   createMotionBindingFromPreset,
   getMotionPresetById,
 } from "@/engines/motion/registry/presets";
+import { readSectionMotionStagger } from "@/features/editor/sectionManager";
 import { useEditorStore } from "@/stores/editorStore";
 import "./motion-library.css";
 
@@ -85,12 +96,15 @@ export default function MotionInspectorSection({
   locked = false,
 }: MotionInspectorSectionProps) {
   const motions = useEditorStore((s) => s.motions);
+  const sections = useEditorStore((s) => s.sections);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
   const device = useEditorStore((s) => s.device);
   const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
+  const selectedMotionBindingId = useEditorStore((s) => s.selectedMotionBindingId);
   const copiedMotions = useEditorStore((s) => s.copiedMotions);
 
   const updateMotionBinding = useEditorStore((s) => s.updateMotionBinding);
+  const updateSectionData = useEditorStore((s) => s.updateSectionData);
   const materializeLegacyMotion = useEditorStore((s) => s.materializeLegacyMotion);
   const removeMotionBinding = useEditorStore((s) => s.removeMotionBinding);
   const reorderMotionBinding = useEditorStore((s) => s.reorderMotionBinding);
@@ -99,6 +113,7 @@ export default function MotionInspectorSection({
   const copyMotionsForTarget = useEditorStore((s) => s.copyMotionsForTarget);
   const pasteMotionsToTarget = useEditorStore((s) => s.pasteMotionsToTarget);
   const resolvePendingMotionConflict = useEditorStore((s) => s.resolvePendingMotionConflict);
+  const setSelectedMotionBindingId = useEditorStore((s) => s.setSelectedMotionBindingId);
   const requestMotionPreview = useEditorStore((s) => s.requestMotionPreview);
   const clearMotionScrub = useEditorStore((s) => s.clearMotionScrub);
   const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
@@ -106,6 +121,16 @@ export default function MotionInspectorSection({
   const showToast = useEditorStore((s) => s.showToast);
 
   const [inspectorMode, setInspectorMode] = useState<"basic" | "advanced">("basic");
+  const [showConflictDetails, setShowConflictDetails] = useState(false);
+
+  const sectionObj = useMemo(
+    () => (targetType === "section" ? sections.find((sec) => sec.id === targetId) ?? null : null),
+    [sections, targetId, targetType]
+  );
+  const sectionStagger = useMemo(
+    () => (sectionObj ? readSectionMotionStagger(sectionObj) : null),
+    [sectionObj]
+  );
 
   const targetBindings = useMemo(() => {
     const merged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
@@ -115,6 +140,19 @@ export default function MotionInspectorSection({
   const [selectedBindingId, setSelectedBindingId] = useState<string | null>(
     targetBindings[0]?.id ?? null
   );
+
+  useEffect(() => {
+    if (
+      selectedMotionBindingId &&
+      targetBindings.some((b) => b.id === selectedMotionBindingId)
+    ) {
+      setSelectedBindingId(selectedMotionBindingId);
+    }
+  }, [selectedMotionBindingId, targetBindings]);
+
+  useEffect(() => {
+    setShowConflictDetails(false);
+  }, [pendingMotionConflict?.targetId, pendingMotionConflict?.candidate?.id]);
 
   useEffect(() => {
     if (targetBindings.length === 0) {
@@ -346,40 +384,67 @@ export default function MotionInspectorSection({
         </div>
       </div>
 
-      {/* Explicit Conflict Resolution Banner (Never silently overwrites conflicting motion) */}
+      {/* Plain-Language Contextual Overlap Prompt (replaces developer-oriented Stack/Replace jargon) */}
       {hasPendingConflictForTarget && pendingMotionConflict && (
         <div
           className="pf-motion-conflict-card"
           role="alert"
           data-motion-conflict-banner="true"
         >
-          <strong>Property Conflict Detected</strong>
-          <div style={{ marginTop: 3 }}>
-            <strong>{pendingMotionConflict.candidate.label || "New motion"}</strong> overlaps with{" "}
-            <strong>{pendingMotionConflict.conflictingNames.join(", ")}</strong> on{" "}
-            <em>{formatConflictProperties(pendingMotionConflict.conflictingProperties)}</em>.
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <strong>Animation Overlap</strong>
+            {(inspectorMode === "advanced" || pendingMotionConflict.conflictingProperties.length > 0) && (
+              <button
+                type="button"
+                className="btn-tiny"
+                style={{ fontSize: "0.62rem", padding: "1px 5px" }}
+                onClick={() => setShowConflictDetails((v) => !v)}
+              >
+                {showConflictDetails || inspectorMode === "advanced" ? "Hide Details" : "Details"}
+              </button>
+            )}
           </div>
+          <div style={{ marginTop: 3 }}>
+            <strong>{pendingMotionConflict.candidate.label || "New animation"}</strong> overlaps with{" "}
+            <strong>{pendingMotionConflict.conflictingNames.join(", ")}</strong>. How would you like to apply it?
+          </div>
+          {(showConflictDetails || inspectorMode === "advanced") && (
+            <div style={{ marginTop: 4, fontSize: "0.65rem", color: "#64748b" }}>
+              Shared properties:{" "}
+              <em>{formatConflictProperties(pendingMotionConflict.conflictingProperties)}</em>
+            </div>
+          )}
           <div className="pf-motion-conflict-actions">
             <button
               type="button"
               className="seg-btn active"
-              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
-              onClick={() => resolvePendingMotionConflict("stack")}
-            >
-              Stack Alongside
-            </button>
-            <button
-              type="button"
-              className="seg-btn"
-              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
+              style={{ padding: "5px 8px", fontSize: "0.68rem" }}
               onClick={() => resolvePendingMotionConflict("replace")}
             >
-              Replace Conflicting
+              Replace current
+            </button>
+            {pendingMotionConflict.canPlayAfter && (
+              <button
+                type="button"
+                className="seg-btn"
+                style={{ padding: "5px 8px", fontSize: "0.68rem" }}
+                onClick={() => resolvePendingMotionConflict("after")}
+              >
+                Play after
+              </button>
+            )}
+            <button
+              type="button"
+              className="seg-btn"
+              style={{ padding: "5px 8px", fontSize: "0.68rem" }}
+              onClick={() => resolvePendingMotionConflict("stack")}
+            >
+              Play together
             </button>
             <button
               type="button"
               className="seg-btn"
-              style={{ padding: "4px 8px", fontSize: "0.68rem" }}
+              style={{ padding: "5px 8px", fontSize: "0.68rem" }}
               onClick={() => resolvePendingMotionConflict("cancel")}
             >
               Cancel
@@ -438,150 +503,64 @@ export default function MotionInspectorSection({
                   onClick={() => {
                     clearMotionScrub();
                     setSelectedBindingId(b.id);
+                    setSelectedMotionBindingId(b.id);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       clearMotionScrub();
                       setSelectedBindingId(b.id);
+                      setSelectedMotionBindingId(b.id);
                     }
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    aria-label={`Enable ${nameLbl}`}
-                    checked={b.enabled}
-                    disabled={locked}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => applyBindingPatch(b, { enabled: e.target.checked }, true)}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      width: "100%",
+                      minWidth: 0,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Enable ${nameLbl}`}
+                      checked={b.enabled}
+                      disabled={locked}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => applyBindingPatch(b, { enabled: e.target.checked }, true)}
+                    />
+                    <span
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
                         fontSize: "0.72rem",
                         fontWeight: 600,
                         color: "#1E2226",
                       }}
+                      title={nameLbl}
                     >
+                      {nameLbl}
+                    </span>
+                    {legacyTag && (
                       <span
                         style={{
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          fontSize: "0.56rem",
+                          fontWeight: 700,
+                          padding: "1px 4px",
+                          borderRadius: 4,
+                          background: "rgba(30,34,38,0.08)",
+                          color: "#475569",
+                          flexShrink: 0,
                         }}
-                        title={nameLbl}
                       >
-                        {nameLbl}
+                        Migrated
                       </span>
-                      {legacyTag && (
-                        <span
-                          style={{
-                            fontSize: "0.56rem",
-                            fontWeight: 700,
-                            padding: "1px 4px",
-                            borderRadius: 4,
-                            background: "rgba(30,34,38,0.08)",
-                            color: "#475569",
-                          }}
-                        >
-                          Migrated
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        fontSize: "0.63rem",
-                        color: "#64748b",
-                        marginTop: 1,
-                      }}
-                    >
-                      <span>{TRIGGER_SHORT_LABEL[b.trigger.type] || b.trigger.type}</span>
-                      <span>·</span>
-                      <span>{b.timing.durationMs}ms</span>
-                      {overlapProps && overlapProps.length > 0 && (
-                        <span
-                          title={`Overlaps on ${formatConflictProperties(overlapProps)}. Priority order: Hover/Click > Entrance > Loop.`}
-                          style={{
-                            color: "#B45309",
-                            fontWeight: 700,
-                          }}
-                        >
-                          · Overlaps
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="pf-motion-row-actions">
-                    {targetBindings.length > 1 && !legacyTag && (
-                      <>
-                        <button
-                          type="button"
-                          className="pf-motion-icon-btn"
-                          title="Move motion up"
-                          aria-label={`Move ${nameLbl} up`}
-                          disabled={locked || bIdx === 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            reorderMotionBinding(targetId, b.id, -1);
-                          }}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="pf-motion-icon-btn"
-                          title="Move motion down"
-                          aria-label={`Move ${nameLbl} down`}
-                          disabled={locked || bIdx === targetBindings.length - 1}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            reorderMotionBinding(targetId, b.id, 1);
-                          }}
-                        >
-                          ↓
-                        </button>
-                      </>
                     )}
-                    <button
-                      type="button"
-                      className="pf-motion-icon-btn"
-                      title="Duplicate motion"
-                      aria-label={`Duplicate ${nameLbl}`}
-                      disabled={locked}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const dup = duplicateMotionBinding(b.id, legacyTag ? b : null);
-                        if (dup) setSelectedBindingId(dup.id);
-                      }}
-                    >
-                      ⧉
-                    </button>
-                    <button
-                      type="button"
-                      className="pf-motion-icon-btn"
-                      title="Copy motion"
-                      aria-label={`Copy ${nameLbl}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (copyMotionBinding(b.id, legacyTag ? b : null)) {
-                          showToast({
-                            pose: "celebrating",
-                            tone: "info",
-                            title: "Motion copied",
-                            message: `Copied "${nameLbl}". Paste onto any component or section.`,
-                            duration: 2000,
-                          });
-                        }
-                      }}
-                    >
-                      ⎘
-                    </button>
                     <button
                       type="button"
                       className="pf-motion-icon-btn is-danger"
@@ -593,8 +572,119 @@ export default function MotionInspectorSection({
                         handleRemoveActive(b);
                       }}
                     >
-                      ✕
+                      <IconTrash size={12} />
                     </button>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 6,
+                      width: "100%",
+                      paddingLeft: 20,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        fontSize: "0.62rem",
+                        color: "#64748b",
+                        minWidth: 0,
+                        overflow: "hidden",
+                        whiteSpace: "nowrap",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      <span>{MOTION_PURPOSE_LABELS[classifyMotionPurpose(b)]}</span>
+                      <span>·</span>
+                      <span>{TRIGGER_SHORT_LABEL[b.trigger.type] || b.trigger.type}</span>
+                      <span>·</span>
+                      <span>{b.timing.durationMs}ms</span>
+                      {overlapProps && overlapProps.length > 0 && inspectorMode === "advanced" && (
+                        <span
+                          title={`Overlaps on ${formatConflictProperties(overlapProps)}. Priority order: Hover/Click > Entrance > Loop.`}
+                          style={{
+                            color: "#B45309",
+                            fontWeight: 700,
+                          }}
+                        >
+                          · Overlaps
+                        </span>
+                      )}
+                    </div>
+                    <div className="pf-motion-row-actions">
+                      {targetBindings.length > 1 && !legacyTag && (
+                        <>
+                          <button
+                            type="button"
+                            className="pf-motion-icon-btn"
+                            title="Move motion up"
+                            aria-label={`Move ${nameLbl} up`}
+                            disabled={locked || bIdx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              reorderMotionBinding(targetId, b.id, -1);
+                            }}
+                          >
+                            <IconMoveUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="pf-motion-icon-btn"
+                            title="Move motion down"
+                            aria-label={`Move ${nameLbl} down`}
+                            disabled={locked || bIdx === targetBindings.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              reorderMotionBinding(targetId, b.id, 1);
+                            }}
+                          >
+                            <IconMoveDown size={12} />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="pf-motion-icon-btn"
+                        title="Duplicate motion"
+                        aria-label={`Duplicate ${nameLbl}`}
+                        disabled={locked}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const dup = duplicateMotionBinding(b.id, legacyTag ? b : null);
+                          if (dup) {
+                            setSelectedBindingId(dup.id);
+                            setSelectedMotionBindingId(dup.id);
+                          }
+                        }}
+                      >
+                        <IconDuplicate size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="pf-motion-icon-btn"
+                        title="Copy motion"
+                        aria-label={`Copy ${nameLbl}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (copyMotionBinding(b.id, legacyTag ? b : null)) {
+                            showToast({
+                              pose: "celebrating",
+                              tone: "info",
+                              title: "Motion copied",
+                              message: `Copied "${nameLbl}". Paste onto any component or section.`,
+                              duration: 2000,
+                              editorOnly: true,
+                            });
+                          }
+                        }}
+                      >
+                        <IconCopy size={12} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -951,31 +1041,132 @@ export default function MotionInspectorSection({
                   <button
                     type="button"
                     className="seg-btn"
-                    style={{ flex: 1, fontSize: "0.69rem", padding: "5px 6px" }}
+                    style={{
+                      flex: 1,
+                      fontSize: "0.69rem",
+                      padding: "6px 6px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 4,
+                    }}
                     disabled={locked}
                     onClick={handleResetToPresetDefaults}
                   >
-                    ↺ Reset Defaults
+                    <IconReset size={12} />
+                    <span>Reset Defaults</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  className="seg-btn"
+                  className="seg-btn pf-btn-destructive"
                   style={{
                     flex: 1,
                     fontSize: "0.69rem",
-                    padding: "5px 6px",
-                    color: "#B91C1C",
+                    padding: "6px 6px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 4,
                   }}
                   disabled={locked}
                   onClick={() => handleRemoveActive(activeBinding)}
                 >
-                  Remove Motion
+                  <IconTrash size={12} />
+                  <span>Remove</span>
                 </button>
               </div>
             </div>
           )}
         </>
+      )}
+
+      {/* Optional Section-Level Child Entrance Stagger (disabled by default for all existing portfolios) */}
+      {targetType === "section" && sectionObj && sectionStagger && (
+        <div
+          data-section-stagger-controls="true"
+          style={{
+            marginTop: 10,
+            padding: "8px 10px",
+            borderRadius: 8,
+            border: "1px solid var(--ui-border, #e2e8f0)",
+            background: "var(--ui-panel-alt, #f8fafc)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+          }}
+        >
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              fontSize: "0.7rem",
+              fontWeight: 600,
+              color: "#1E2226",
+              cursor: locked ? "not-allowed" : "pointer",
+            }}
+          >
+            <span>Stagger Child Entrances</span>
+            <input
+              type="checkbox"
+              aria-label="Enable child entrance stagger"
+              disabled={locked}
+              checked={sectionStagger.enabled}
+              onChange={(e) =>
+                updateSectionData(
+                  sectionObj.id,
+                  {
+                    motionStaggerEnabled: e.target.checked ? true : undefined,
+                    motionStaggerMs: e.target.checked ? sectionStagger.intervalMs : undefined,
+                  },
+                  true
+                )
+              }
+            />
+          </label>
+          {sectionStagger.enabled && (
+            <>
+              <label className="select-field" style={{ gap: 4 }}>
+                <span style={{ fontSize: "0.66rem", color: "#475569" }}>Stagger Interval</span>
+                <ScrubbableNumberInput
+                  ariaLabel="Child stagger interval (ms)"
+                  unit="ms"
+                  value={sectionStagger.intervalMs}
+                  min={20}
+                  max={600}
+                  step={10}
+                  shiftMultiplier={5}
+                  altMultiplier={0.5}
+                  compact
+                  disabled={locked}
+                  onScrubStart={() =>
+                    useEditorStore.getState().beginTransaction("Adjust Child Stagger", "inspector")
+                  }
+                  onChange={(val, isFinal) =>
+                    updateSectionData(
+                      sectionObj.id,
+                      { motionStaggerMs: Math.min(600, Math.max(20, Math.round(val))) },
+                      isFinal
+                    )
+                  }
+                  onScrubEnd={(committed) => {
+                    if (committed) {
+                      useEditorStore.getState().commitTransaction("Adjust Child Stagger", "inspector");
+                    } else {
+                      useEditorStore.getState().cancelTransaction();
+                    }
+                  }}
+                  onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                />
+              </label>
+              <span style={{ fontSize: "0.63rem", color: "#64748b", lineHeight: 1.35 }}>
+                Applies sequentially to child entrances in layout order while preserving custom delays and chained motions.
+              </span>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

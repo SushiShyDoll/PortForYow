@@ -77,10 +77,9 @@ test.describe("Checkpoint 5.3 — Kernel Previews, Advanced Keyframe Timeline & 
       await page.waitForTimeout(150);
       expect(await floatActor.evaluate((el) => (el as HTMLElement).style.translate)).toBe("");
 
-      // Briefly show Section Category tabs (Reveals / Transitions / Ambient) for recording
+      // Briefly show collapsible Section Category groups (Reveals / Transitions / Ambient) for recording
       await page.getByRole("tab", { name: "Section", exact: true }).click();
-      await page.waitForTimeout(300);
-      await page.locator('[data-section-category-filter="true"]').getByRole("tab", { name: "Reveals" }).click();
+      await expect(page.locator('[data-section-category-groups="true"]')).toBeVisible();
       await page.waitForTimeout(350);
     } finally {
       await context.close();

@@ -45,11 +45,39 @@ function renderPresetStageActor(preset: MotionPresetDefinition) {
             <span className="pf-motion-actor-line is-sub" style={{ width: "36%" }} />
           </div>
           <div className="pf-motion-actor-sec-img" />
+          {preset.id === "section-editorial-reveal" && (
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                right: 5,
+                bottom: 2,
+                fontSize: "0.56rem",
+                fontWeight: 700,
+                color: "#4E7276",
+                lineHeight: 1,
+              }}
+            >
+              ↑
+            </span>
+          )}
           {preset.id === "section-silk-curtain" && <span className="pf-motion-mask-veil" />}
+          {preset.id === "section-depth-settle" && (
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 3,
+                borderRadius: 3,
+                border: "1px dashed rgba(78, 114, 118, 0.52)",
+                pointerEvents: "none",
+              }}
+            />
+          )}
           {preset.id === "section-horizon-glide" && (
             <span
               className="pf-motion-streak"
-              style={{ width: 22, left: 4, bottom: 4 }}
+              style={{ width: 26, left: 4, bottom: 4 }}
             />
           )}
         </div>
@@ -188,9 +216,13 @@ function renderPresetStageActor(preset: MotionPresetDefinition) {
 export default function MotionLibraryPanel() {
   const [query, setQuery] = useState("");
   const [collectionFilter, setCollectionFilter] = useState<MotionDesignCollection | "all">("all");
-  const [sectionCategoryFilter, setSectionCategoryFilter] = useState<SectionMotionCategory | "all">(
-    "all"
-  );
+  const [sectionViewMode, setSectionViewMode] = useState<"grouped" | "all">("grouped");
+  const [collapsedSecGroups, setCollapsedSecGroups] = useState<Record<SectionMotionCategory, boolean>>({
+    reveal: false,
+    transition: true,
+    ambient: true,
+  });
+  const [recentOpen, setRecentOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
   const [previewNonce, setPreviewNonce] = useState(0);
@@ -241,7 +273,7 @@ export default function MotionLibraryPanel() {
     );
     cardRefs.current.forEach((node) => io.observe(node));
     return () => io.disconnect();
-  }, [targetFilter, sectionCategoryFilter, collectionFilter, query]);
+  }, [targetFilter, sectionViewMode, collapsedSecGroups, collectionFilter, query]);
 
   // Actual shared MOTION_CORE_KERNEL playback for ONLY the single hovered/focused/previewed card (0 idle loops, 0 GIFs)
   useEffect(() => {
@@ -357,12 +389,26 @@ export default function MotionLibraryPanel() {
     if (targetFilter === "asset") return [];
     return listMotionPresets({
       targetType: targetFilter === "all" ? "all" : targetFilter,
-      sectionCategory: targetFilter === "section" ? sectionCategoryFilter : "all",
+      sectionCategory: "all",
       collection: collectionFilter,
       query,
       onlyImplemented: true,
     });
-  }, [targetFilter, sectionCategoryFilter, collectionFilter, query]);
+  }, [targetFilter, collectionFilter, query]);
+
+  const sectionPresetsByCategory = useMemo(() => {
+    const map: Record<SectionMotionCategory, MotionPresetDefinition[]> = {
+      reveal: [],
+      transition: [],
+      ambient: [],
+    };
+    if (targetFilter !== "section") return map;
+    for (const preset of filteredPresets) {
+      const cat = preset.sectionCategory ?? "reveal";
+      map[cat].push(preset);
+    }
+    return map;
+  }, [targetFilter, filteredPresets]);
 
   const recentPresets = useMemo(() => {
     if (query.trim() || targetFilter === "asset") return [];
@@ -406,7 +452,7 @@ export default function MotionLibraryPanel() {
         targetType: "section",
         candidate,
         targetLabel: getSectionDisplayName(selectedSection),
-        resolution: "check",
+        resolution: "smart",
         selectTarget: true,
         preview: true,
       });
@@ -446,7 +492,7 @@ export default function MotionLibraryPanel() {
         candidate,
         existingLegacyBinding: existingLegacy,
         targetLabel: elId,
-        resolution: selectedElementIds.length === 1 ? "check" : "stack",
+        resolution: selectedElementIds.length === 1 ? "smart" : "stack",
         selectTarget: false,
         preview: true,
       });
@@ -486,296 +532,326 @@ export default function MotionLibraryPanel() {
     setDraggingMotionPreset(null);
   };
 
+  const showTargetMismatchBanner =
+    (activeTargetKind === "section" && targetFilter === "component") ||
+    (activeTargetKind === "component" && targetFilter === "section");
+
+  const showTargetBadges = targetFilter === "all";
+
+  const renderPresetCard = (preset: MotionPresetDefinition) => {
+    const isApplied = appliedPresetIds.has(preset.id);
+    const isIncompatible =
+      activeTargetKind !== null && activeTargetKind !== preset.targetType;
+    const isPreviewing = activePreviewId === preset.id;
+    return (
+      <div
+        key={preset.id}
+        ref={(node) => {
+          if (node) cardRefs.current.set(preset.id, node);
+          else cardRefs.current.delete(preset.id);
+        }}
+        role="button"
+        tabIndex={0}
+        data-motion-preset-id={preset.id}
+        data-motion-target-type={preset.targetType}
+        data-motion-previewing={isPreviewing ? "true" : "false"}
+        draggable
+        aria-label={`${preset.name} (${preset.targetType} motion)`}
+        title={
+          isIncompatible
+            ? `${preset.name} targets a ${preset.targetType}. Drag onto a ${preset.targetType} on the canvas.`
+            : `${preset.name} — Drag onto canvas or click to apply`
+        }
+        className={[
+          "pf-motion-card",
+          isApplied ? "is-applied" : "",
+          isIncompatible ? "is-incompatible" : "",
+          draggingId === preset.id ? "is-dragging" : "",
+          isPreviewing ? "is-previewing" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        onMouseEnter={() => {
+          if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+          setActivePreviewId(preset.id);
+          setPreviewNonce((n) => n + 1);
+        }}
+        onMouseLeave={() => {
+          setActivePreviewId((cur) => (cur === preset.id ? null : cur));
+        }}
+        onFocus={() => {
+          setActivePreviewId(preset.id);
+          setPreviewNonce((n) => n + 1);
+        }}
+        onBlur={() => {
+          setActivePreviewId((cur) => (cur === preset.id ? null : cur));
+        }}
+        onDragStart={(e) => {
+          setActivePreviewId(null);
+          handleCardDragStart(e, preset);
+        }}
+        onDragEnd={handleCardDragEnd}
+        onClick={() => handleApplyPreset(preset)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleApplyPreset(preset);
+          }
+        }}
+      >
+        <button
+          type="button"
+          className="pf-motion-touch-preview"
+          aria-label={`Preview ${preset.name}`}
+          title={`Preview ${preset.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerExplicitPreview(preset.id);
+          }}
+        >
+          ▶
+        </button>
+        <div className="pf-motion-stage" aria-hidden="true">
+          {showTargetBadges && (
+            <span
+              className={`pf-motion-target-badge ${
+                preset.targetType === "section" ? "is-section" : "is-component"
+              }`}
+            >
+              {preset.targetType === "section" ? "Sec" : "Comp"}
+            </span>
+          )}
+          <div
+            ref={(node) => {
+              if (node) actorRefs.current.set(preset.id, node);
+              else actorRefs.current.delete(preset.id);
+            }}
+            data-motion-stage-actor={preset.id}
+            style={{ display: "grid", placeItems: "center" }}
+          >
+            {renderPresetStageActor(preset)}
+          </div>
+        </div>
+        <div className="pf-motion-card-foot">
+          <span className="pf-motion-card-title">{preset.name}</span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section className="drawer-section active pf-motion-lib" id="panel-animate" aria-label="Motion Library">
-      <div className="drawer-header" style={{ marginBottom: 2 }}>
-        <h3>Motion Library</h3>
-        <p>Drag onto the canvas or click to apply to your selection.</p>
-      </div>
+      {/* Sticky Compact Filter Header: stays accessible while scrolling */}
+      <div className="pf-motion-sticky-head" data-motion-sticky-controls="true">
+        <div className="pf-motion-title-row">
+          <h3 className="pf-motion-heading">Motion Library</h3>
+          <button
+            type="button"
+            className="pf-motion-help-btn"
+            aria-label="How to apply motions"
+            title="Drag any card onto a component or section on the canvas, or select an item first and click to apply. Hover or focus a card to preview."
+          >
+            ?
+          </button>
+        </div>
 
-      {/* Contextual selection readiness pill */}
-      <div className="pf-motion-context-bar" data-motion-context-kind={activeTargetKind ?? "none"}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <span className="pf-motion-context-dot" aria-hidden="true" />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {activeTargetKind === "component"
-              ? selectedElementIds.length > 1
-                ? `${selectedElementIds.length} components selected`
-                : "Component selected"
-              : activeTargetKind === "section" && selectedSection
-                ? `Section: ${getSectionDisplayName(selectedSection)}`
-                : "Drag any card onto canvas"}
+        {/* Search */}
+        <div className="pf-motion-search-wrap">
+          <span className="pf-motion-search-icon" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
           </span>
-        </span>
-        {mergedForSelection.length > 0 && (
-          <span
-            style={{
-              fontSize: "0.62rem",
-              fontWeight: 700,
-              color: "#2F4F52",
-              flexShrink: 0,
-            }}
-          >
-            {mergedForSelection.length} active
-          </span>
-        )}
-      </div>
-
-      {/* Search */}
-      <div className="pf-motion-search-wrap">
-        <span className="pf-motion-search-icon" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="7" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </span>
-        <input
-          type="search"
-          className="pf-motion-search-input"
-          aria-label="Search motions"
-          placeholder="Search rise, mask, float, section..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {query && (
-          <button
-            type="button"
-            className="pf-motion-search-clear"
-            aria-label="Clear motion search"
-            onClick={() => setQuery("")}
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* Independent Motion Target Filter */}
-      <div className="pf-motion-target-tabs" role="tablist" aria-label="Motion target filter">
-        {TARGET_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={targetFilter === tab.id}
-            className={`pf-motion-target-tab ${targetFilter === tab.id ? "is-active" : ""}`}
-            onClick={() => setTargetFilter(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Independent Section Motion Category Filter (contextual when Section target is selected) */}
-      {targetFilter === "section" && (
-        <div
-          className="pf-motion-target-tabs"
-          role="tablist"
-          aria-label="Section motion category filter"
-          data-section-category-filter="true"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionCategoryFilter === "all"}
-            className={`pf-motion-target-tab ${sectionCategoryFilter === "all" ? "is-active" : ""}`}
-            onClick={() => setSectionCategoryFilter("all")}
-          >
-            All
-          </button>
-          {SECTION_MOTION_CATEGORIES.map((cat) => (
+          <input
+            type="search"
+            className="pf-motion-search-input"
+            aria-label="Search motions"
+            placeholder="Search effects..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
             <button
-              key={cat.id}
+              type="button"
+              className="pf-motion-search-clear"
+              aria-label="Clear motion search"
+              onClick={() => setQuery("")}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        {/* Independent Motion Target Filter */}
+        <div className="pf-motion-target-tabs" role="tablist" aria-label="Motion target filter">
+          {TARGET_TABS.map((tab) => (
+            <button
+              key={tab.id}
               type="button"
               role="tab"
-              aria-selected={sectionCategoryFilter === cat.id}
-              title={cat.description}
-              className={`pf-motion-target-tab ${sectionCategoryFilter === cat.id ? "is-active" : ""}`}
-              onClick={() => setSectionCategoryFilter(cat.id)}
+              aria-selected={targetFilter === tab.id}
+              className={`pf-motion-target-tab ${targetFilter === tab.id ? "is-active" : ""}`}
+              onClick={() => setTargetFilter(tab.id)}
             >
-              {cat.shortLabel}
+              {tab.label}
             </button>
           ))}
         </div>
-      )}
 
-      {/* Independent Design Collection Filter */}
-      <div className="pf-motion-collections" role="group" aria-label="Design collection filter">
-        <button
-          type="button"
-          className={`pf-motion-col-chip ${collectionFilter === "all" ? "is-active" : ""}`}
-          aria-pressed={collectionFilter === "all"}
-          onClick={() => setCollectionFilter("all")}
-        >
-          All Styles
-        </button>
-        {MOTION_COLLECTIONS.map((col) => (
-          <button
-            key={col.id}
-            type="button"
-            className={`pf-motion-col-chip ${collectionFilter === col.id ? "is-active" : ""}`}
-            aria-pressed={collectionFilter === col.id}
-            title={col.name}
-            onClick={() => setCollectionFilter(col.id)}
+        {/* Compact Design Collection Dropdown + Section Grouping Toggle */}
+        <div className="pf-motion-filter-row">
+          <select
+            className="pf-motion-style-select"
+            aria-label="Design collection filter"
+            value={collectionFilter}
+            onChange={(e) => setCollectionFilter(e.target.value as MotionDesignCollection | "all")}
           >
-            {SHORT_COLLECTION_LABELS[col.id] || col.name}
-          </button>
-        ))}
+            <option value="all">All Styles</option>
+            {MOTION_COLLECTIONS.map((col) => (
+              <option key={col.id} value={col.id}>
+                {SHORT_COLLECTION_LABELS[col.id] || col.name}
+              </option>
+            ))}
+          </select>
+          {targetFilter === "section" && (
+            <button
+              type="button"
+              className={`pf-motion-view-toggle ${sectionViewMode === "all" ? "is-active" : ""}`}
+              aria-pressed={sectionViewMode === "all"}
+              title={
+                sectionViewMode === "grouped"
+                  ? "Show all section effects together"
+                  : "Group by Reveals, Transitions & Ambient"
+              }
+              onClick={() => setSectionViewMode((m) => (m === "grouped" ? "all" : "grouped"))}
+            >
+              {sectionViewMode === "grouped" ? "All" : "Grouped"}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Recently Used Strip */}
-      {recentPresets.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-          <div className="pf-motion-section-head">
-            <span>Recently Used</span>
-          </div>
-          <div className="pf-motion-recent-row">
-            {recentPresets.map((preset) => (
-              <button
-                key={`recent_${preset.id}`}
-                type="button"
-                className="pf-motion-recent-pill"
-                draggable
-                onDragStart={(e) => handleCardDragStart(e, preset)}
-                onDragEnd={handleCardDragEnd}
-                onClick={() => handleApplyPreset(preset)}
-              >
-                <span>{preset.name}</span>
-              </button>
-            ))}
-          </div>
+      {/* Contextual mismatch helper ONLY when selected target doesn't match active filter */}
+      {showTargetMismatchBanner && (
+        <div className="pf-motion-mismatch-bar" data-motion-mismatch-banner="true">
+          <span>
+            {activeTargetKind === "section" ? "Section selected" : "Component selected"}
+          </span>
+          <button
+            type="button"
+            className="pf-motion-mismatch-cta"
+            onClick={() =>
+              setTargetFilter(activeTargetKind === "section" ? "section" : "component")
+            }
+          >
+            {activeTargetKind === "section" ? "Section Effects →" : "Component Effects →"}
+          </button>
         </div>
       )}
 
-      {/* Results Grid or Honest Unavailable State for Deferred Checkpoints */}
+      {/* Collapsible Recently Used */}
+      {recentPresets.length > 0 && (
+        <div className="pf-motion-collapsible">
+          <button
+            type="button"
+            className="pf-motion-collapse-btn"
+            aria-expanded={recentOpen}
+            onClick={() => setRecentOpen((v) => !v)}
+          >
+            <span>Recently Used ({recentPresets.length})</span>
+            <span aria-hidden="true">{recentOpen ? "▾" : "▸"}</span>
+          </button>
+          {recentOpen && (
+            <div className="pf-motion-recent-row">
+              {recentPresets.map((preset) => (
+                <button
+                  key={`recent_${preset.id}`}
+                  type="button"
+                  className="pf-motion-recent-pill"
+                  draggable
+                  onDragStart={(e) => handleCardDragStart(e, preset)}
+                  onDragEnd={handleCardDragEnd}
+                  onClick={() => handleApplyPreset(preset)}
+                >
+                  <span>{preset.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Results Grid or Collapsible Section Categories or Honest Empty State */}
       {targetFilter === "asset" ? (
         <div className="pf-motion-empty" data-motion-assets-placeholder="true">
           <strong>Motion Assets — Scheduled for Checkpoint 5.5</strong>
           Curated transparent WebM loops, animated stickers, and custom motion uploads will appear
           here once the Motion Asset pipeline is implemented.
         </div>
-      ) : targetFilter === "section" &&
-        (sectionCategoryFilter === "transition" || sectionCategoryFilter === "ambient") &&
-        filteredPresets.length === 0 ? (
-        <div className="pf-motion-empty" data-section-category-placeholder={sectionCategoryFilter}>
-          <strong>
-            {sectionCategoryFilter === "transition"
-              ? "Inter-Section Transitions — Scheduled for Checkpoints 5.3–5.4"
-              : "Ambient Section Motion — Scheduled for Checkpoint 5.4"}
-          </strong>
-          {sectionCategoryFilter === "transition"
-            ? "Coordinated scroll-driven transitions between adjacent sections (crossfade, shutter, page turn, CRT) will unlock once the procedural transition engine is verified."
-            : "Continuous decorative section effects (golden light sweep, scanline sweep, petal dispersion) will unlock in Checkpoint 5.4 with pause and reduced-motion safeguards."}
+      ) : targetFilter === "section" && sectionViewMode === "grouped" ? (
+        <div className="pf-motion-sec-groups" data-section-category-groups="true">
+          {SECTION_MOTION_CATEGORIES.map((cat) => {
+            const items = sectionPresetsByCategory[cat.id];
+            const isCollapsed = collapsedSecGroups[cat.id];
+            return (
+              <div key={cat.id} className="pf-motion-collapsible" data-section-group={cat.id}>
+                <button
+                  type="button"
+                  className="pf-motion-collapse-btn"
+                  aria-expanded={!isCollapsed}
+                  title={cat.description}
+                  onClick={() =>
+                    setCollapsedSecGroups((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
+                  }
+                >
+                  <span>
+                    {cat.name}{" "}
+                    <small style={{ fontWeight: 600, opacity: 0.72 }}>({items.length})</small>
+                  </span>
+                  <span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span>
+                </button>
+                {!isCollapsed &&
+                  (items.length > 0 ? (
+                    <div className="pf-motion-grid" data-motion-grid="true">
+                      {items.map((preset) => renderPresetCard(preset))}
+                    </div>
+                  ) : (
+                    <div
+                      className="pf-motion-empty is-compact"
+                      data-section-category-placeholder={cat.id}
+                    >
+                      <strong>
+                        {cat.id === "transition"
+                          ? "Inter-Section Transitions — Checkpoint 5.4"
+                          : cat.id === "ambient"
+                            ? "Ambient Section Motion — Checkpoint 5.4"
+                            : "No matching section reveals"}
+                      </strong>
+                      {cat.id === "transition"
+                        ? "Scroll-driven transitions between adjacent sections unlock with the procedural transition engine."
+                        : cat.id === "ambient"
+                          ? "Continuous decorative section effects unlock with pause and reduced-motion safeguards."
+                          : "Try clearing your search or style filter."}
+                    </div>
+                  ))}
+              </div>
+            );
+          })}
         </div>
       ) : filteredPresets.length === 0 ? (
         <div className="pf-motion-empty">
           <strong>No matching motions</strong>
-          Try clearing your search or switching target and collection filters.
+          Try clearing your search or switching target and style filters.
         </div>
       ) : (
         <>
           <div className="pf-motion-section-head">
-            <span>Effects</span>
+            <span>{targetFilter === "section" ? "All Section Effects" : "Effects"}</span>
             <span>{filteredPresets.length}</span>
           </div>
           <div className="pf-motion-grid" data-motion-grid="true">
-            {filteredPresets.map((preset) => {
-              const isApplied = appliedPresetIds.has(preset.id);
-              const isIncompatible =
-                activeTargetKind !== null && activeTargetKind !== preset.targetType;
-              const isPreviewing = activePreviewId === preset.id;
-              return (
-                <div
-                  key={preset.id}
-                  ref={(node) => {
-                    if (node) cardRefs.current.set(preset.id, node);
-                    else cardRefs.current.delete(preset.id);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  data-motion-preset-id={preset.id}
-                  data-motion-target-type={preset.targetType}
-                  data-motion-previewing={isPreviewing ? "true" : "false"}
-                  draggable
-                  aria-label={`${preset.name} (${preset.targetType} motion)`}
-                  title={
-                    isIncompatible
-                      ? `${preset.name} targets a ${preset.targetType}. Drag onto a ${preset.targetType} on the canvas.`
-                      : `${preset.name} — Drag onto canvas or click to apply`
-                  }
-                  className={[
-                    "pf-motion-card",
-                    isApplied ? "is-applied" : "",
-                    isIncompatible ? "is-incompatible" : "",
-                    draggingId === preset.id ? "is-dragging" : "",
-                    isPreviewing ? "is-previewing" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onMouseEnter={() => {
-                    if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
-                    setActivePreviewId(preset.id);
-                    setPreviewNonce((n) => n + 1);
-                  }}
-                  onMouseLeave={() => {
-                    setActivePreviewId((cur) => (cur === preset.id ? null : cur));
-                  }}
-                  onFocus={() => {
-                    setActivePreviewId(preset.id);
-                    setPreviewNonce((n) => n + 1);
-                  }}
-                  onBlur={() => {
-                    setActivePreviewId((cur) => (cur === preset.id ? null : cur));
-                  }}
-                  onDragStart={(e) => {
-                    setActivePreviewId(null);
-                    handleCardDragStart(e, preset);
-                  }}
-                  onDragEnd={handleCardDragEnd}
-                  onClick={() => handleApplyPreset(preset)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleApplyPreset(preset);
-                    }
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="pf-motion-touch-preview"
-                    aria-label={`Preview ${preset.name}`}
-                    title={`Preview ${preset.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerExplicitPreview(preset.id);
-                    }}
-                  >
-                    ▶
-                  </button>
-                  <div className="pf-motion-stage" aria-hidden="true">
-                    <span
-                      className={`pf-motion-target-badge ${
-                        preset.targetType === "section" ? "is-section" : "is-component"
-                      }`}
-                    >
-                      {preset.targetType === "section" ? "Sec" : "Comp"}
-                    </span>
-                    <div
-                      ref={(node) => {
-                        if (node) actorRefs.current.set(preset.id, node);
-                        else actorRefs.current.delete(preset.id);
-                      }}
-                      data-motion-stage-actor={preset.id}
-                      style={{ display: "grid", placeItems: "center" }}
-                    >
-                      {renderPresetStageActor(preset)}
-                    </div>
-                  </div>
-                  <div className="pf-motion-card-foot">
-                    <span className="pf-motion-card-title">{preset.name}</span>
-                  </div>
-                </div>
-              );
-            })}
+            {filteredPresets.map((preset) => renderPresetCard(preset))}
           </div>
         </>
       )}

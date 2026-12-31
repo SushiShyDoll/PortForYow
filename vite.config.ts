@@ -21,6 +21,7 @@ export default defineConfig({
             "./src/domain/motion/types.ts",
             "./src/domain/motion/schema.ts",
             "./src/domain/motion/lifecycle.ts",
+            "./src/domain/motion/conflicts.ts",
           ],
         },
       },

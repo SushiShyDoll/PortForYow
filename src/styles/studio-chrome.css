@@ -711,6 +711,30 @@
   color: #FFFFFF;
 }
 
+.insp-qa-btn {
+  color: #1E2226;
+}
+
+.insp-qa-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.insp-qa-btn:focus-visible,
+.el-quick-btn:focus-visible {
+  outline: 2px solid #4E7276;
+  outline-offset: 1px;
+}
+
+.insp-qa-btn.pf-qa-destructive:hover:not(:disabled),
+.insp-qa-btn.pf-qa-destructive:focus-visible:not(:disabled),
+.el-quick-btn.pf-qa-destructive:hover:not(:disabled),
+.el-quick-btn.pf-qa-destructive:focus-visible:not(:disabled) {
+  color: #DC2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.08);
+}
+
 .text-input,
 .text-area {
   width: 100%;

@@ -8,6 +8,7 @@ import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { IconDuplicate, IconLock, IconTrash } from "@/components/common/EditorActionIcons";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   CORNER_KEYS,
@@ -32,6 +33,7 @@ import type { RenderContext } from "@/engines/renderer/navHelpers";
 import { PortfolioSectionNode } from "@/engines/renderer/PortfolioSectionNode";
 import { StickySidebarView } from "@/engines/renderer/StickySidebarView";
 import {
+  buildSectionStaggerMap,
   getOwningSectionIdFromElementId,
   getSectionDisplayName,
   isSectionHiddenForDevice,
@@ -250,11 +252,13 @@ function groupSectionsIntoRows(sections: SectionInstance[]): SectionInstance[][]
 
 export function PortfolioCanvas({
   canvasRef,
+  previewViewportRef,
   onRequestImageUpload,
   canvasScale = 1,
   desktopWidth,
 }: {
   canvasRef: React.RefObject<HTMLDivElement | null>;
+  previewViewportRef?: React.RefObject<HTMLElement | null>;
   onRequestImageUpload: (callback: (dataUrl: string) => void) => void;
   canvasScale?: number;
   desktopWidth?: number;
@@ -686,6 +690,7 @@ export function PortfolioCanvas({
     }
 
     let cancelled = false;
+    let mountRafId: number | null = null;
     void Promise.all([
       import("@/domain/motion/legacyBridge"),
       import("@/engines/motion/runtime/motionRuntime"),
@@ -697,19 +702,39 @@ export function PortfolioCanvas({
         device
       );
       if (mergedBindings.length === 0) return;
-      motionControllerRef.current?.destroy();
-      motionControllerRef.current = mountMotionRuntime(canvasRef.current, mergedBindings, {
-        device,
-        continuousPaused: continuousPausedRef.current,
+
+      // Wait one animation frame after Preview layout settles (unscaled 100% viewport & scrollTop=0)
+      // so IntersectionObserver measures genuine visitor viewport geometry independently of editor zoom.
+      mountRafId = window.requestAnimationFrame(() => {
+        if (cancelled || !canvasRef.current) return;
+        const scrollRoot = previewViewportRef?.current ?? null;
+        motionControllerRef.current?.destroy();
+        motionControllerRef.current = mountMotionRuntime(canvasRef.current, mergedBindings, {
+          device,
+          scrollRoot,
+          sectionStaggerBySecId: buildSectionStaggerMap(sections),
+          continuousPaused: continuousPausedRef.current,
+        });
       });
     });
 
     return () => {
       cancelled = true;
+      if (mountRafId !== null) window.cancelAnimationFrame(mountRafId);
       motionControllerRef.current?.destroy();
       motionControllerRef.current = null;
     };
-  }, [canvasRef, isEdit, hasAnyMotions, motions, elementOverrides, device, sections, freeElements]);
+  }, [
+    canvasRef,
+    previewViewportRef,
+    isEdit,
+    hasAnyMotions,
+    motions,
+    elementOverrides,
+    device,
+    sections,
+    freeElements,
+  ]);
 
   // Clear drag highlight whenever drag ends or leaving Edit mode
   useEffect(() => {
@@ -2712,7 +2737,7 @@ export function PortfolioCanvas({
               candidate,
               existingLegacyBinding: existingLegacy,
               targetLabel: secObj ? getSectionDisplayName(secObj) : resolvedTargetId,
-              resolution: "check",
+              resolution: "smart",
               selectTarget: true,
               preview: true,
             });
@@ -3144,10 +3169,7 @@ export function PortfolioCanvas({
               title="Lock / Unlock"
               onClick={toggleLockSelected}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" />
-                <path d={selRect.locked ? "M7 11V7a5 5 0 0 1 10 0v4" : "M7 11V7a5 5 0 0 1 9.9-1"} />
-              </svg>
+              <IconLock locked={selRect.locked} size={13} />
             </button>
             <button
               type="button"
@@ -3155,22 +3177,15 @@ export function PortfolioCanvas({
               title="Duplicate"
               onClick={duplicateSelected}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
+              <IconDuplicate size={13} />
             </button>
             <button
               type="button"
-              className="el-quick-btn"
+              className="el-quick-btn pf-qa-destructive"
               title="Delete / Hide"
               onClick={deleteSelected}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              </svg>
+              <IconTrash size={13} />
             </button>
           </div>
 
@@ -3249,17 +3264,12 @@ export function PortfolioCanvas({
         </div>
       )}
 
-      {/* Accessible Preview-only control to pause/resume continuous non-essential motion (never shown in Edit mode or when OS reduced-motion already disables loops) */}
-      {!isEdit &&
-        hasContinuousMotion &&
-        !(typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches) && (
-        <button
-          type="button"
-          data-pf-preview-motion-toggle="true"
-          aria-pressed={continuousMotionPaused}
-          onClick={() => setContinuousMotionPaused(!continuousMotionPaused)}
+      {/* Accessible Preview-only motion controls: Replay Preview & Pause/Resume Continuous Motion */}
+      {!isEdit && hasAnyMotions && (
+        <div
+          data-pf-preview-motion-dock="true"
+          role="group"
+          aria-label="Preview motion playback controls"
           style={{
             position: "sticky",
             float: "right",
@@ -3267,20 +3277,81 @@ export function PortfolioCanvas({
             marginRight: 14,
             marginBottom: 14,
             zIndex: 90,
-            padding: "6px 12px",
-            borderRadius: 999,
-            border: "1px solid rgba(128,128,128,0.35)",
-            background: "rgba(17,17,17,0.84)",
-            color: "#FFFFFF",
-            fontSize: 11,
-            fontWeight: 600,
-            lineHeight: 1,
-            cursor: "pointer",
-            backdropFilter: "blur(6px)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
           }}
         >
-          {continuousMotionPaused ? "Resume Motion" : "Pause Motion"}
-        </button>
+          <button
+            type="button"
+            data-pf-preview-replay="true"
+            title="Scroll to top and replay preview animations"
+            onClick={() => {
+              if (previewViewportRef?.current) {
+                previewViewportRef.current.scrollTop = 0;
+              }
+              motionControllerRef.current?.replayAll();
+            }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "6px 12px",
+              borderRadius: 999,
+              border: "1px solid rgba(128,128,128,0.35)",
+              background: "rgba(17,17,17,0.84)",
+              color: "#FFFFFF",
+              fontSize: 11,
+              fontWeight: 600,
+              lineHeight: 1,
+              cursor: "pointer",
+              backdropFilter: "blur(6px)",
+            }}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span>Replay Preview</span>
+          </button>
+          {hasContinuousMotion &&
+            !(
+              typeof window !== "undefined" &&
+              typeof window.matchMedia === "function" &&
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ) && (
+              <button
+                type="button"
+                data-pf-preview-motion-toggle="true"
+                aria-pressed={continuousMotionPaused}
+                onClick={() => setContinuousMotionPaused(!continuousMotionPaused)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  border: "1px solid rgba(128,128,128,0.35)",
+                  background: "rgba(17,17,17,0.84)",
+                  color: "#FFFFFF",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  lineHeight: 1,
+                  cursor: "pointer",
+                  backdropFilter: "blur(6px)",
+                }}
+              >
+                {continuousMotionPaused ? "Resume Motion" : "Pause Motion"}
+              </button>
+            )}
+        </div>
       )}
     </div>
   );

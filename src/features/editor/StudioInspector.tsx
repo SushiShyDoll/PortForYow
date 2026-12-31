@@ -1,4 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  IconDuplicate,
+  IconLock,
+  IconMotion,
+  IconMoveDown,
+  IconMoveUp,
+  IconReset,
+  IconTrash,
+} from "@/components/common/EditorActionIcons";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   APP_ICON_LIST,
@@ -107,11 +116,6 @@ export function StudioInspector({
   const setMotionLibraryTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
 
   const sectionMgr = useSectionManager();
-  const [confirmDeleteSecId, setConfirmDeleteSecId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setConfirmDeleteSecId(null);
-  }, [selectedSectionId]);
 
   const iconPropsRef = useRef<HTMLDivElement | null>(null);
   const textPropsRef = useRef<HTMLDivElement | null>(null);
@@ -309,19 +313,36 @@ export function StudioInspector({
 
   useEffect(() => {
     if (!inspectorFocusTarget) return;
-    const targetRef =
+    const scrollToTarget = () => {
+      const targetRef =
+        inspectorFocusTarget.section === "motion"
+          ? motionPropsRef.current
+          : inspectorFocusTarget.section === "icon"
+            ? iconPropsRef.current || stylePropsRef.current
+            : inspectorFocusTarget.section === "corners"
+              ? cornersPropsRef.current || stylePropsRef.current
+              : inspectorFocusTarget.section === "colors"
+                ? stylePropsRef.current
+                : inspectorFocusTarget.section === "position"
+                  ? posPropsRef.current
+                  : textPropsRef.current;
+      targetRef?.scrollIntoView({
+        behavior: "smooth",
+        block: inspectorFocusTarget.section === "motion" ? "start" : "center",
+      });
+    };
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollToTarget();
+    });
+    // Retry once after lazy MotionInspectorSection chunk settles if needed
+    const timer =
       inspectorFocusTarget.section === "motion"
-        ? motionPropsRef.current
-        : inspectorFocusTarget.section === "icon"
-          ? iconPropsRef.current || stylePropsRef.current
-          : inspectorFocusTarget.section === "corners"
-            ? cornersPropsRef.current || stylePropsRef.current
-            : inspectorFocusTarget.section === "colors"
-              ? stylePropsRef.current
-              : inspectorFocusTarget.section === "position"
-                ? posPropsRef.current
-                : textPropsRef.current;
-    targetRef?.scrollIntoView({ behavior: "smooth", block: "center" });
+        ? window.setTimeout(scrollToTarget, 160)
+        : null;
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [inspectorFocusTarget]);
 
   const setExactCanvasPosition = (axis: "x" | "y", targetPx: number) => {
@@ -404,19 +425,42 @@ export function StudioInspector({
           <div id="elementInspector">
             <div className="inspector-header">
               <span className="insp-badge">{elementBadgeLabel}</span>
-              <button
-                type="button"
-                className="btn-tiny"
-                onClick={() => {
-                  if (owningSectionId) {
-                    sectionMgr.selectSection(owningSectionId);
-                  } else {
-                    clearSelection();
-                  }
-                }}
-              >
-                {owningSectionId ? "Section ↗" : "Overview ↗"}
-              </button>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {(() => {
+                  const elMotionCount = motions.bindings.filter(
+                    (b) => b.targetId === primaryElId && b.kind !== "procedural"
+                  ).length + (primaryOv.anim && !motions.bindings.some((b) => b.targetId === primaryElId) ? 1 : 0);
+                  if (elMotionCount <= 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      data-inspector-motion-jump="true"
+                      title="Jump to Motion controls"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
+                      onClick={() =>
+                        motionPropsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                      }
+                    >
+                      <IconMotion size={11} />
+                      <span>{elMotionCount}</span>
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  className="btn-tiny"
+                  onClick={() => {
+                    if (owningSectionId) {
+                      sectionMgr.selectSection(owningSectionId);
+                    } else {
+                      clearSelection();
+                    }
+                  }}
+                >
+                  {owningSectionId ? "Section ↗" : "Overview ↗"}
+                </button>
+              </div>
             </div>
 
             <div className="device-context-pill" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -473,20 +517,16 @@ export function StudioInspector({
               </div>
             )}
 
-            {/* 4-Column Monochrome Quick Actions Strip */}
+            {/* 4-Column Standardized Monochrome Quick Actions Strip */}
             <div className="insp-quick-actions" role="group" aria-label="Quick element actions">
               <button
                 type="button"
                 className="insp-qa-btn"
                 title="Duplicate (Ctrl+D)"
-                style={{ color: "#1E2226" }}
                 onClick={handleDuplicateSelected}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
+                  <IconDuplicate size={14} />
                 </span>
                 <span>Duplicate</span>
               </button>
@@ -494,14 +534,10 @@ export function StudioInspector({
                 type="button"
                 className="insp-qa-btn"
                 title="Lock / Unlock (Ctrl+L)"
-                style={{ color: "#1E2226" }}
                 onClick={() => toggleLockSelectedElements()}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" />
-                    <path d={anyLocked ? "M7 11V7a5 5 0 0 1 10 0v4" : "M7 11V7a5 5 0 0 1 9.9-1"} />
-                  </svg>
+                  <IconLock locked={anyLocked} size={14} />
                 </span>
                 <span>{anyLocked ? "Unlock" : "Lock"}</span>
               </button>
@@ -509,30 +545,21 @@ export function StudioInspector({
                 type="button"
                 className="insp-qa-btn"
                 title="Reset Overrides"
-                style={{ color: "#1E2226" }}
                 onClick={() => selectedElementIds.forEach((id) => clearElementOverrides(id))}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                    <path d="M3 3v5h5" />
-                  </svg>
+                  <IconReset size={14} />
                 </span>
                 <span>Reset</span>
               </button>
               <button
                 type="button"
-                className="insp-qa-btn"
+                className="insp-qa-btn pf-qa-destructive"
                 title="Delete (Del)"
-                style={{ color: "#1E2226" }}
                 onClick={handleDeleteSelected}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
+                  <IconTrash size={14} />
                 </span>
                 <span>Delete</span>
               </button>
@@ -1157,7 +1184,9 @@ export function StudioInspector({
             const secHiddenNow = isSectionHiddenForDevice(selectedSection, device);
             const canUp = sectionMgr.canMoveUp(secId);
             const canDown = sectionMgr.canMoveDown(secId);
-            const isConfirmingDelete = confirmDeleteSecId === secId;
+            const secMotionCount = motions.bindings.filter(
+              (b) => b.targetId === secId && b.kind !== "procedural"
+            ).length;
             const sectionBgSwatches = [
               { label: "Theme Default", value: "" },
               { label: "Theme Surface", value: theme.surface },
@@ -1171,15 +1200,32 @@ export function StudioInspector({
               <div id="sectionInspector">
                 <div className="inspector-header">
                   <span className="insp-badge">{selectedSection.type.toUpperCase()}</span>
-                  <span
-                    style={{
-                      fontSize: "0.68rem",
-                      fontWeight: 600,
-                      color: "#64748B",
-                    }}
-                  >
-                    #{selectedSectionIndex + 1} of {sections.length}
-                  </span>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    {secMotionCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn-tiny"
+                        data-inspector-motion-jump="true"
+                        title="Jump to Section Motion controls"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
+                        onClick={() =>
+                          motionPropsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                        }
+                      >
+                        <IconMotion size={11} />
+                        <span>{secMotionCount}</span>
+                      </button>
+                    )}
+                    <span
+                      style={{
+                        fontSize: "0.68rem",
+                        fontWeight: 600,
+                        color: "#64748B",
+                      }}
+                    >
+                      #{selectedSectionIndex + 1} of {sections.length}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Section Information */}
@@ -1249,7 +1295,7 @@ export function StudioInspector({
                   </div>
                 </div>
 
-                {/* Section Actions */}
+                {/* Standardized Monochrome Section Actions (Undo-first Delete, no blocking confirmation) */}
                 <div className="control-group">
                   <label className="control-label">Section Actions</label>
                   <div
@@ -1268,11 +1314,10 @@ export function StudioInspector({
                             : "Already first section"
                       }
                       disabled={!canUp}
-                      style={{ color: "#1E2226", opacity: canUp ? 1 : 0.4 }}
                       onClick={() => sectionMgr.moveSectionUp(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ↑
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconMoveUp size={14} />
                       </span>
                       <span>Move Up</span>
                     </button>
@@ -1287,11 +1332,10 @@ export function StudioInspector({
                             : "Already last section"
                       }
                       disabled={!canDown}
-                      style={{ color: "#1E2226", opacity: canDown ? 1 : 0.4 }}
                       onClick={() => sectionMgr.moveSectionDown(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ↓
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconMoveDown size={14} />
                       </span>
                       <span>Move Down</span>
                     </button>
@@ -1299,75 +1343,26 @@ export function StudioInspector({
                       type="button"
                       className="insp-qa-btn"
                       title="Duplicate section (Ctrl+D)"
-                      style={{ color: "#1E2226" }}
                       onClick={() => sectionMgr.duplicateSection(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ⧉
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconDuplicate size={14} />
                       </span>
                       <span>Duplicate</span>
                     </button>
                     <button
                       type="button"
-                      className="insp-qa-btn"
-                      title={secAdv.locked ? "Unlock section to delete" : "Delete section"}
+                      className="insp-qa-btn pf-qa-destructive"
+                      title={secAdv.locked ? "Unlock section to delete" : "Delete section (Undoable)"}
                       disabled={Boolean(secAdv.locked)}
-                      style={{
-                        color: "#DC2626",
-                        opacity: secAdv.locked ? 0.4 : 1,
-                      }}
-                      onClick={() => setConfirmDeleteSecId(isConfirmingDelete ? null : secId)}
+                      onClick={() => sectionMgr.deleteSection(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ✕
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconTrash size={14} />
                       </span>
                       <span>Delete</span>
                     </button>
                   </div>
-
-                  {isConfirmingDelete && !secAdv.locked && (
-                    <div
-                      role="alertdialog"
-                      aria-label="Confirm section deletion"
-                      style={{
-                        marginTop: 8,
-                        padding: "9px 10px",
-                        borderRadius: 8,
-                        background: "rgba(220, 38, 38, 0.08)",
-                        border: "1px solid rgba(220, 38, 38, 0.28)",
-                        fontSize: "0.74rem",
-                        color: "#7F1D1D",
-                      }}
-                    >
-                      <div style={{ marginBottom: 7, fontWeight: 600 }}>
-                        Delete &ldquo;{secDisplayName}&rdquo; and its elements?
-                      </div>
-                      <div className="segmented-row">
-                        <button
-                          type="button"
-                          className="seg-btn"
-                          style={{
-                            background: "#DC2626",
-                            color: "#FFFFFF",
-                            borderColor: "#DC2626",
-                          }}
-                          onClick={() => {
-                            setConfirmDeleteSecId(null);
-                            sectionMgr.deleteSection(secId);
-                          }}
-                        >
-                          Confirm Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="seg-btn"
-                          onClick={() => setConfirmDeleteSecId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Section Appearance */}

@@ -98,9 +98,9 @@ test.describe("Checkpoint 5.2 — Motion Library, Drag-and-Drop & Basic Motion I
     // Screenshot 1: Complete redesigned Motion Library
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "01-motion-library-complete.png") });
 
-    // Combined Target + Collection filter: Component + Elegant & Luxury
+    // Combined Target + Collection filter: Component + Elegant & Luxury (compact dropdown)
     await page.getByRole("tab", { name: "Component", exact: true }).click();
-    await page.getByRole("button", { name: "Elegant & Luxury", exact: true }).click();
+    await page.getByLabel("Design collection filter").selectOption("elegant-luxury");
     await expect(page.locator('[data-motion-preset-id="silk-mask-reveal"]')).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toHaveCount(0);
 
@@ -116,23 +116,23 @@ test.describe("Checkpoint 5.2 — Motion Library, Drag-and-Drop & Basic Motion I
     await expect(page.locator('[data-motion-preset-id="editorial-rise"]')).toHaveCount(0);
     await search.fill("");
 
-    // Section filter shows implemented section presets + independent Section Category tabs (Reveals / Transitions / Ambient)
-    await page.getByRole("button", { name: "All Styles", exact: true }).click();
+    // Section filter shows collapsible Reveals / Transitions / Ambient groups + flat All toggle
+    await page.getByLabel("Design collection filter").selectOption("all");
     await page.getByRole("tab", { name: "Section", exact: true }).click();
-    const secCatTabs = page.locator('[data-section-category-filter="true"]');
-    await expect(secCatTabs).toBeVisible();
+    const secGroups = page.locator('[data-section-category-groups="true"]');
+    await expect(secGroups).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-editorial-reveal"]')).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
 
-    await secCatTabs.getByRole("tab", { name: "Reveals", exact: true }).click();
-    await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
-
-    // Unimplemented Transitions & Ambient show honest scheduled placeholders (never fake cards)
-    await secCatTabs.getByRole("tab", { name: "Transitions", exact: true }).click();
+    // Expanding unimplemented Transitions & Ambient shows honest scheduled placeholders (never fake cards)
+    await secGroups.locator('[data-section-group="transition"] button').first().click();
     await expect(page.locator('[data-section-category-placeholder="transition"]')).toBeVisible();
-    await secCatTabs.getByRole("tab", { name: "Ambient", exact: true }).click();
+    await secGroups.locator('[data-section-group="ambient"] button').first().click();
     await expect(page.locator('[data-section-category-placeholder="ambient"]')).toBeVisible();
-    await secCatTabs.getByRole("tab", { name: "All", exact: true }).click();
+
+    // Flat All toggle displays all section effects together
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
 
     // Asset filter shows honest Checkpoint 5.5 unavailable state (no fake assets)
     await page.getByRole("tab", { name: "Asset", exact: true }).click();

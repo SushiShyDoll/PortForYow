@@ -176,14 +176,21 @@ export function StudioPage() {
         return;
       }
 
+      if (e.isComposing) return;
+
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
+      const isEditingTextOrControl =
+        Boolean(target) &&
+        (target!.tagName === "INPUT" ||
+          target!.tagName === "TEXTAREA" ||
+          target!.tagName === "SELECT" ||
+          target!.isContentEditable ||
+          Boolean(
+            target!.closest(
+              "[contenteditable='true'], [role='textbox'], [role='combobox'], [role='dialog'], .meyu-panel, .modal-backdrop"
+            )
+          ));
+      if (isEditingTextOrControl) {
         return;
       }
 
@@ -202,7 +209,14 @@ export function StudioPage() {
         return;
       }
 
-      if (store.editMode !== "edit" || store.launcherOpen) return;
+      if (
+        store.editMode !== "edit" ||
+        store.launcherOpen ||
+        store.publishModalOpen ||
+        store.shortcutsModalOpen
+      ) {
+        return;
+      }
 
       // Delete / Backspace: Delete selected component(s) or section
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -328,6 +342,18 @@ export function StudioPage() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [undo, redo, saveToCloud]);
+
+  useEffect(() => {
+    if (editMode === "preview") {
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = 0;
+      }
+      // Dismiss editor-only notifications when entering Preview so the preview canvas stays clean
+      if (useEditorStore.getState().toast?.editorOnly !== false) {
+        dismissToast();
+      }
+    }
+  }, [editMode, dismissToast]);
 
   useEffect(() => {
     if (!toast) return;
@@ -681,6 +707,7 @@ export function StudioPage() {
           <div className="site-shell" id="siteShell" style={siteShellStyle}>
             <PortfolioCanvas
               canvasRef={canvasRef}
+              previewViewportRef={viewportRef}
               onRequestImageUpload={requestImageUpload}
               canvasScale={isDesktopEditScale ? canvasScale : 1}
               desktopWidth={isDesktopEditScale ? fullDesktopWidth : undefined}
@@ -1140,10 +1167,30 @@ export function StudioPage() {
       {toast && (
         <div className={`meyu-toast is-${toast.tone}`} role="status" aria-live="polite">
           <MeyuMascot pose={toast.pose} width={44} height={44} decorative />
-          <div>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{toast.title}</strong>
             <p style={{ margin: "2px 0 0", fontSize: 13 }}>{toast.message}</p>
           </div>
+          {toast.action && (
+            <button
+              type="button"
+              className="btn-topbar"
+              data-toast-action="true"
+              style={{
+                background: "#1E2226",
+                color: "#FFFFFF",
+                borderColor: "#1E2226",
+                padding: "5px 11px",
+                fontSize: "0.75rem",
+              }}
+              onClick={() => {
+                toast.action?.onAction();
+                dismissToast();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             type="button"
             className="btn-topbar"

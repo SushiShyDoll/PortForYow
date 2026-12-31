@@ -2,6 +2,7 @@ import { resolveMotionDependencies } from "@/domain/motion/dependencyGraph";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
 import { resolveCssEasing, sanitizeMotionDocumentSlice } from "@/domain/motion/schema";
 import { serializeMotionCoreKernelSource } from "@/engines/motion/runtime/sharedMotionKernel";
+import { buildSectionStaggerMap } from "@/features/editor/sectionManager";
 import type { EditorDocumentSnapshot } from "@/types/editor";
 
 function serializeSafeInlineJson(value: unknown): string {
@@ -69,12 +70,14 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
   }));
 
   const payloadJson = serializeSafeInlineJson(compactPayload);
+  const staggerJson = serializeSafeInlineJson(buildSectionStaggerMap(snapshot.sections ?? []));
   const kernelExpr = serializeMotionCoreKernelSource();
 
   return `
   // 3. PortForYow Shared Motion Runtime (Single-Source Kernel, Channel-Composited & Reduced-Motion Safe)
   (() => {
     const MOTION_DATA = ${payloadJson};
+    const STAGGER_MAP = ${staggerJson};
     if (!Array.isArray(MOTION_DATA) || MOTION_DATA.length === 0) return;
     const root = document.querySelector(".pf-canvas");
     if (!root) return;
@@ -89,6 +92,10 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     const runsByEl = new Map();
     const elById = new Map();
     const itemById = new Map();
+    const staggerDelayById = new Map();
+    const pendingSecReveals = new Set();
+    const revealedSecs = new Set();
+    const waitingBySec = new Map();
     const offscreen = new Set();
     let rafId = null;
 
@@ -147,19 +154,47 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       if (more) sched();
     };
 
+    const applyPrePose = (id) => {
+      const it = itemById.get(id), el = elById.get(id);
+      if (!it || !el) return;
+      if (it.tim.fill === "none" || it.tim.fill === "forwards") return;
+      if (reduced && (it.rm === "disable" || it.rm === "instant")) return;
+      const mob = isMobile ? it.mob : null;
+      if (mob && mob.enabled === false) return;
+      let intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
+      let tracks = it.tr;
+      if (reduced) { intr = 0; tracks = [{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]; }
+      const hold = { it, tracks, t0: 0, dur: it.tim.dur, del: 0, iter: 1, dir: it.tim.dir, fill: it.tim.fill, int: intr, cont: false, pausedAt: 0, done: true, prog: (it.tim.dir === "reverse" || it.tim.dir === "alternate-reverse") ? 1 : 0 };
+      ensureSaved(el);
+      const list = runsByEl.get(el) || [];
+      const ex = list.findIndex((x) => x.it.id === id);
+      if (ex >= 0) list[ex] = hold; else list.push(hold);
+      runsByEl.set(el, list);
+      renderEl(el);
+    };
+
+    const releaseSecChildren = (secId) => {
+      pendingSecReveals.delete(secId);
+      revealedSecs.add(secId);
+      const q = waitingBySec.get(secId);
+      if (!q || !q.length) return;
+      waitingBySec.delete(secId);
+      for (const cid of q) startById(cid);
+    };
+
     const startById = (id) => {
       const it = itemById.get(id), el = elById.get(id);
       if (!it || !el) return;
       const mob = isMobile ? it.mob : null;
-      if (mob && mob.enabled === false) { for (const cid of it.deps) startById(cid); return; }
+      if (mob && mob.enabled === false) { if (it.tt === "section") releaseSecChildren(it.tid); for (const cid of it.deps) startById(cid); return; }
       let dur = (mob && mob.timing && mob.timing.durationMs) || it.tim.dur;
-      let del = (mob && mob.timing && mob.timing.delayMs != null) ? mob.timing.delayMs : it.tim.del;
+      let del = ((mob && mob.timing && mob.timing.delayMs != null) ? mob.timing.delayMs : it.tim.del) + (staggerDelayById.get(id) || 0);
       let iter = (mob && mob.timing && mob.timing.iterations) || it.tim.iter;
       let intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
       let tracks = it.tr;
       const cont = it.trig.type === "loop" || iter === "infinite";
       if (reduced) {
-        if (it.rm === "disable" || cont || it.trig.type === "scrollProgress") { for (const cid of it.deps) startById(cid); return; }
+        if (it.rm === "disable" || cont || it.trig.type === "scrollProgress") { if (it.tt === "section") releaseSecChildren(it.tid); for (const cid of it.deps) startById(cid); return; }
         if (it.rm === "instant") { dur = 1; del = 0; iter = 1; intr = 0; tracks = tracks.filter((t) => t.property === "opacity"); }
         else { dur = Math.min(180, dur); del = Math.min(120, del); iter = 1; intr = 0; tracks = [{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]; }
       }
@@ -171,6 +206,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       if (ex >= 0) list.splice(ex, 1);
       list.push(run);
       runsByEl.set(el, list);
+      if (it.tt === "section") releaseSecChildren(it.tid);
       if (dur <= 1 && del === 0) { run.prog = 1; run.done = true; renderEl(el); for (const cid of it.deps) startById(cid); return; }
       renderEl(el);
       sched();
@@ -199,14 +235,54 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       ensureSaved(el);
       registered.push({ it, el });
     }
+    if (STAGGER_MAP && Object.keys(STAGGER_MAP).length > 0 && !reduced) {
+      const domIdx = new Map();
+      root.querySelectorAll("[data-el-id]").forEach((n, idx) => domIdx.set(n, idx));
+      const bySec = new Map();
+      for (const { it, el } of registered) {
+        if (it.tt === "section") continue;
+        const cont = it.trig.type === "loop" || it.tim.iter === "infinite";
+        if (cont || (it.trig.type !== "onEnterViewport" && it.trig.type !== "onLoad")) continue;
+        const secWrap = el.closest(".pf-section-wrap[data-sec-id]");
+        const sid = secWrap ? secWrap.getAttribute("data-sec-id") : null;
+        if (!sid || !STAGGER_MAP[sid] || !STAGGER_MAP[sid].enabled) continue;
+        const arr = bySec.get(sid) || [];
+        arr.push({ it, idx: domIdx.get(el) || 0 });
+        bySec.set(sid, arr);
+      }
+      for (const [sid, arr] of bySec.entries()) {
+        const iv = Math.min(600, Math.max(20, Math.round(STAGGER_MAP[sid].intervalMs || 90)));
+        arr.sort((a, b) => a.idx - b.idx || a.it.ord - b.it.ord);
+        const elStep = new Map();
+        let step = 0;
+        for (const x of arr) {
+          if (!elStep.has(x.it.tid)) { elStep.set(x.it.tid, step); step++; }
+          staggerDelayById.set(x.it.id, elStep.get(x.it.tid) * iv);
+        }
+      }
+    }
+
+    for (const { it } of registered) {
+      if (it.tt === "section" && it.trig.type === "onEnterViewport") pendingSecReveals.add(it.tid);
+    }
+
     for (const { it, el } of registered) {
+      const pSec = it.tt === "section" ? null : (el.closest(".pf-section-wrap[data-sec-id]")?.getAttribute("data-sec-id") || null);
       if (it.trig.type === "loop" || it.tim.iter === "infinite") { hasContinuous = true; loopEls.add(el); }
-      if (it.trig.type === "onLoad" || it.trig.type === "loop") startById(it.id);
+      if (it.trig.type === "onLoad" || it.trig.type === "loop") {
+        if (it.trig.type === "onLoad" && pSec && pendingSecReveals.has(pSec) && !revealedSecs.has(pSec)) {
+          applyPrePose(it.id);
+          const q = waitingBySec.get(pSec) || []; q.push(it.id); waitingBySec.set(pSec, q);
+        } else startById(it.id);
+      }
       else if (it.trig.type === "scrollProgress") scrollItems.push({ it, el });
-      else if (it.trig.type === "onEnterViewport" || it.trig.type === "onLeaveViewport") vpItems.push({ it, el });
+      else if (it.trig.type === "onEnterViewport" || it.trig.type === "onLeaveViewport") {
+        if (it.trig.type === "onEnterViewport") applyPrePose(it.id);
+        vpItems.push({ it, el, pSec });
+      }
       else if (it.trig.type === "onHover") {
         if (isTouch) {
-          if (it.trig.touchFallback === "onEnterViewport") vpItems.push({ it: Object.assign({}, it, { trig: { type: "onEnterViewport", once: true } }), el });
+          if (it.trig.touchFallback === "onEnterViewport") { applyPrePose(it.id); vpItems.push({ it: Object.assign({}, it, { trig: { type: "onEnterViewport", threshold: 0.15, once: true } }), el, pSec }); }
           else if (it.trig.touchFallback !== "none") { let on = false; el.addEventListener("click", () => { on = !on; if (on) startById(it.id); else stopById(it.id); }); }
         } else {
           el.addEventListener("pointerenter", () => startById(it.id));
@@ -218,22 +294,32 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
 
     if (typeof IntersectionObserver !== "undefined" && (vpItems.length > 0 || loopEls.size > 0)) {
       const seen = new Set();
+      const thSet = new Set([0, 0.05, 0.15, 0.25, 0.5]);
+      for (const v of vpItems) { if (typeof v.it.trig.threshold === "number") thSet.add(Math.min(0.95, Math.max(0.01, v.it.trig.threshold))); }
       const io = new IntersectionObserver((entries) => {
-        for (const en of entries) {
+        const vh = window.innerHeight || 800;
+        const sorted = [...entries].sort((a, b) => (a.target.classList.contains("pf-section-wrap") ? 0 : 1) - (b.target.classList.contains("pf-section-wrap") ? 0 : 1));
+        for (const en of sorted) {
           const t = en.target;
           if (loopEls.has(t)) { if (en.isIntersecting) { offscreen.delete(t); sched(); } else offscreen.add(t); }
           for (const v of vpItems) {
             if (v.el !== t) continue;
-            if (v.it.trig.type === "onEnterViewport" && en.isIntersecting) {
+            if (v.it.trig.type === "onEnterViewport") {
+              const req = typeof v.it.trig.threshold === "number" ? Math.min(0.95, Math.max(0.01, v.it.trig.threshold)) : 0.15;
+              const effTh = en.boundingClientRect.height > vh * 0.85 ? Math.min(req, 0.05) : req;
+              if (!en.isIntersecting || en.intersectionRatio < effTh) continue;
               if (v.it.trig.once !== false && seen.has(v.it.id)) continue;
-              seen.add(v.it.id); startById(v.it.id);
+              seen.add(v.it.id);
+              if (v.pSec && pendingSecReveals.has(v.pSec) && !revealedSecs.has(v.pSec)) {
+                const q = waitingBySec.get(v.pSec) || []; if (!q.includes(v.it.id)) q.push(v.it.id); waitingBySec.set(v.pSec, q);
+              } else startById(v.it.id);
             } else if (v.it.trig.type === "onLeaveViewport" && !en.isIntersecting) {
               if (v.it.trig.once !== false && seen.has(v.it.id)) continue;
               seen.add(v.it.id); startById(v.it.id);
             }
           }
         }
-      }, { threshold: [0, 0.15, 0.35] });
+      }, { threshold: Array.from(thSet).sort((a, b) => a - b) });
       const obs = new Set([...vpItems.map((v) => v.el), ...loopEls]);
       obs.forEach((el) => io.observe(el));
     } else {

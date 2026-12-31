@@ -129,6 +129,39 @@ export function readSectionAdvanced(sec: SectionInstance): SectionAdvancedConfig
   };
 }
 
+export interface SectionMotionStaggerConfig {
+  enabled: boolean;
+  intervalMs: number;
+}
+
+/**
+ * Reads optional section-level child entrance staggering config.
+ * Disabled by default for all existing portfolios so legacy timing is unchanged.
+ */
+export function readSectionMotionStagger(sec: SectionInstance): SectionMotionStaggerConfig {
+  const d = sec.data ?? {};
+  const rawMs = typeof d.motionStaggerMs === "number" && Number.isFinite(d.motionStaggerMs)
+    ? d.motionStaggerMs
+    : 90;
+  return {
+    enabled: Boolean(d.motionStaggerEnabled),
+    intervalMs: Math.min(600, Math.max(20, Math.round(rawMs))),
+  };
+}
+
+export function buildSectionStaggerMap(
+  sections: SectionInstance[]
+): Record<string, SectionMotionStaggerConfig> {
+  const out: Record<string, SectionMotionStaggerConfig> = {};
+  for (const sec of sections) {
+    const cfg = readSectionMotionStagger(sec);
+    if (cfg.enabled) {
+      out[sec.id] = cfg;
+    }
+  }
+  return out;
+}
+
 /**
  * Whether a section is currently hidden on the given device.
  */
