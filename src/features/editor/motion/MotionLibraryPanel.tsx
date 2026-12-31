@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
-import type { MotionDesignCollection, MotionPresetDefinition } from "@/domain/motion/types";
+import type {
+  MotionDesignCollection,
+  MotionPresetDefinition,
+  SectionMotionCategory,
+} from "@/domain/motion/types";
 import {
   createMotionBindingFromPreset,
   getMotionPresetById,
   listMotionPresets,
   MOTION_COLLECTIONS,
+  SECTION_MOTION_CATEGORIES,
 } from "@/engines/motion/registry/presets";
 import { getSectionDisplayName } from "@/features/editor/sectionManager";
 import { useEditorStore, type MotionLibraryTargetFilter } from "@/stores/editorStore";
@@ -181,6 +186,9 @@ function renderPresetStageActor(preset: MotionPresetDefinition) {
 export default function MotionLibraryPanel() {
   const [query, setQuery] = useState("");
   const [collectionFilter, setCollectionFilter] = useState<MotionDesignCollection | "all">("all");
+  const [sectionCategoryFilter, setSectionCategoryFilter] = useState<SectionMotionCategory | "all">(
+    "all"
+  );
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [touchPreviewId, setTouchPreviewId] = useState<string | null>(null);
   const touchPreviewTimerRef = useRef<number | null>(null);
@@ -237,11 +245,12 @@ export default function MotionLibraryPanel() {
     if (targetFilter === "asset") return [];
     return listMotionPresets({
       targetType: targetFilter === "all" ? "all" : targetFilter,
+      sectionCategory: targetFilter === "section" ? sectionCategoryFilter : "all",
       collection: collectionFilter,
       query,
       onlyImplemented: true,
     });
-  }, [targetFilter, collectionFilter, query]);
+  }, [targetFilter, sectionCategoryFilter, collectionFilter, query]);
 
   const recentPresets = useMemo(() => {
     if (query.trim() || targetFilter === "asset") return [];
@@ -446,6 +455,39 @@ export default function MotionLibraryPanel() {
         ))}
       </div>
 
+      {/* Independent Section Motion Category Filter (contextual when Section target is selected) */}
+      {targetFilter === "section" && (
+        <div
+          className="pf-motion-target-tabs"
+          role="tablist"
+          aria-label="Section motion category filter"
+          data-section-category-filter="true"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionCategoryFilter === "all"}
+            className={`pf-motion-target-tab ${sectionCategoryFilter === "all" ? "is-active" : ""}`}
+            onClick={() => setSectionCategoryFilter("all")}
+          >
+            All
+          </button>
+          {SECTION_MOTION_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={sectionCategoryFilter === cat.id}
+              title={cat.description}
+              className={`pf-motion-target-tab ${sectionCategoryFilter === cat.id ? "is-active" : ""}`}
+              onClick={() => setSectionCategoryFilter(cat.id)}
+            >
+              {cat.shortLabel}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Independent Design Collection Filter */}
       <div className="pf-motion-collections" role="group" aria-label="Design collection filter">
         <button
@@ -500,6 +542,19 @@ export default function MotionLibraryPanel() {
           <strong>Motion Assets — Scheduled for Checkpoint 5.5</strong>
           Curated transparent WebM loops, animated stickers, and custom motion uploads will appear
           here once the Motion Asset pipeline is implemented.
+        </div>
+      ) : targetFilter === "section" &&
+        (sectionCategoryFilter === "transition" || sectionCategoryFilter === "ambient") &&
+        filteredPresets.length === 0 ? (
+        <div className="pf-motion-empty" data-section-category-placeholder={sectionCategoryFilter}>
+          <strong>
+            {sectionCategoryFilter === "transition"
+              ? "Inter-Section Transitions — Scheduled for Checkpoints 5.3–5.4"
+              : "Ambient Section Motion — Scheduled for Checkpoint 5.4"}
+          </strong>
+          {sectionCategoryFilter === "transition"
+            ? "Coordinated scroll-driven transitions between adjacent sections (crossfade, shutter, page turn, CRT) will unlock once the procedural transition engine is verified."
+            : "Continuous decorative section effects (golden light sweep, scanline sweep, petal dispersion) will unlock in Checkpoint 5.4 with pause and reduced-motion safeguards."}
         </div>
       ) : filteredPresets.length === 0 ? (
         <div className="pf-motion-empty">

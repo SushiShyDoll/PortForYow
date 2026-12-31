@@ -8,10 +8,13 @@ import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBrid
 import { buildStandaloneHtml } from "@/engines/export/standaloneExporter";
 import {
   createMotionBindingFromPreset,
+  EXPANDED_SECTION_CATALOG_BLUEPRINTS,
   isMotionPresetImplemented,
   listMotionPresets,
   MOTION_PRESET_REGISTRY,
+  SECTION_MOTION_CATEGORIES,
 } from "@/engines/motion/registry/presets";
+import { MotionBindingSchema } from "@/domain/motion/schema";
 import {
   MOTION_CORE_KERNEL,
   serializeMotionCoreKernelSource,
@@ -110,6 +113,63 @@ describe("Checkpoint 5.2 — Shared Kernel Parity, Section Presets, Conflicts & 
     });
     expect(filtered.map((p) => p.id)).toContain("silk-mask-reveal");
     expect(filtered.every((p) => p.targetType === "component")).toBe(true);
+
+    // 3-category Section Motion taxonomy & 30-effect blueprint coverage across all 6 collections
+    expect(SECTION_MOTION_CATEGORIES.map((c) => c.id)).toEqual(["reveal", "transition", "ambient"]);
+    expect(EXPANDED_SECTION_CATALOG_BLUEPRINTS).toHaveLength(30);
+    const byCollection = new Map<string, number>();
+    for (const bp of EXPANDED_SECTION_CATALOG_BLUEPRINTS) {
+      byCollection.set(bp.collection, (byCollection.get(bp.collection) ?? 0) + 1);
+    }
+    expect(byCollection.size).toBe(6);
+    for (const count of byCollection.values()) {
+      expect(count).toBe(5);
+    }
+
+    // Independent sectionCategory filter works with onlyImplemented: true (Reveals live, Transitions/Ambient empty until 5.4)
+    const liveReveals = listMotionPresets({
+      targetType: "section",
+      sectionCategory: "reveal",
+      onlyImplemented: true,
+    });
+    expect(liveReveals.length).toBeGreaterThanOrEqual(4);
+    expect(
+      listMotionPresets({ targetType: "section", sectionCategory: "transition", onlyImplemented: true })
+    ).toHaveLength(0);
+    expect(
+      listMotionPresets({ targetType: "section", sectionCategory: "ambient", onlyImplemented: true })
+    ).toHaveLength(0);
+
+    // Valid optional SectionTransitionConfig passes strict schema; invalid direction rejected
+    const secReveal = createMotionBindingFromPreset("section-silk-curtain", "sec_1", {
+      targetType: "section",
+    })!;
+    expect(
+      MotionBindingSchema.safeParse({
+        ...secReveal,
+        sectionCategory: "transition",
+        transitionConfig: {
+          adjacentTarget: "previous",
+          direction: "vertical" as never,
+          reversible: true,
+          scrollDriven: true,
+          mobileFallback: "fade",
+        },
+      }).success
+    ).toBe(false);
+    expect(
+      MotionBindingSchema.safeParse({
+        ...secReveal,
+        sectionCategory: "transition",
+        transitionConfig: {
+          adjacentTarget: "previous",
+          direction: "up",
+          reversible: true,
+          scrollDriven: true,
+          mobileFallback: "fade",
+        },
+      }).success
+    ).toBe(true);
   });
 
   it("allows compatible stacked motions on one component and surfaces explicit resolution for conflicting channels", () => {

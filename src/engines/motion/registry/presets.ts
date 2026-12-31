@@ -1,12 +1,106 @@
 import {
   MOTION_SCHEMA_VERSION,
+  type ApprovedProceduralEffectId,
   type EffectParamSchema,
+  type EffectPrimitiveId,
   type MotionBinding,
   type MotionDesignCollection,
   type MotionPresetDefinition,
   type MotionTargetType,
   type MotionTrack,
+  type SectionMotionCategory,
 } from "@/domain/motion/types";
+
+export interface SectionMotionCategoryMeta {
+  id: SectionMotionCategory;
+  name: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const SECTION_MOTION_CATEGORIES: readonly SectionMotionCategoryMeta[] = [
+  {
+    id: "reveal",
+    name: "Reveals",
+    shortLabel: "Reveals",
+    description: "Effects that introduce an individual section into view.",
+  },
+  {
+    id: "transition",
+    name: "Transitions",
+    shortLabel: "Transitions",
+    description: "Coordinated scroll-driven effects bridging adjacent sections.",
+  },
+  {
+    id: "ambient",
+    name: "Ambient",
+    shortLabel: "Ambient",
+    description: "Continuous decorative section motion and atmosphere.",
+  },
+] as const;
+
+export interface SectionCatalogBlueprint {
+  id: string;
+  name: string;
+  collection: MotionDesignCollection;
+  category: SectionMotionCategory;
+  primitive: EffectPrimitiveId;
+  effectId?: ApprovedProceduralEffectId;
+  implemented: boolean;
+  plannedCheckpoint: "5.2" | "5.3" | "5.4" | "5.5" | "post-5.4";
+  rolloutWave: "wave-1" | "wave-2" | "wave-3";
+  storageImpact: "zero-assets";
+  exportParity: "full-vanilla" | "canvas-fallback";
+}
+
+/**
+ * Expanded 30-effect Section Motion Catalog across all 6 aesthetic collections
+ * mapped onto 7 reusable effect primitives. Unimplemented entries stay strictly
+ * hidden from active Motion Library cards until their target checkpoint lands.
+ */
+export const EXPANDED_SECTION_CATALOG_BLUEPRINTS: readonly SectionCatalogBlueprint[] = [
+  // Anime & Manga (5)
+  { id: "section-manga-panel-wipe", name: "Manga Panel Wipe", collection: "anime-manga", category: "reveal", primitive: "clip-mask", effectId: "proc.manga-panel-wipe", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-sword-slash", name: "Sword Slash Reveal", collection: "anime-manga", category: "reveal", primitive: "clip-mask", effectId: "proc.sword-slash", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-speed-line-transition", name: "Speed-Line Transition", collection: "anime-manga", category: "transition", primitive: "particle-ribbon", effectId: "proc.speed-line-transition", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-comic-page-turn", name: "Comic Page Turn", collection: "anime-manga", category: "transition", primitive: "surface-fold", effectId: "proc.comic-page-turn", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-halftone-dissolve", name: "Halftone Dissolve", collection: "anime-manga", category: "reveal", primitive: "noise-erosion", effectId: "proc.halftone-dissolve", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+
+  // Elegant & Luxury (5)
+  { id: "section-silk-curtain", name: "Silk Curtain Reveal", collection: "elegant-luxury", category: "reveal", primitive: "clip-mask", implemented: true, plannedCheckpoint: "5.2", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-circular-iris", name: "Circular Iris Reveal", collection: "elegant-luxury", category: "reveal", primitive: "clip-mask", effectId: "proc.circular-iris", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-cinematic-crossfade", name: "Cinematic Crossfade", collection: "elegant-luxury", category: "transition", primitive: "optical-compositor", effectId: "proc.cinematic-crossfade", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-soft-focus-transition", name: "Soft Focus Transition", collection: "elegant-luxury", category: "transition", primitive: "optical-compositor", effectId: "proc.soft-focus-transition", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-golden-light-sweep", name: "Golden Light Sweep", collection: "elegant-luxury", category: "ambient", primitive: "optical-compositor", effectId: "proc.golden-light-sweep", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+
+  // Cinematic & VFX (5)
+  { id: "section-glass-shatter", name: "Glass Shattering", collection: "cinematic-vfx", category: "reveal", primitive: "fracture-mesh", effectId: "proc.glass-shatter", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-paper-burn", name: "Paper Burning", collection: "cinematic-vfx", category: "reveal", primitive: "noise-erosion", effectId: "proc.paper-burn", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-smoke-dissolve", name: "Smoke Dissolve", collection: "cinematic-vfx", category: "transition", primitive: "noise-erosion", effectId: "proc.smoke-dissolve", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-camera-shutter", name: "Camera Shutter", collection: "cinematic-vfx", category: "transition", primitive: "clip-mask", effectId: "proc.camera-shutter", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-particle-disintegration", name: "Particle Disintegration", collection: "cinematic-vfx", category: "transition", primitive: "particle-ribbon", effectId: "proc.particle-disintegration", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+
+  // Experimental & Editorial (5)
+  { id: "section-paper-tear", name: "Paper Tear", collection: "experimental-editorial", category: "reveal", primitive: "noise-erosion", effectId: "proc.paper-tear", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-poster-peel", name: "Poster Peel", collection: "experimental-editorial", category: "transition", primitive: "surface-fold", effectId: "proc.poster-peel", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-magazine-page-flip", name: "Magazine Page Flip", collection: "experimental-editorial", category: "transition", primitive: "surface-fold", effectId: "proc.magazine-page-flip", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-mosaic-tile-reveal", name: "Mosaic Tile Reveal", collection: "experimental-editorial", category: "reveal", primitive: "fracture-mesh", effectId: "proc.mosaic-tile-reveal", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-typography-mask", name: "Typography Mask", collection: "experimental-editorial", category: "reveal", primitive: "clip-mask", effectId: "proc.typography-mask", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+
+  // Retro & Y2K (5)
+  { id: "section-crt-transition", name: "CRT Transition", collection: "retro-y2k", category: "transition", primitive: "retro-signal", effectId: "proc.crt-transition", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-pixel-dissolve", name: "Pixel Dissolve", collection: "retro-y2k", category: "reveal", primitive: "retro-signal", effectId: "proc.pixel-dissolve", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-digital-glitch", name: "Digital Glitch", collection: "retro-y2k", category: "transition", primitive: "retro-signal", effectId: "proc.digital-glitch-section", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-scanline-sweep", name: "Scanline Sweep", collection: "retro-y2k", category: "ambient", primitive: "retro-signal", effectId: "proc.scanline-sweep", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "full-vanilla" },
+  { id: "section-vhs-distortion", name: "VHS Distortion", collection: "retro-y2k", category: "ambient", primitive: "retro-signal", effectId: "proc.vhs-distortion", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+
+  // Organic & Artistic (5)
+  { id: "section-ink-spread", name: "Ink Spreading", collection: "organic-artistic", category: "reveal", primitive: "noise-erosion", effectId: "proc.ink-spread", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-1", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-watercolor-bloom", name: "Watercolor Bloom", collection: "organic-artistic", category: "reveal", primitive: "noise-erosion", effectId: "proc.watercolor-bloom", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-brush-stroke-reveal", name: "Brush Stroke Reveal", collection: "organic-artistic", category: "reveal", primitive: "noise-erosion", effectId: "proc.brush-stroke-reveal", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-liquid-morph", name: "Liquid Morph", collection: "organic-artistic", category: "transition", primitive: "noise-erosion", effectId: "proc.liquid-morph", implemented: false, plannedCheckpoint: "post-5.4", rolloutWave: "wave-3", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+  { id: "section-petal-dispersion", name: "Petal Dispersion", collection: "organic-artistic", category: "ambient", primitive: "particle-ribbon", effectId: "proc.petal-dispersion", implemented: false, plannedCheckpoint: "5.4", rolloutWave: "wave-2", storageImpact: "zero-assets", exportParity: "canvas-fallback" },
+] as const;
 
 export interface MotionCollectionMeta {
   id: MotionDesignCollection;
@@ -368,6 +462,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Section Rise",
     description: "Graceful vertical section reveal with subtle editorial easing.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "optical-compositor",
+    implemented: true,
+    plannedCheckpoint: "5.2",
     collections: ["experimental-editorial", "elegant-luxury"],
     kind: "preset",
     defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
@@ -385,6 +483,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Silk Curtain",
     description: "Unmasks the entire section from top to bottom like an atelier folio.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "clip-mask",
+    implemented: true,
+    plannedCheckpoint: "5.2",
     collections: ["elegant-luxury", "cinematic-vfx"],
     kind: "preset",
     defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
@@ -402,6 +504,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Depth Settle",
     description: "Soft rack-focus zoom settle across the whole section frame.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "optical-compositor",
+    implemented: true,
+    plannedCheckpoint: "5.2",
     collections: ["cinematic-vfx", "anime-manga"],
     kind: "preset",
     defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
@@ -421,6 +527,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Horizon Glide",
     description: "Horizontal sweep entrance suited to editorial spreads and galleries.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "clip-mask",
+    implemented: true,
+    plannedCheckpoint: "5.2",
     collections: ["organic-artistic", "retro-y2k"],
     kind: "preset",
     defaultTrigger: { type: "onEnterViewport", threshold: 0.15, once: true },
@@ -440,6 +550,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Glass Shatter Reveal",
     description: "Non-destructive frosted glass overlay fractures into physics shards revealing the section.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "fracture-mesh",
+    implemented: false,
+    plannedCheckpoint: "5.4",
     collections: ["cinematic-vfx", "experimental-editorial"],
     kind: "procedural",
     effectId: "proc.glass-shatter",
@@ -456,6 +570,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Paper Burn Reveal",
     description: "Deterministic organic burn front with glowing ember edge unveiling underlying content.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "noise-erosion",
+    implemented: false,
+    plannedCheckpoint: "5.4",
     collections: ["cinematic-vfx", "organic-artistic"],
     kind: "procedural",
     effectId: "proc.paper-burn",
@@ -472,6 +590,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Ink Spread Reveal",
     description: "Organic ink bloom mask unveils the section cleanly.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "noise-erosion",
+    implemented: false,
+    plannedCheckpoint: "5.4",
     collections: ["organic-artistic", "anime-manga"],
     kind: "procedural",
     effectId: "proc.ink-spread",
@@ -488,6 +610,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Editorial Curtain Wipe",
     description: "Crisp architectural curtain split unveiling the section.",
     targetType: "section",
+    sectionCategory: "reveal",
+    primitive: "clip-mask",
+    implemented: false,
+    plannedCheckpoint: "5.4",
     collections: ["elegant-luxury", "experimental-editorial"],
     kind: "procedural",
     effectId: "proc.curtain-wipe",
@@ -504,6 +630,10 @@ export const MOTION_PRESET_REGISTRY: readonly MotionPresetDefinition[] = [
     name: "Ambient Particle Drift",
     description: "Bounded atmospheric overlay (petals, dust, embers, or manga speed lines).",
     targetType: "section",
+    sectionCategory: "ambient",
+    primitive: "particle-ribbon",
+    implemented: false,
+    plannedCheckpoint: "5.4",
     collections: ["anime-manga", "organic-artistic", "cinematic-vfx"],
     kind: "procedural",
     effectId: "proc.ambient-particles",
@@ -525,6 +655,7 @@ export function getMotionPresetById(id: string): MotionPresetDefinition | undefi
 }
 
 export function isMotionPresetImplemented(preset: MotionPresetDefinition): boolean {
+  if (preset.implemented === false) return false;
   // Procedural VFX engines are scheduled for Checkpoint 5.4; motion-asset presets for Checkpoint 5.5.
   return preset.kind !== "procedural" && preset.targetType !== "motion-asset";
 }
@@ -532,6 +663,7 @@ export function isMotionPresetImplemented(preset: MotionPresetDefinition): boole
 export function listMotionPresets(filters?: {
   targetType?: MotionTargetType | "all";
   collection?: MotionDesignCollection | "all";
+  sectionCategory?: SectionMotionCategory | "all";
   query?: string;
   onlyImplemented?: boolean;
 }): MotionPresetDefinition[] {
@@ -541,6 +673,21 @@ export function listMotionPresets(filters?: {
       return false;
     }
     if (filters?.targetType && filters.targetType !== "all" && p.targetType !== filters.targetType) {
+      return false;
+    }
+    if (
+      filters?.sectionCategory &&
+      filters.sectionCategory !== "all" &&
+      p.targetType === "section" &&
+      p.sectionCategory !== filters.sectionCategory
+    ) {
+      return false;
+    }
+    if (
+      filters?.sectionCategory &&
+      filters.sectionCategory !== "all" &&
+      p.targetType !== "section"
+    ) {
       return false;
     }
     if (
@@ -593,6 +740,7 @@ export function createMotionBindingFromPreset(
       keyframes: t.keyframes.map((kf) => ({ ...kf })),
     })),
     ...(def.effectId ? { effectId: def.effectId, effectSeed: 42, effectParams } : {}),
+    ...(def.sectionCategory ? { sectionCategory: def.sectionCategory } : {}),
     reducedMotion: def.reducedMotion,
   };
 }

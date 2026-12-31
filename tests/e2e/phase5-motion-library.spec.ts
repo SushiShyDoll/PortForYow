@@ -116,11 +116,23 @@ test.describe("Checkpoint 5.2 — Motion Library, Drag-and-Drop & Basic Motion I
     await expect(page.locator('[data-motion-preset-id="editorial-rise"]')).toHaveCount(0);
     await search.fill("");
 
-    // Section filter shows implemented section presets
+    // Section filter shows implemented section presets + independent Section Category tabs (Reveals / Transitions / Ambient)
     await page.getByRole("button", { name: "All Styles", exact: true }).click();
     await page.getByRole("tab", { name: "Section", exact: true }).click();
+    const secCatTabs = page.locator('[data-section-category-filter="true"]');
+    await expect(secCatTabs).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-editorial-reveal"]')).toBeVisible();
     await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
+
+    await secCatTabs.getByRole("tab", { name: "Reveals", exact: true }).click();
+    await expect(page.locator('[data-motion-preset-id="section-silk-curtain"]')).toBeVisible();
+
+    // Unimplemented Transitions & Ambient show honest scheduled placeholders (never fake cards)
+    await secCatTabs.getByRole("tab", { name: "Transitions", exact: true }).click();
+    await expect(page.locator('[data-section-category-placeholder="transition"]')).toBeVisible();
+    await secCatTabs.getByRole("tab", { name: "Ambient", exact: true }).click();
+    await expect(page.locator('[data-section-category-placeholder="ambient"]')).toBeVisible();
+    await secCatTabs.getByRole("tab", { name: "All", exact: true }).click();
 
     // Asset filter shows honest Checkpoint 5.5 unavailable state (no fake assets)
     await page.getByRole("tab", { name: "Asset", exact: true }).click();

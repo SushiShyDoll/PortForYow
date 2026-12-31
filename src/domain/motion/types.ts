@@ -8,12 +8,70 @@ export const MAX_DURATION_MS = 15_000;
 export const MAX_DELAY_MS = 15_000;
 export const MAX_FINITE_ITERATIONS = 50;
 
+export type SectionMotionCategory = "reveal" | "transition" | "ambient";
+
+export type SectionTransitionDirection =
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "diagonal"
+  | "radial";
+
+export type EffectPrimitiveId =
+  | "clip-mask"
+  | "optical-compositor"
+  | "retro-signal"
+  | "noise-erosion"
+  | "fracture-mesh"
+  | "particle-ribbon"
+  | "surface-fold";
+
+export interface SectionTransitionConfig {
+  /** Coordinates this section with its immediately preceding or following sibling section */
+  adjacentTarget: "previous" | "next";
+  direction: SectionTransitionDirection;
+  /** Whether scroll reversal scrubs the transition cleanly backward */
+  reversible: boolean;
+  /** Uses native scroll-progress geometry without scroll-jacking */
+  scrollDriven: boolean;
+  mobileFallback: "fade" | "slide" | "instant";
+}
+
 export const APPROVED_PROCEDURAL_EFFECT_IDS = [
+  // Existing Phase 5.1 allowlisted IDs
   "proc.glass-shatter",
   "proc.paper-burn",
   "proc.ink-spread",
   "proc.curtain-wipe",
   "proc.ambient-particles",
+  // Expanded 30-effect section catalog allowlisted IDs (strictly gated until Checkpoint 5.4+)
+  "proc.manga-panel-wipe",
+  "proc.sword-slash",
+  "proc.speed-line-transition",
+  "proc.comic-page-turn",
+  "proc.halftone-dissolve",
+  "proc.circular-iris",
+  "proc.cinematic-crossfade",
+  "proc.soft-focus-transition",
+  "proc.golden-light-sweep",
+  "proc.smoke-dissolve",
+  "proc.camera-shutter",
+  "proc.particle-disintegration",
+  "proc.paper-tear",
+  "proc.poster-peel",
+  "proc.magazine-page-flip",
+  "proc.mosaic-tile-reveal",
+  "proc.typography-mask",
+  "proc.crt-transition",
+  "proc.pixel-dissolve",
+  "proc.digital-glitch-section",
+  "proc.scanline-sweep",
+  "proc.vhs-distortion",
+  "proc.watercolor-bloom",
+  "proc.brush-stroke-reveal",
+  "proc.liquid-morph",
+  "proc.petal-dispersion",
 ] as const;
 
 export type ApprovedProceduralEffectId = (typeof APPROVED_PROCEDURAL_EFFECT_IDS)[number];
@@ -131,6 +189,8 @@ export interface MotionBinding {
   effectId?: ApprovedProceduralEffectId;
   effectSeed?: number;
   effectParams?: Record<string, number | string | boolean>;
+  sectionCategory?: SectionMotionCategory;
+  transitionConfig?: SectionTransitionConfig;
   reducedMotion: "instant" | "fade" | "disable";
   responsive?: {
     mobile?: MotionMobileOverride;
@@ -162,6 +222,10 @@ export interface MotionPresetDefinition {
   name: string;
   description: string;
   targetType: MotionTargetType;
+  sectionCategory?: SectionMotionCategory;
+  primitive?: EffectPrimitiveId;
+  implemented?: boolean;
+  plannedCheckpoint?: "5.2" | "5.3" | "5.4" | "5.5";
   compatibleComponentKinds?: string[];
   collections: MotionDesignCollection[];
   kind: "preset" | "procedural";

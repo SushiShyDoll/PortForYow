@@ -224,6 +224,16 @@ export const MotionMobileOverrideSchema = z
   })
   .strict();
 
+export const SectionTransitionConfigSchema = z
+  .object({
+    adjacentTarget: z.enum(["previous", "next"]),
+    direction: z.enum(["up", "down", "left", "right", "diagonal", "radial"]),
+    reversible: z.boolean(),
+    scrollDriven: z.boolean(),
+    mobileFallback: z.enum(["fade", "slide", "instant"]),
+  })
+  .strict();
+
 export const MotionBindingSchema: z.ZodType<MotionBinding> = z
   .object({
     id: z.string().regex(SAFE_ID_RE),
@@ -242,6 +252,8 @@ export const MotionBindingSchema: z.ZodType<MotionBinding> = z
     effectId: z.enum(APPROVED_PROCEDURAL_EFFECT_IDS).optional(),
     effectSeed: z.number().int().min(0).max(2_147_483_647).optional(),
     effectParams: EffectParamsRecordSchema.optional(),
+    sectionCategory: z.enum(["reveal", "transition", "ambient"]).optional(),
+    transitionConfig: SectionTransitionConfigSchema.optional(),
     reducedMotion: z.enum(["instant", "fade", "disable"]),
     responsive: z
       .object({

@@ -1,45 +1,148 @@
 # PortForYow — Phase 5: Visual Motion Graphics & Animation Engine
-## Approved Architecture & Implementation Plan (With Owner Amendments)
+## Approved Architecture & Expanded Section Motion Strategy
 
 - **Branch:** `feat/motion-engine`
 - **Worktree:** `motion_engine`
 - **Baseline Commit:** `cbfe2f8` (`feat/component-customization` preserved untouched as Phase 4 reference)
-- **Status:** Conditionally Approved — Authorized for **Checkpoints 5.0 & 5.1** only (Checkpoints 5.2–5.6 await separate approval after 5.1 verification)
+- **Status:** Checkpoints **5.0, 5.1, and 5.2** implemented & verified; Checkpoints **5.3–5.6** await separate owner approval.
 - **Infrastructure Policy:** `$0/month` Free-Tier-First — zero new npm dependencies, zero DB migrations, zero live Supabase/R2 writes, zero paid AI APIs, zero production deployment.
 
 ---
 
-## Mandatory Owner Amendments Incorporated
+## 1. Mandatory Owner Amendments Incorporated
 
 1. **Isolated Worktree & Branch**: Work exclusively in `motion_engine` (`feat/motion-engine` from `cbfe2f8`); never modify `feat/component-customization` or merge to `main`.
-2. **Deterministic Channel-Level Motion Composition**: Never rely solely on WAAPI property replacement to resolve independent transform channels (`x`, `y`, `scaleX`, `scaleY`, `rotate`). Use a deterministic channel compositor that merges concurrent tracks per channel and applies animated deltas via CSS Individual Transform Properties (`translate`, `rotate`, `scale`) so base component `transform` (`x`, `y`, `rot`, `scale`, `flipX`, `flipY`) and `transformOrigin` are never overwritten. Explicitly test X+Y, ScaleX+ScaleY, base rotation, horizontal/vertical flipping, transform origins, nested components, parent/child animations, and conflicting concurrent tracks.
-3. **Dependency & Sequencing Graph Validation**: Reject/break circular `afterMotion` cycles, self-references (`afterMotionId === id`), waiting on infinite/looping animations (`iterations === "infinite"` or `trigger.type === "loop"`), and missing/deleted targets. Define predictable completion, cancellation, disabled-motion, replay, and reduced-motion rules.
-4. **Strict Property-Specific Schema & Security Safeguards**: Enforce bounded motion counts (`<= 64`), tracks per binding (`<= 12`), keyframes per track (`<= 24`), finite numeric ranges per property, allowlisted easing presets or validated `cubic-bezier(...)`, allowlisted effect IDs, safe asset references, existing document/version snapshot limits, and safe JS/HTML/CSS export serialization preventing `</script>` or injection escapes. Legacy `ElementOverride.anim` hydration must be idempotent and never duplicate or discard existing data.
-5. **Honest Motion Asset Capabilities**: Expose only controls natively supported by each format; distinguish whole-component motion keyframes from internal media playback/seeking; provide static WebP poster fallbacks; never claim frame-accurate playback control for Animated WebP or GIF without a dedicated decoder; verify transparent WebM playback and fallback; preserve existing R2 quotas and `<= 1 MB` platform asset limits.
-6. **Checkpoint 5.4 Creative Quality Gate**: Prioritize **Glass Shatter Reveal** and **Paper Burn Reveal** first as visually convincing prototypes and hold a creative quality review (realism, smoothness, layering, responsiveness, customization, non-destructive interaction) before implementing remaining signature effects.
-7. **Early Runtime Export Verification (Checkpoint 5.1)**: Demonstrate the shared framework-independent motion runtime working on an animated component across **Studio Preview**, **Standalone HTML export**, and **Offline ZIP export** during Checkpoint 5.1 rather than deferring all export checks to Checkpoint 5.6.
-8. **Accessibility**: Provide pause/disable controls for continuous non-essential motion, honor `prefers-reduced-motion: reduce` across component animations, procedural effects, and animated assets, and ensure overlays/entrances never obstruct essential content or keyboard navigation.
+2. **Deterministic Channel-Level Motion Composition**: Merge independent channels (`x`+`y` → `translate`, `scaleX`+`scaleY` → `scale`, `rotate` → `rotate`) via CSS Individual Transform Properties so base component `transform` (`x`, `y`, `rot`, `scale`, `flipX`, `flipY`) and `transformOrigin` are never clobbered. Resolve same-channel contention deterministically (`Interaction 400 > Entrance 300 > Scroll 200 > Loop 100 > priority > order`).
+3. **Single-Source Shared Motion Runtime Kernel**: Both `motionRuntime.ts` (Studio Preview & temporary Edit preview) and `motionExportEmitter.ts` (Standalone HTML & Offline ZIP exports) execute the exact same `createMotionCoreKernel()` implementation (`src/engines/motion/runtime/sharedMotionKernel.ts`).
+4. **Dependency & Sequencing Graph Validation**: Reject/break circular `afterMotion` cycles, self-references, waiting on infinite/looping animations, and missing/deleted/disabled targets.
+5. **Strict Property-Specific Schema & Security Safeguards**: Bounded counts (`<= 64` bindings, `<= 12` tracks, `<= 24` keyframes), finite per-property numeric bounds, allowlisted easings, transform-origins, and procedural effect IDs, plus script-context-safe export JSON escaping and permanent legacy `ov.anim` removal.
+6. **Honest Motion Asset & Effect Capability Gating**: Never present unimplemented procedural effects or motion assets as clickable/functional controls. Expose only natively supported media controls in Checkpoint 5.5.
+7. **Checkpoint 5.4 Creative Quality Gate**: Prioritize **Glass Shatter Reveal** and **Paper Burn Reveal** prototypes first and hold a creative quality review before expanding across reusable primitives.
+8. **Early Export Parity & Accessibility**: Verified in Studio Preview, Standalone HTML (`file://`), and Offline ZIP (`file://` and HTTP) from Checkpoint 5.1 onward; full `prefers-reduced-motion: reduce` handling and accessible `Pause Motion` toggle for continuous motion.
 
 ---
 
-## Architecture Summary
+## 2. Expanded Section Motion Taxonomy (3 Categories × 6 Collections)
 
-- **Technology Stack (`0` New Dependencies)**: Native Web Animations API (WAAPI) + CSS Individual Transform Properties (`translate`, `rotate`, `scale`) + bounded lazy-loaded Canvas 2D procedural overlays + existing R2 Animated WebP / Transparent WebM / MP4 / GIF pipeline.
-- **Module Boundaries**:
-  - `src/domain/motion/` — Pure types, strict Zod schemas, dependency-graph validator, legacy `ov.anim` idempotent bridge, deterministic channel-level compositor (zero DOM / zero React).
-  - `src/engines/motion/registry/` — Extensible preset catalog, 6 multi-tag design collections, procedural `EffectParamSchema` registry.
-  - `src/engines/motion/runtime/` — Framework-independent WAAPI + `IntersectionObserver` + reduced-motion + continuous-pause runtime shared identically between React Studio Preview and Standalone HTML/ZIP exports.
-  - `src/engines/motion/export/` — Selective tree-shaken vanilla JS emitter (`0 B` overhead when portfolio has no motions; strict JSON/script escape hardening).
-  - `src/features/editor/motion/` — Lazy-loaded React UI panels (Checkpoints 5.2–5.5).
+To support broad professional graphic design aesthetics beyond glass shattering and paper burning, Section Motion is organized along **three independent filtering axes**:
+
+1. **Motion Target:** `All` | `Component` | `Section` | `Asset`
+2. **Section Motion Category** *(active whenever Motion Target = `Section`)*:
+   - **Reveals (`reveal`)**: Effects that introduce an individual section into view on scroll or load without disturbing sibling sections.
+   - **Transitions (`transition`)**: Coordinated scroll-driven effects bridging two adjacent sections (outgoing section → incoming section).
+   - **Ambient (`ambient`)**: Continuous decorative section motion (light sweeps, scanlines, subtle particles/petals) with off-screen pausing, accessible `Pause Motion` toggle, and `prefers-reduced-motion: reduce` suppression.
+3. **Design Collection (Multi-Tag Aesthetic Styles):** `All Styles` | `Anime & Manga` | `Elegant & Luxury` | `Cinematic & VFX` | `Experimental & Editorial` | `Retro & Y2K` | `Organic & Artistic`
 
 ---
 
-## 6-Checkpoint Roadmap
+## 3. Inter-Section Transition Architecture (Adjacent Section Coordination)
 
-- **Checkpoint 5.0**: Worktree `motion_engine` (`feat/motion-engine` from `cbfe2f8`) & approved plan doc.
-- **Checkpoint 5.1 (Authorized)**: Motion Foundation, strict schema & graph validator, channel compositor, legacy `data-pf-anim` remediation, shared WAAPI runtime in Studio Preview + early Standalone HTML & Offline ZIP export proof-of-concept + full tests.
-- **Checkpoint 5.2 *(Awaits Approval)***: Lazy-loaded Drag-and-Drop Motion Library (Target × Collection filters, search, hover micro-previews, canvas drop validation).
-- **Checkpoint 5.3 *(Awaits Approval)***: Contextual Right-Panel Motion Inspector & Compact Multi-Track Keyframe Timeline with scrubbing & atomic Undo/Redo.
-- **Checkpoint 5.4 *(Awaits Approval)***: Procedural Section Effects Engine — **Glass Shatter Reveal** & **Paper Burn Reveal** prototypes first (Creative Quality Gate), then remaining signature effects (*Ink Spread*, *Editorial Curtain Wipe*, *Ambient Particles*).
+Coordinated transitions between two adjacent sections (`Section A` outgoing → `Section B` incoming) must **never use scroll-jacking or forced scroll interception** (`wheel` / `touchmove` `preventDefault()` is strictly prohibited).
+
+### Architectural Design
+- **Native Document Flow Preserved:** Both sections remain normal block-flow `.pf-section-wrap` nodes in the DOM so anchor links (`#projects`, `#contact`), browser back/forward scroll restoration, `Find in Page`, screen readers, and keyboard `Tab` navigation continue working without obstruction.
+- **Passive Scroll-Progress Geometry:** A single shared `IntersectionObserver` tracks which transition boundary pairs `(secA, secB)` are within `1 viewport height` of the screen. Only active pairs subscribe to a passive `scroll` listener (`{ passive: true }`) scheduled through one coalesced `requestAnimationFrame` pass:
+  - Transition progress `p ∈ [0, 1]` is derived deterministically from `secB.getBoundingClientRect().top` traversing the configurable viewport entry band `[viewportH * endRatio → viewportH * startRatio]`.
+  - Scrolling upward naturally decreases `p` from `1 → 0`, delivering **100% native reversible scrolling** with zero scroll lag or hijacking.
+- **Layering & Non-Destructive Clipping:**
+  - During `0 < p < 1`, the incoming section (`secB`) receives an elevated ephemeral stacking context (`z-index` above `secA` when overlapping) and writes solely to CSS Individual Transform Properties (`translate`/`scale`/`rotate`), `opacity`, `filter`, `clip-path`, or a `pointer-events: none` transition overlay canvas positioned strictly over the boundary.
+  - Once `p === 0` or `p === 1`, ephemeral transition styles and overlays are released immediately so resting layouts, sticky sidebars, and text selection remain pristine.
+- **Independent Child Component Preservation:** Because section transitions apply only to `.pf-section-wrap[data-sec-id]` or its non-interactive overlay layer, child components (`[data-el-id]`) retain their own independent entrance, hover, and loop animations inside the section without transform conflict.
+- **Configurable Direction & Schema (`SectionTransitionConfig`):**
+  - `adjacentTarget`: `"previous" | "next"`
+  - `direction`: `"up" | "down" | "left" | "right" | "diagonal" | "radial"`
+  - `reversible`: `boolean` (scrubs bidirectionally when `true`, latches at `1` when `false`)
+  - `scrollDriven`: `boolean` (scrubs with scroll progress vs plays a timed transition on boundary crossing)
+  - `mobileFallback`: `"fade" | "slide" | "instant"` (automatically downgrades heavy canvas/3D transitions on narrow/coarse-pointer/low-power mobile devices)
+- **Reduced-Motion Alternative:** Under `prefers-reduced-motion: reduce`, inter-section transitions degrade cleanly to instant cut or `<= 180ms` opacity crossfade with zero spatial displacement, blur, or distortion.
+
+---
+
+## 4. Seven Reusable Effect Primitives (Zero New Dependencies)
+
+Rather than authoring 30 bespoke one-off engines, the entire 30-effect catalog is powered by **7 compact, reusable, deterministic primitives** (each lazy-loaded only when used and tree-shaken cleanly into standalone exports):
+
+| Primitive ID | Rendering Mechanism | Shared Capabilities | Powered Catalog Effects |
+| --- | --- | --- | --- |
+| **`clip-mask`** | Native CSS `clip-path` (`inset`, `polygon`, `circle`) + SVG `<clipPath>` | Zero-GC GPU compositing, directional angles, shutter blades, typography stencil masks, 100% vanilla HTML/ZIP parity | Silk Curtain Reveal *(5.2)*, Horizon Glide *(5.2)*, Manga Panel Wipe, Sword Slash Reveal, Circular Iris Reveal, Camera Shutter, Typography Mask |
+| **`optical-compositor`** | Native CSS `opacity`, `filter: blur()`, `scale`, CSS gradient sheen pseudo-layer | GPU-accelerated crossfades, rack-focus depth transitions, diagonal metallic light sweeps, 0 B external assets | Section Rise *(5.2)*, Depth Settle *(5.2)*, Cinematic Crossfade, Soft Focus Transition, Golden Light Sweep |
+| **`retro-signal`** | Stepped CSS `clip-path` horizontal slices + repeating scanline overlay + optional Canvas 2D pixel grid | Deterministic CRT collapse/expand, horizontal glitch tearing, moving scanlines, blocky pixel dissolve, VHS tracking wobble | CRT Transition, Pixel Dissolve, Digital Glitch, Scanline Sweep, VHS Distortion |
+| **`noise-erosion`** | Deterministic 2D Simplex/Value noise field on bounded Canvas 2D overlay (`<= 0.5x` internal resolution, DPR-capped) | Seeded organic erosion fronts with optional ember glow, watercolor bleed edge, torn-paper silhouette, halftone dot threshold, ink bloom | Paper Burning *(5.4 gate)*, Ink Spreading, Watercolor Bloom, Brush Stroke Reveal, Paper Tear, Smoke Dissolve, Halftone Dissolve, Liquid Morph |
+| **`fracture-mesh`** | Seeded Voronoi / rectangular polygon mesh on Canvas 2D overlay with rigid-body gravity + spin | Non-destructive frosted cover fracturing into shards or flip-away mosaic tiles revealing intact HTML below | Glass Shattering *(5.4 gate)*, Mosaic Tile Reveal |
+| **`particle-ribbon`** | Pooled 2D Canvas particles / directional speed lines (`<= 80` desktop / `<= 32` mobile cap, off-screen auto-pause) | High-energy manga speed lines, falling petals, ambient dust/embers, edge disintegration burst | Speed-Line Transition, Particle Disintegration, Petal Dispersion, Ambient Particle Drift |
+| **`surface-fold`** | CSS 3D `perspective` + `rotateX/Y` + synchronized dynamic crease lighting gradient | Crisp tactile book/comic/magazine page turns and diagonal poster corner peel with automatic 2D slide fallback on mobile | Comic Page Turn, Magazine Page Flip, Poster Peel |
+
+---
+
+## 5. Complete 30-Effect Evaluation Matrix
+
+All 30 catalog entries require **0 bytes of R2/external media storage** (100% deterministic math/CSS/Canvas) and support `prefers-reduced-motion: reduce`.
+
+| Collection | Effect | Category | Primitive | Creative Value | Visual Quality | Complexity | Browser Perf | Mobile Compat | Export Parity | Rollout Wave |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Anime & Manga** | Manga Panel Wipe | Reveal | `clip-mask` | High | High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Anime & Manga** | Sword Slash Reveal | Reveal | `clip-mask` | Very High | High | Low-Med | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Anime & Manga** | Speed-Line Transition | Transition | `particle-ribbon` | High | High | Medium | Good (Canvas) | Cap 32 lines | Vanilla Canvas | Wave 2 |
+| **Anime & Manga** | Comic Page Turn | Transition | `surface-fold` | High | High | Medium | Good (3D CSS) | 2D Slide fallback | Full Vanilla CSS/JS | Wave 2 |
+| **Anime & Manga** | Halftone Dissolve | Reveal | `noise-erosion` | Med-High | Medium | Med-High | Fair-Good | Fade fallback | Vanilla Canvas | Wave 3 |
+| **Elegant & Luxury** | Silk Curtain Reveal *(live 5.2)* | Reveal | `clip-mask` | High | Very High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1 (Live)** |
+| **Elegant & Luxury** | Circular Iris Reveal | Reveal | `clip-mask` | High | Very High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Elegant & Luxury** | Cinematic Crossfade | Transition | `optical-compositor` | High | Very High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Elegant & Luxury** | Soft Focus Transition | Transition | `optical-compositor` | High | Very High | Low | Good (`blur` capped) | Native (`blur<=6px`) | Full Vanilla CSS/JS | **Wave 1** |
+| **Elegant & Luxury** | Golden Light Sweep | Ambient | `optical-compositor` | High | Very High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Cinematic & VFX** | Glass Shattering *(5.4 gate)* | Reveal | `fracture-mesh` | Very High | Very High | High | Good (pooled shards) | Reduced shard count | Vanilla Canvas | **Wave 1 (Gate)** |
+| **Cinematic & VFX** | Paper Burning *(5.4 gate)* | Reveal | `noise-erosion` | Very High | Very High | High | Good (0.5x noise buf) | Low-res / fade fallback | Vanilla Canvas | **Wave 1 (Gate)** |
+| **Cinematic & VFX** | Smoke Dissolve | Transition | `noise-erosion` | Med-High | Medium | High | Fair (soft alpha fill) | Fade fallback | Vanilla Canvas | Wave 3 |
+| **Cinematic & VFX** | Camera Shutter | Transition | `clip-mask` | High | High | Low-Med | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Cinematic & VFX** | Particle Disintegration | Transition | `particle-ribbon` | Med-High | Medium | High | Fair (DOM-to-particle) | Fade fallback | Vanilla Canvas | Wave 3 |
+| **Experimental & Editorial** | Paper Tear | Reveal | `noise-erosion` | High | High | Medium | Good (clipped edge) | Native polygon | Vanilla Canvas/Clip | Wave 2 |
+| **Experimental & Editorial** | Poster Peel | Transition | `surface-fold` | High | High | Med-High | Good (3D + mask) | Slide fallback | Full Vanilla CSS/JS | Wave 2 |
+| **Experimental & Editorial** | Magazine Page Flip | Transition | `surface-fold` | High | Very High | Medium | Good (3D CSS) | Slide fallback | Full Vanilla CSS/JS | Wave 2 |
+| **Experimental & Editorial** | Mosaic Tile Reveal | Reveal | `fracture-mesh` | High | High | Medium | Good (grid tiles) | Coarse grid cap | Vanilla Canvas | Wave 2 |
+| **Experimental & Editorial** | Typography Mask | Reveal | `clip-mask` | Very High | High | Med-High | Good (SVG `<text>`) | Fade fallback | Full Vanilla SVG/JS | Wave 3 |
+| **Retro & Y2K** | CRT Transition | Transition | `retro-signal` | High | Very High | Low-Med | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Retro & Y2K** | Pixel Dissolve | Reveal | `retro-signal` | High | High | Medium | Good (Canvas blocks) | Coarse blocks | Vanilla Canvas | Wave 2 |
+| **Retro & Y2K** | Digital Glitch | Transition | `retro-signal` | High | High | Low-Med | Excellent (slices) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Retro & Y2K** | Scanline Sweep | Ambient | `retro-signal` | Med-High | High | Low | Excellent (GPU) | Native | Full Vanilla CSS/JS | **Wave 1** |
+| **Retro & Y2K** | VHS Distortion | Ambient | `retro-signal` | Medium | Medium | Medium | Fair (continuous) | Disabled/static | Vanilla Canvas | Wave 3 |
+| **Organic & Artistic** | Ink Spreading | Reveal | `noise-erosion` | Very High | Very High | Medium | Good (0.5x noise) | Low-res / fade | Vanilla Canvas | **Wave 1** |
+| **Organic & Artistic** | Watercolor Bloom | Reveal | `noise-erosion` | High | High | Medium | Good (soft radial) | Low-res / fade | Vanilla Canvas | Wave 2 |
+| **Organic & Artistic** | Brush Stroke Reveal | Reveal | `noise-erosion` | High | High | Medium | Good (path mask) | Native SVG mask | Vanilla Canvas/SVG | Wave 2 |
+| **Organic & Artistic** | Liquid Morph | Transition | `noise-erosion` | Med-High | Medium | High | Fair (SVG/Canvas) | Fade fallback | Vanilla Canvas | Wave 3 |
+| **Organic & Artistic** | Petal Dispersion | Ambient | `particle-ribbon` | High | High | Medium | Good (pooled <=32) | Cap 14 petals | Vanilla Canvas | Wave 2 |
+
+---
+
+## 6. Recommended Realistic Initial Collection (Staged Rollout)
+
+Do **not** implement all 30 effects at once. Build incrementally via reusable primitives:
+
+### Wave 1 — Checkpoint 5.4 Initial Collection (12 Effects via 5 Core Primitives)
+1. **Creative Quality Gate First (2 Prototypes — mandatory review before Wave 1 expansion):**
+   - **Glass Shattering** (`fracture-mesh` — Cinematic & VFX · Reveal)
+   - **Paper Burning** (`noise-erosion` — Cinematic & VFX · Reveal)
+2. **High-Value Reusable Primitive Presets (unlocked with minimal incremental code once the 5 primitives exist):**
+   - *Via `clip-mask` (4)*: **Silk Curtain Reveal** *(already live in 5.2)*, **Circular Iris Reveal**, **Manga Panel Wipe**, **Sword Slash Reveal**, **Camera Shutter** *(Transition)*
+   - *Via `optical-compositor` (3)*: **Cinematic Crossfade** *(Transition)*, **Soft Focus Transition** *(Transition)*, **Golden Light Sweep** *(Ambient)*
+   - *Via `retro-signal` (3)*: **CRT Transition** *(Transition)*, **Digital Glitch** *(Transition)*, **Scanline Sweep** *(Ambient)*
+   - *Via `noise-erosion` (1)*: **Ink Spreading** *(Reveal — shares engine directly with Paper Burning!)*
+
+> **Why Wave 1 works:** Building just 5 focused primitives delivers **all 6 design collections** and **all 3 section motion categories (Reveals, Transitions, Ambient)** with crisp visual quality, tiny bundle footprint, and reliable Standalone HTML/ZIP export parity.
+
+### Wave 2 — Post-5.4 Editorial, Anime & Organic Expansion (10 Effects)
+- Unlocks `surface-fold` (**Comic Page Turn**, **Magazine Page Flip**, **Poster Peel**), `particle-ribbon` (**Speed-Line Transition**, **Petal Dispersion**), and secondary presets on existing primitives (**Paper Tear**, **Mosaic Tile Reveal**, **Pixel Dissolve**, **Watercolor Bloom**, **Brush Stroke Reveal**).
+
+### Wave 3 — Specialized / Heavy Effects (Deferred Until Measured Performance Allows)
+- **Halftone Dissolve**, **Smoke Dissolve**, **Particle Disintegration**, **Typography Mask**, **VHS Distortion**, **Liquid Morph** (higher CPU/fill-rate or DOM-rasterization complexity; defer until Wave 1–2 telemetry confirms smooth 60fps on mid-tier mobile devices).
+
+---
+
+## 7. Updated 6-Checkpoint Roadmap
+
+- **Checkpoint 5.0 *(Complete — `96f1bf7`)***: Worktree `motion_engine` (`feat/motion-engine`) & approved architecture plan.
+- **Checkpoint 5.1 *(Complete — `83a5c79`)***: Motion Foundation, strict schema & graph validator, channel compositor, legacy remediation, shared runtime + early Standalone HTML & Offline ZIP PoC.
+- **Checkpoint 5.2 *(Complete — `4e85871`, `c1827ca` + Expanded Section Taxonomy)***: Single-source `sharedMotionKernel`, lazy-loaded visual Motion Library (Target × Section Category × Design Collection filters), canvas drag-and-drop with zoom-crisp highlights & lock/conflict handling, non-destructive Edit preview, and Basic Motion Inspector.
+- **Checkpoint 5.3 *(Awaits Approval)***: Advanced Multi-Track Keyframe Timeline, scrubbing, `afterMotion` sequencing UI, and passive `scrollProgress` scroll-scrub engine (enabling the foundation for scroll-driven inter-section transitions).
+- **Checkpoint 5.4 *(Awaits Approval)***: Procedural Section Effects & Inter-Section Transitions — **Glass Shatter** & **Paper Burn** Creative Quality Gate first, followed by Wave 1 across `clip-mask`, `optical-compositor`, `retro-signal`, and `noise-erosion`.
 - **Checkpoint 5.5 *(Awaits Approval)***: `free.motion` Motion Graphic Asset Integration (Animated WebP, Transparent WebM, MP4, GIF; format-accurate controls; poster fallbacks; Asset Library & R2 quota parity).
-- **Checkpoint 5.6 *(Awaits Approval)***: Full Export Runtime Parity (including procedural VFX & motion assets), Audit Mode motion budgets, performance & security closure.
+- **Checkpoint 5.6 *(Awaits Approval)***: Full Export Runtime Parity (including Wave 1 procedural effects & transitions + motion assets), Audit Mode motion budgets, performance & security closure.
