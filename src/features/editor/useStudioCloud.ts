@@ -234,8 +234,6 @@ export function useStudioCloud() {
 
   // Bootstrap URL params (?embed=1, ?id=, ?initTemplate=, ?restoreDraft=1, ?template=, ?mode=)
   useEffect(() => {
-    if (authLoading) return;
-
     const embed = searchParams.get("embed") === "1";
     const id = searchParams.get("id");
     const initTemplate = searchParams.get("initTemplate");
@@ -244,22 +242,32 @@ export function useStudioCloud() {
     const modeParam = searchParams.get("mode");
     const devParam = searchParams.get("device");
 
+    // Built-in Showcase template embeds (?embed=1) never require authentication, cloud saves,
+    // or R2 access — hydrate immediately without waiting for Supabase authLoading.
+    if (embed) {
+      const embedKey = `embed|${templateParam ?? ""}|${devParam ?? "desktop"}`;
+      if (hydratedKeyRef.current === embedKey) return;
+      hydratedKeyRef.current = embedKey;
+
+      const store = useEditorStore.getState();
+      store.setIsEmbed(true);
+      const resolved = resolveTemplateId(templateParam);
+      if (resolved) {
+        store.applyTemplate(resolved);
+        store.setDevice(devParam === "mobile" ? "mobile" : "desktop");
+        store.setEditMode("preview");
+      }
+      return;
+    }
+
+    if (authLoading) return;
+
     const bootKey = `${embed}|${id}|${initTemplate}|${restoreDraft}|${templateParam}|${modeParam}|${user?.id ?? "anon"}`;
     if (hydratedKeyRef.current === bootKey) return;
     hydratedKeyRef.current = bootKey;
 
     const store = useEditorStore.getState();
-    store.setIsEmbed(embed);
-
-    if (embed) {
-      const resolved = resolveTemplateId(templateParam);
-      if (resolved) {
-        store.applyTemplate(resolved);
-        if (devParam === "mobile") store.setDevice("mobile");
-        store.setEditMode("preview");
-      }
-      return;
-    }
+    store.setIsEmbed(false);
 
     // Case 1: Opening a cloud portfolio by ?id=
     if (id) {

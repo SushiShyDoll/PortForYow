@@ -26,11 +26,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    authService.getSession().then((initialSession) => {
-      if (!active) return;
-      setSession(initialSession);
-      setLoading(false);
-    });
+    authService
+      .getSession()
+      .then((initialSession) => {
+        if (!active) return;
+        setSession(initialSession);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSession(null);
+        setLoading(false);
+      });
 
     const { data } = authService.onAuthStateChange((_event, nextSession) => {
       if (!active) return;

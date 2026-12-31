@@ -7,26 +7,105 @@ interface InspectModalProps {
   onClose: () => void;
 }
 
+type InspectLoadStatus = "loading" | "ready" | "error";
+
+const INSPECT_INIT_TIMEOUT_MS = 10_000;
+
 export function InspectModal({ item, onClose }: InspectModalProps) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [loaded, setLoaded] = useState(false);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [status, setStatus] = useState<InspectLoadStatus>("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const deviceRef = useRef(device);
+  const statusRef = useRef<InspectLoadStatus>(status);
+
+  onCloseRef.current = onClose;
+  deviceRef.current = device;
+  statusRef.current = status;
+
+  const itemId = item?.id ?? null;
+  const inspectToken = itemId ? `${itemId}__r${retryCount}` : "";
+
+  // Lock body scroll and bind Escape key while modal is open — decoupled from onClose identity
   useEffect(() => {
-    if (!item) return;
-    setDevice("desktop");
-    setLoaded(false);
+    if (!itemId) return;
     document.body.style.overflow = "hidden";
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = "";
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [item, onClose]);
+  }, [itemId]);
+
+  // Reset modal state ONLY when switching to a different portfolio item (never on parent re-renders)
+  useEffect(() => {
+    if (!itemId) return;
+    setDevice("desktop");
+    setStatus("loading");
+    setErrorMessage(null);
+    setRetryCount(0);
+  }, [itemId]);
+
+  // Strict same-origin readiness handshake + timeout guard (prevents indefinite loading)
+  useEffect(() => {
+    if (!itemId) return;
+    setStatus("loading");
+    setErrorMessage(null);
+
+    const markReady = () => {
+      if (statusRef.current === "ready") return;
+      setStatus("ready");
+      setErrorMessage(null);
+      if (deviceRef.current === "mobile") {
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: "pf-embed-device", device: "mobile" },
+          window.location.origin
+        );
+      }
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (iframeRef.current && event.source !== iframeRef.current.contentWindow) return;
+      const data = event.data as
+        | { type?: unknown; inspectToken?: unknown; sectionCount?: unknown }
+        | null
+        | undefined;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "pf-embed-ready") {
+        if (typeof data.inspectToken === "string" && data.inspectToken && data.inspectToken !== inspectToken) {
+          return;
+        }
+        if (typeof data.sectionCount === "number" && data.sectionCount <= 0) {
+          return;
+        }
+        markReady();
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+
+    const timeoutId = window.setTimeout(() => {
+      if (statusRef.current === "loading") {
+        setStatus("error");
+        setErrorMessage(
+          "The interactive portfolio preview timed out before finishing initialization."
+        );
+      }
+    }, INSPECT_INIT_TIMEOUT_MS);
+
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearTimeout(timeoutId);
+    };
+  }, [itemId, inspectToken]);
 
   const handleDeviceChange = (next: "desktop" | "mobile") => {
     setDevice(next);
@@ -36,12 +115,53 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
     );
   };
 
+  const handleRetry = () => {
+    setStatus("loading");
+    setErrorMessage(null);
+    setRetryCount((c) => c + 1);
+  };
+
+  const handleIframeLoad = () => {
+    const win = iframeRef.current?.contentWindow;
+    // Detect broken same-origin error pages (e.g. HTTP 500 HTML missing the SPA #root) immediately
+    try {
+      const doc = iframeRef.current?.contentDocument;
+      if (doc && doc.readyState === "complete") {
+        const hasSpaRoot = Boolean(doc.getElementById("root"));
+        if (!hasSpaRoot) {
+          setStatus("error");
+          setErrorMessage("The portfolio preview failed to initialize.");
+          return;
+        }
+        // If Studio already mounted sections synchronously/prior to listener, reveal immediately
+        const renderedSections = doc.querySelectorAll("#portfolioCanvas .pf-section-wrap").length;
+        if (renderedSections > 0) {
+          setStatus("ready");
+          setErrorMessage(null);
+          if (deviceRef.current === "mobile") {
+            win?.postMessage({ type: "pf-embed-device", device: "mobile" }, window.location.origin);
+          }
+          return;
+        }
+      }
+    } catch {
+      // Cross-origin or inaccessible document; fall through to same-origin postMessage ping + timeout
+    }
+
+    win?.postMessage(
+      { type: "pf-embed-ping", inspectToken },
+      window.location.origin
+    );
+  };
+
   if (!item) return null;
 
   const p = item.persona;
   const fullName = `${p.firstName} ${p.lastName}`;
   const studioUrl = `/studio?template=${encodeURIComponent(item.id)}`;
-  const embedUrl = `${studioUrl}&embed=1`;
+  const fullTabUrl = `${studioUrl}&embed=1`;
+  const iframeSrc = `${fullTabUrl}&inspectToken=${encodeURIComponent(inspectToken)}`;
+  const isReady = status === "ready";
 
   return (
     <div
@@ -85,7 +205,7 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
               </button>
             </div>
             <a
-              href={embedUrl}
+              href={fullTabUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inspect-popout"
@@ -117,26 +237,50 @@ export function InspectModal({ item, onClose }: InspectModalProps) {
         </div>
 
         <div className="inspect-stage-wrap">
-          {!loaded && (
-            <div className="inspect-loader">
+          {status === "loading" && (
+            <div className="inspect-loader" role="status" aria-live="polite">
               <span className="inspect-spinner" aria-hidden="true" />
               <span>Loading full interactive portfolio…</span>
             </div>
           )}
+          {status === "error" && (
+            <div className="inspect-loader" role="alert" aria-live="assertive">
+              <strong style={{ color: "var(--ink)", fontSize: "0.92rem" }}>
+                Couldn&apos;t load interactive preview
+              </strong>
+              <span style={{ maxWidth: 420, textAlign: "center" }}>
+                {errorMessage || "The portfolio preview failed to initialize."}
+              </span>
+              <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleRetry}
+                >
+                  Retry Preview
+                </button>
+                <a
+                  href={fullTabUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-outline btn-sm"
+                >
+                  Open in New Tab ↗
+                </a>
+              </div>
+            </div>
+          )}
           <iframe
+            key={inspectToken}
             ref={iframeRef}
-            className={`inspect-iframe ${loaded ? "is-loaded" : ""}`}
+            className={`inspect-iframe ${isReady ? "is-loaded" : ""}`}
             title={`${item.name} — ${fullName} full portfolio preview`}
-            src={embedUrl}
+            src={iframeSrc}
             loading="eager"
-            onLoad={() => {
-              setLoaded(true);
-              if (device === "mobile") {
-                iframeRef.current?.contentWindow?.postMessage(
-                  { type: "pf-embed-device", device: "mobile" },
-                  window.location.origin
-                );
-              }
+            onLoad={handleIframeLoad}
+            onError={() => {
+              setStatus("error");
+              setErrorMessage("Network or framing error prevented the portfolio preview from loading.");
             }}
           />
         </div>

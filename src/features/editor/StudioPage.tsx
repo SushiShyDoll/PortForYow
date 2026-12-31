@@ -100,18 +100,68 @@ export function StudioPage() {
     ]);
   }, []);
 
-  // Listen for iframe device sync when embedded in Marketing InspectModal (same-origin verified)
+  // Sync html[data-embed="true"] attribute so embedded preview CSS rules always apply
+  useEffect(() => {
+    if (!isEmbed) {
+      delete document.documentElement.dataset.embed;
+      return;
+    }
+    document.documentElement.dataset.embed = "true";
+    return () => {
+      delete document.documentElement.dataset.embed;
+    };
+  }, [isEmbed]);
+
+  // Listen for iframe device sync & ready-ping when embedded in Marketing InspectModal (same-origin verified)
   useEffect(() => {
     if (!isEmbed) return;
+    const params = new URLSearchParams(window.location.search);
+    const inspectToken = params.get("inspectToken") || "";
+    const templateParam = params.get("template") || "";
+
+    const notifyParentReady = () => {
+      if (!window.parent || window.parent === window) return;
+      const count = useEditorStore.getState().sections.length;
+      if (count <= 0) return;
+      window.parent.postMessage(
+        {
+          type: "pf-embed-ready",
+          inspectToken,
+          templateId: templateParam,
+          sectionCount: count,
+        },
+        window.location.origin
+      );
+    };
+
+    if (sections.length > 0) {
+      const raf = window.requestAnimationFrame(notifyParentReady);
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== window.location.origin) return;
+        if (!event.data || typeof event.data !== "object") return;
+        if (event.data.type === "pf-embed-device") {
+          setDevice(event.data.device === "mobile" ? "mobile" : "desktop");
+        } else if (event.data.type === "pf-embed-ping") {
+          notifyParentReady();
+        }
+      };
+      window.addEventListener("message", onMessage);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        window.removeEventListener("message", onMessage);
+      };
+    }
+
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
-      if (event.data && event.data.type === "pf-embed-device") {
+      if (!event.data || typeof event.data !== "object") return;
+      if (event.data.type === "pf-embed-device") {
         setDevice(event.data.device === "mobile" ? "mobile" : "desktop");
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [isEmbed, setDevice]);
+  }, [isEmbed, sections.length, setDevice]);
 
   // Standard Desktop Editing Keyboard Shortcuts (Figma / Canva / Framer conventions)
   useEffect(() => {

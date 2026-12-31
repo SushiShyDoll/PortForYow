@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BrandMark } from "@/components/common/BrandMark";
 import {
@@ -59,6 +59,7 @@ export function MarketingPage() {
   const [benchVp, setBenchVp] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [activeFilter, setActiveFilter] = useState("all");
   const [inspectedItem, setInspectedItem] = useState<PortfolioTemplate | null>(null);
+  const handleCloseInspect = useCallback(() => setInspectedItem(null), []);
 
   useEffect(() => {
     document.title = "PortForYow — Your Work. Your Way. Your PortForYow.";
@@ -877,7 +878,7 @@ export function MarketingPage() {
         </div>
       </footer>
 
-      <InspectModal item={inspectedItem} onClose={() => setInspectedItem(null)} />
+      <InspectModal item={inspectedItem} onClose={handleCloseInspect} />
     </div>
   );
 }
