@@ -47,6 +47,13 @@ export interface MotionCoreKernel {
     iterations: number | "infinite",
     direction: string
   ): { progress: number; finished: boolean };
+  computeScrollProgress(
+    rectTop: number,
+    rectHeight: number,
+    viewportHeight: number,
+    rangeStart: number,
+    rangeEnd: number
+  ): number;
   composeRuns(runs: KernelRunInput[]): ComposedChannelOutput;
   captureInlineStyles(el: HTMLElement): KernelSavedInlineStyles;
   restoreInlineStyles(el: HTMLElement, saved: KernelSavedInlineStyles): void;
@@ -208,6 +215,21 @@ export function createMotionCoreKernel(): MotionCoreKernel {
     return { progress: clamp01(frac), finished };
   }
 
+  function computeScrollProgress(
+    rectTop: number,
+    rectHeight: number,
+    viewportHeight: number,
+    rangeStart: number,
+    rangeEnd: number
+  ): number {
+    const vh = Math.max(1, viewportHeight);
+    const span = Math.max(1, vh + Math.max(0, rectHeight));
+    const raw = (vh - rectTop) / span;
+    const s = clamp01(rangeStart);
+    const e = Math.max(s + 0.01, clamp01(rangeEnd));
+    return clamp01((raw - s) / (e - s));
+  }
+
   function composeRuns(runs: KernelRunInput[]): ComposedChannelOutput {
     const sorted = runs.slice().sort((a, b) => {
       const wa = (TIERS[a.triggerType] || 200) * 10000 + a.priority * 100 + a.orderIndex;
@@ -357,6 +379,7 @@ export function createMotionCoreKernel(): MotionCoreKernel {
     evalEase,
     evalTrack,
     resolveProgress,
+    computeScrollProgress,
     composeRuns,
     captureInlineStyles,
     restoreInlineStyles,

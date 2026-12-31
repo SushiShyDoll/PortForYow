@@ -270,6 +270,7 @@ export function PortfolioCanvas({
   const continuousMotionPaused = useEditorStore((s) => s.continuousMotionPaused);
   const draggingMotionPreset = useEditorStore((s) => s.draggingMotionPreset);
   const motionPreviewRequest = useEditorStore((s) => s.motionPreviewRequest);
+  const motionScrubRequest = useEditorStore((s) => s.motionScrubRequest);
   const device = useEditorStore((s) => s.device);
   const editMode = useEditorStore((s) => s.editMode);
   const touchSelectMode = useEditorStore((s) => s.touchSelectMode);
@@ -299,6 +300,7 @@ export function PortfolioCanvas({
   const setContinuousMotionPaused = useEditorStore((s) => s.setContinuousMotionPaused);
   const setDraggingMotionPreset = useEditorStore((s) => s.setDraggingMotionPreset);
   const clearMotionPreview = useEditorStore((s) => s.clearMotionPreview);
+  const clearMotionScrub = useEditorStore((s) => s.clearMotionScrub);
 
   const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
   const [selRect, setSelRect] = useState<SelectionRect | null>(null);
@@ -337,6 +339,7 @@ export function PortfolioCanvas({
   const feedbackTimersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
   const motionControllerRef = useRef<MotionRuntimeController | null>(null);
   const editTempPreviewCtrlRef = useRef<MotionRuntimeController | null>(null);
+  const editScrubCtrlRef = useRef<MotionRuntimeController | null>(null);
   const continuousPausedRef = useRef(continuousMotionPaused);
   continuousPausedRef.current = continuousMotionPaused;
 
@@ -813,6 +816,63 @@ export function PortfolioCanvas({
       editTempPreviewCtrlRef.current = null;
     };
   }, [canvasRef, isEdit, motionPreviewRequest, clearMotionPreview]);
+
+  // Live non-destructive Edit-mode timeline scrubber (Advanced Motion Inspector; zero document/history mutations)
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!canvasEl || !isEdit || !motionScrubRequest) {
+      editScrubCtrlRef.current?.destroy();
+      editScrubCtrlRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    void Promise.all([
+      import("@/domain/motion/legacyBridge"),
+      import("@/engines/motion/runtime/motionRuntime"),
+    ]).then(([{ mergeLegacyAnimationsWithMotionSlice }, { mountMotionRuntime }]) => {
+      if (cancelled || !canvasRef.current) return;
+      const storeSnap = useEditorStore.getState();
+      const merged = mergeLegacyAnimationsWithMotionSlice(
+        storeSnap.motions,
+        storeSnap.elementOverrides,
+        storeSnap.device
+      );
+      const targetBinding = merged.find(
+        (b) => b.id === motionScrubRequest.bindingId && b.targetId === motionScrubRequest.targetId
+      );
+      if (!targetBinding) {
+        editScrubCtrlRef.current?.destroy();
+        editScrubCtrlRef.current = null;
+        return;
+      }
+
+      editScrubCtrlRef.current?.destroy();
+      const manualBinding = {
+        ...targetBinding,
+        enabled: true,
+        trigger: { type: "manual" as const },
+      };
+      const ctrl = mountMotionRuntime(canvasRef.current, [manualBinding], {
+        device: storeSnap.device,
+        reducedMotion: false,
+      });
+      ctrl.scrubBinding(manualBinding.id, motionScrubRequest.timeMs);
+      editScrubCtrlRef.current = ctrl;
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canvasRef, isEdit, motionScrubRequest, motions, elementOverrides, device]);
+
+  // Ensure scrub controller always tears down on unmount
+  useEffect(() => {
+    return () => {
+      editScrubCtrlRef.current?.destroy();
+      editScrubCtrlRef.current = null;
+    };
+  }, []);
 
   // Synchronize Pause/Resume Continuous Motion control without restarting entrance animations
   useEffect(() => {
@@ -2373,14 +2433,19 @@ export function PortfolioCanvas({
       return renderSectionWrap(row[0], false);
     });
 
-  // Cancel any temporary Edit-mode motion preview immediately when pointer manipulation starts
+  // Cancel any temporary Edit-mode motion preview or timeline scrub immediately when pointer manipulation starts
   const cancelEditTempPreview = useCallback(() => {
     if (editTempPreviewCtrlRef.current) {
       editTempPreviewCtrlRef.current.destroy();
       editTempPreviewCtrlRef.current = null;
       clearMotionPreview();
     }
-  }, [clearMotionPreview]);
+    if (editScrubCtrlRef.current) {
+      editScrubCtrlRef.current.destroy();
+      editScrubCtrlRef.current = null;
+      clearMotionScrub();
+    }
+  }, [clearMotionPreview, clearMotionScrub]);
 
   // Drag-and-drop from Left Drawer (Elements, Icons, Sections, and Phase 5.2 Motion Library) directly onto canvas
   const measureDomNodeForOverlay = (node: HTMLElement) => {

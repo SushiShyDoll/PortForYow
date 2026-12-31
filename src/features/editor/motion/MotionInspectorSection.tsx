@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ScrubbableNumberInput } from "@/components/common/ScrubbableNumberInput";
 import {
   findConflictsAmongBindings,
@@ -19,6 +19,10 @@ import {
 } from "@/engines/motion/registry/presets";
 import { useEditorStore } from "@/stores/editorStore";
 import "./motion-library.css";
+
+const AdvancedKeyframeTimeline = lazy(
+  () => import("@/features/editor/motion/AdvancedKeyframeTimeline")
+);
 
 const EASING_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "silk-out", label: "Silk Out" },
@@ -84,14 +88,24 @@ export default function MotionInspectorSection({
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
   const device = useEditorStore((s) => s.device);
   const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
+  const copiedMotions = useEditorStore((s) => s.copiedMotions);
 
   const updateMotionBinding = useEditorStore((s) => s.updateMotionBinding);
   const materializeLegacyMotion = useEditorStore((s) => s.materializeLegacyMotion);
   const removeMotionBinding = useEditorStore((s) => s.removeMotionBinding);
+  const reorderMotionBinding = useEditorStore((s) => s.reorderMotionBinding);
+  const duplicateMotionBinding = useEditorStore((s) => s.duplicateMotionBinding);
+  const copyMotionBinding = useEditorStore((s) => s.copyMotionBinding);
+  const copyMotionsForTarget = useEditorStore((s) => s.copyMotionsForTarget);
+  const pasteMotionsToTarget = useEditorStore((s) => s.pasteMotionsToTarget);
   const resolvePendingMotionConflict = useEditorStore((s) => s.resolvePendingMotionConflict);
   const requestMotionPreview = useEditorStore((s) => s.requestMotionPreview);
+  const clearMotionScrub = useEditorStore((s) => s.clearMotionScrub);
   const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
   const setMotionLibraryTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  const [inspectorMode, setInspectorMode] = useState<"basic" | "advanced">("basic");
 
   const targetBindings = useMemo(() => {
     const merged = mergeLegacyAnimationsWithMotionSlice(motions, elementOverrides, device);
@@ -215,7 +229,39 @@ export default function MotionInspectorSection({
 
   const handleRemoveActive = (binding: MotionBinding) => {
     if (locked) return;
+    clearMotionScrub();
     removeMotionBinding(binding.id, targetId);
+  };
+
+  const handleCopyAll = () => {
+    if (copyMotionsForTarget(targetId, targetBindings)) {
+      showToast({
+        pose: "celebrating",
+        tone: "info",
+        title: "Motion copied",
+        message: `Copied ${targetBindings.length} animation${targetBindings.length > 1 ? "s" : ""}. Select any component or section to paste.`,
+        duration: 2200,
+      });
+    }
+  };
+
+  const handlePaste = () => {
+    const existingLegacy =
+      targetBindings.find((b) => isLegacySynthesized(b)) ?? null;
+    const res = pasteMotionsToTarget({
+      targetId,
+      targetType,
+      existingLegacyBinding: existingLegacy,
+      targetLabel: targetId,
+    });
+    if (res === "locked") {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Target is locked",
+        message: "Unlock this target before pasting motions.",
+      });
+    }
   };
 
   const triggerOptions =
@@ -230,13 +276,20 @@ export default function MotionInspectorSection({
     : undefined;
 
   return (
-    <div id="motionInspectorSection" data-motion-inspector="true" data-motion-target-type={targetType}>
+    <div
+      id="motionInspectorSection"
+      data-motion-inspector="true"
+      data-motion-target-type={targetType}
+      style={{ paddingBottom: 24 }}
+    >
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 4,
           marginBottom: 8,
+          flexWrap: "wrap",
         }}
       >
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -258,14 +311,39 @@ export default function MotionInspectorSection({
             </span>
           )}
         </span>
-        <button
-          type="button"
-          className="btn-tiny"
-          disabled={locked}
-          onClick={handleOpenMotionLibrary}
-        >
-          + Add Animation
-        </button>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          {targetBindings.length > 0 && (
+            <button
+              type="button"
+              className="btn-tiny"
+              title="Copy all motions on this target"
+              aria-label="Copy motions"
+              onClick={handleCopyAll}
+            >
+              Copy
+            </button>
+          )}
+          {copiedMotions && copiedMotions.length > 0 && (
+            <button
+              type="button"
+              className="btn-tiny"
+              title={`Paste ${copiedMotions.length} copied motion(s)`}
+              aria-label="Paste motions"
+              disabled={locked}
+              onClick={handlePaste}
+            >
+              Paste ({copiedMotions.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-tiny"
+            disabled={locked}
+            onClick={handleOpenMotionLibrary}
+          >
+            + Add
+          </button>
+        </div>
       </div>
 
       {/* Explicit Conflict Resolution Banner (Never silently overwrites conflicting motion) */}
@@ -337,12 +415,13 @@ export default function MotionInspectorSection({
         </div>
       ) : (
         <>
-          {/* Active Motion List */}
+          {/* Active Motion List (Select, Enable/Disable, Reorder, Duplicate, Copy, Remove) */}
           <div className="pf-motion-insp-list" data-motion-active-list="true">
-            {targetBindings.map((b) => {
+            {targetBindings.map((b, bIdx) => {
               const isSelected = b.id === activeBinding?.id;
               const overlapProps = conflictsById[b.id];
               const legacyTag = isLegacySynthesized(b);
+              const nameLbl = b.label || b.presetId || "Custom Motion";
               return (
                 <div
                   key={b.id}
@@ -356,17 +435,21 @@ export default function MotionInspectorSection({
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  onClick={() => setSelectedBindingId(b.id)}
+                  onClick={() => {
+                    clearMotionScrub();
+                    setSelectedBindingId(b.id);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
+                      clearMotionScrub();
                       setSelectedBindingId(b.id);
                     }
                   }}
                 >
                   <input
                     type="checkbox"
-                    aria-label={`Enable ${b.label || b.presetId || "motion"}`}
+                    aria-label={`Enable ${nameLbl}`}
                     checked={b.enabled}
                     disabled={locked}
                     onClick={(e) => e.stopPropagation()}
@@ -378,7 +461,7 @@ export default function MotionInspectorSection({
                         display: "flex",
                         alignItems: "center",
                         gap: 5,
-                        fontSize: "0.73rem",
+                        fontSize: "0.72rem",
                         fontWeight: 600,
                         color: "#1E2226",
                       }}
@@ -389,8 +472,9 @@ export default function MotionInspectorSection({
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
                         }}
+                        title={nameLbl}
                       >
-                        {b.label || b.presetId || "Custom Motion"}
+                        {nameLbl}
                       </span>
                       {legacyTag && (
                         <span
@@ -411,8 +495,8 @@ export default function MotionInspectorSection({
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: 6,
-                        fontSize: "0.64rem",
+                        gap: 5,
+                        fontSize: "0.63rem",
                         color: "#64748b",
                         marginTop: 1,
                       }}
@@ -428,30 +512,96 @@ export default function MotionInspectorSection({
                             fontWeight: 700,
                           }}
                         >
-                          · Overlaps {formatConflictProperties(overlapProps)}
+                          · Overlaps
                         </span>
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-tiny"
-                    aria-label={`Remove ${b.label || b.presetId || "motion"}`}
-                    title="Remove motion"
-                    disabled={locked}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveActive(b);
-                    }}
-                  >
-                    ✕
-                  </button>
+                  <div className="pf-motion-row-actions">
+                    {targetBindings.length > 1 && !legacyTag && (
+                      <>
+                        <button
+                          type="button"
+                          className="pf-motion-icon-btn"
+                          title="Move motion up"
+                          aria-label={`Move ${nameLbl} up`}
+                          disabled={locked || bIdx === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            reorderMotionBinding(targetId, b.id, -1);
+                          }}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="pf-motion-icon-btn"
+                          title="Move motion down"
+                          aria-label={`Move ${nameLbl} down`}
+                          disabled={locked || bIdx === targetBindings.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            reorderMotionBinding(targetId, b.id, 1);
+                          }}
+                        >
+                          ↓
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="pf-motion-icon-btn"
+                      title="Duplicate motion"
+                      aria-label={`Duplicate ${nameLbl}`}
+                      disabled={locked}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const dup = duplicateMotionBinding(b.id, legacyTag ? b : null);
+                        if (dup) setSelectedBindingId(dup.id);
+                      }}
+                    >
+                      ⧉
+                    </button>
+                    <button
+                      type="button"
+                      className="pf-motion-icon-btn"
+                      title="Copy motion"
+                      aria-label={`Copy ${nameLbl}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (copyMotionBinding(b.id, legacyTag ? b : null)) {
+                          showToast({
+                            pose: "celebrating",
+                            tone: "info",
+                            title: "Motion copied",
+                            message: `Copied "${nameLbl}". Paste onto any component or section.`,
+                            duration: 2000,
+                          });
+                        }
+                      }}
+                    >
+                      ⎘
+                    </button>
+                    <button
+                      type="button"
+                      className="pf-motion-icon-btn is-danger"
+                      aria-label={`Remove ${nameLbl}`}
+                      title="Remove motion"
+                      disabled={locked}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemoveActive(b);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Contextual Basic Controls for Selected Binding */}
+          {/* Contextual Controls for Selected Binding (Progressive Disclosure: Basic | Advanced) */}
           {activeBinding && (
             <div
               style={{
@@ -510,225 +660,290 @@ export default function MotionInspectorSection({
                 </div>
               </div>
 
-              {/* Trigger */}
-              <label className="select-field">
-                <span>Trigger</span>
-                <select
-                  className="studio-select"
-                  aria-label="Motion trigger"
-                  disabled={locked}
-                  value={activeBinding.trigger.type}
-                  onChange={(e) => handleTriggerChange(e.target.value as MotionTriggerType)}
-                >
-                  {triggerOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {/* Duration & Delay (Reusable ScrubbableNumberInput) */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <div className="select-field">
-                  <span>Duration</span>
-                  <ScrubbableNumberInput
-                    ariaLabel="Motion duration (ms)"
-                    value={activeBinding.timing.durationMs}
-                    min={MIN_DURATION_MS}
-                    max={MAX_DURATION_MS}
-                    step={50}
-                    shiftMultiplier={4}
-                    altMultiplier={0.2}
-                    unit="ms"
-                    compact
-                    disabled={locked}
-                    onScrubStart={() =>
-                      useEditorStore.getState().beginTransaction("Adjust Motion Duration", "inspector")
-                    }
-                    onChange={(val, isFinal) =>
-                      applyBindingPatch(
-                        activeBinding,
-                        { timing: { ...activeBinding.timing, durationMs: Math.round(val) } },
-                        isFinal
-                      )
-                    }
-                    onScrubEnd={(committed) => {
-                      if (committed) {
-                        useEditorStore
-                          .getState()
-                          .commitTransaction("Adjust Motion Duration", "inspector");
-                      } else {
-                        useEditorStore.getState().cancelTransaction();
-                      }
-                    }}
-                    onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
-                  />
-                </div>
-                <div className="select-field">
-                  <span>Delay</span>
-                  <ScrubbableNumberInput
-                    ariaLabel="Motion delay (ms)"
-                    value={activeBinding.timing.delayMs}
-                    min={0}
-                    max={MAX_DELAY_MS}
-                    step={50}
-                    shiftMultiplier={4}
-                    altMultiplier={0.2}
-                    unit="ms"
-                    compact
-                    disabled={locked}
-                    onScrubStart={() =>
-                      useEditorStore.getState().beginTransaction("Adjust Motion Delay", "inspector")
-                    }
-                    onChange={(val, isFinal) =>
-                      applyBindingPatch(
-                        activeBinding,
-                        { timing: { ...activeBinding.timing, delayMs: Math.round(val) } },
-                        isFinal
-                      )
-                    }
-                    onScrubEnd={(committed) => {
-                      if (committed) {
-                        useEditorStore
-                          .getState()
-                          .commitTransaction("Adjust Motion Delay", "inspector");
-                      } else {
-                        useEditorStore.getState().cancelTransaction();
-                      }
-                    }}
-                    onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
-                  />
-                </div>
-              </div>
-
-              {/* Easing & Direction */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <label className="select-field">
-                  <span>Easing</span>
-                  <select
-                    className="studio-select"
-                    aria-label="Motion easing"
-                    disabled={locked}
-                    value={
-                      EASING_OPTIONS.some((o) => o.value === activeBinding.timing.easing)
-                        ? activeBinding.timing.easing
-                        : "silk-out"
-                    }
-                    onChange={(e) =>
-                      applyBindingPatch(
-                        activeBinding,
-                        { timing: { ...activeBinding.timing, easing: e.target.value } },
-                        true
-                      )
-                    }
-                  >
-                    {EASING_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="select-field">
-                  <span>Direction</span>
-                  <select
-                    className="studio-select"
-                    aria-label="Motion direction"
-                    disabled={locked}
-                    value={activeBinding.timing.direction}
-                    onChange={(e) =>
-                      applyBindingPatch(
-                        activeBinding,
-                        {
-                          timing: {
-                            ...activeBinding.timing,
-                            direction: e.target.value as MotionBinding["timing"]["direction"],
-                          },
-                        },
-                        true
-                      )
-                    }
-                  >
-                    {DIRECTION_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {/* Loop & Repeat Controls */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: "0.72rem",
-                    color: "#334155",
-                    cursor: locked ? "default" : "pointer",
+              {/* Basic vs Advanced Mode Segmented Switch */}
+              <div
+                className="pf-motion-mode-tabs"
+                role="tablist"
+                aria-label="Motion customization mode"
+                style={{ marginBottom: 0 }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorMode === "basic"}
+                  className={`pf-motion-mode-tab ${inspectorMode === "basic" ? "is-active" : ""}`}
+                  onClick={() => {
+                    clearMotionScrub();
+                    setInspectorMode("basic");
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    aria-label="Loop continuously"
-                    checked={isLooping}
-                    disabled={locked}
-                    onChange={(e) => handleToggleInfiniteLoop(e.target.checked)}
-                  />
-                  <span>Infinite Loop</span>
-                </label>
-                {!isLooping && (
-                  <div style={{ width: 92 }}>
-                    <ScrubbableNumberInput
-                      ariaLabel="Repeat count"
-                      prefix="×"
-                      value={
-                        typeof activeBinding.timing.iterations === "number"
-                          ? activeBinding.timing.iterations
-                          : 1
-                      }
-                      min={1}
-                      max={MAX_FINITE_ITERATIONS}
-                      step={1}
-                      shiftMultiplier={5}
-                      altMultiplier={1}
-                      compact
+                  Basic
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inspectorMode === "advanced"}
+                  className={`pf-motion-mode-tab ${inspectorMode === "advanced" ? "is-active" : ""}`}
+                  onClick={() => setInspectorMode("advanced")}
+                >
+                  Advanced
+                </button>
+              </div>
+
+              {inspectorMode === "basic" ? (
+                <>
+                  {/* Trigger */}
+                  <label className="select-field">
+                    <span>Trigger</span>
+                    <select
+                      className="studio-select"
+                      aria-label="Motion trigger"
                       disabled={locked}
-                      onScrubStart={() =>
-                        useEditorStore
-                          .getState()
-                          .beginTransaction("Adjust Motion Repeat", "inspector")
+                      value={
+                        triggerOptions.some((o) => o.value === activeBinding.trigger.type)
+                          ? activeBinding.trigger.type
+                          : "onEnterViewport"
                       }
-                      onChange={(val, isFinal) =>
-                        applyBindingPatch(
-                          activeBinding,
-                          {
-                            timing: {
-                              ...activeBinding.timing,
-                              iterations: Math.max(1, Math.round(val)),
-                            },
-                          },
-                          isFinal
-                        )
-                      }
-                      onScrubEnd={(committed) => {
-                        if (committed) {
+                      onChange={(e) => handleTriggerChange(e.target.value as MotionTriggerType)}
+                    >
+                      {triggerOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Duration & Delay (Reusable ScrubbableNumberInput) */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                    <div className="select-field">
+                      <span>Duration</span>
+                      <ScrubbableNumberInput
+                        ariaLabel="Motion duration (ms)"
+                        value={activeBinding.timing.durationMs}
+                        min={MIN_DURATION_MS}
+                        max={MAX_DURATION_MS}
+                        step={50}
+                        shiftMultiplier={4}
+                        altMultiplier={0.2}
+                        unit="ms"
+                        compact
+                        disabled={locked}
+                        onScrubStart={() =>
                           useEditorStore
                             .getState()
-                            .commitTransaction("Adjust Motion Repeat", "inspector");
-                        } else {
-                          useEditorStore.getState().cancelTransaction();
+                            .beginTransaction("Adjust Motion Duration", "inspector")
                         }
-                      }}
-                      onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
-                    />
+                        onChange={(val, isFinal) =>
+                          applyBindingPatch(
+                            activeBinding,
+                            { timing: { ...activeBinding.timing, durationMs: Math.round(val) } },
+                            isFinal
+                          )
+                        }
+                        onScrubEnd={(committed) => {
+                          if (committed) {
+                            useEditorStore
+                              .getState()
+                              .commitTransaction("Adjust Motion Duration", "inspector");
+                          } else {
+                            useEditorStore.getState().cancelTransaction();
+                          }
+                        }}
+                        onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                      />
+                    </div>
+                    <div className="select-field">
+                      <span>Delay</span>
+                      <ScrubbableNumberInput
+                        ariaLabel="Motion delay (ms)"
+                        value={activeBinding.timing.delayMs}
+                        min={0}
+                        max={MAX_DELAY_MS}
+                        step={50}
+                        shiftMultiplier={4}
+                        altMultiplier={0.2}
+                        unit="ms"
+                        compact
+                        disabled={locked}
+                        onScrubStart={() =>
+                          useEditorStore
+                            .getState()
+                            .beginTransaction("Adjust Motion Delay", "inspector")
+                        }
+                        onChange={(val, isFinal) =>
+                          applyBindingPatch(
+                            activeBinding,
+                            { timing: { ...activeBinding.timing, delayMs: Math.round(val) } },
+                            isFinal
+                          )
+                        }
+                        onScrubEnd={(committed) => {
+                          if (committed) {
+                            useEditorStore
+                              .getState()
+                              .commitTransaction("Adjust Motion Delay", "inspector");
+                          } else {
+                            useEditorStore.getState().cancelTransaction();
+                          }
+                        }}
+                        onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                      />
+                    </div>
                   </div>
-                )}
-              </div>
+
+                  {/* Easing & Direction */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                    <label className="select-field">
+                      <span>Easing</span>
+                      <select
+                        className="studio-select"
+                        aria-label="Motion easing"
+                        disabled={locked}
+                        value={
+                          EASING_OPTIONS.some((o) => o.value === activeBinding.timing.easing)
+                            ? activeBinding.timing.easing
+                            : "silk-out"
+                        }
+                        onChange={(e) =>
+                          applyBindingPatch(
+                            activeBinding,
+                            { timing: { ...activeBinding.timing, easing: e.target.value } },
+                            true
+                          )
+                        }
+                      >
+                        {EASING_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="select-field">
+                      <span>Direction</span>
+                      <select
+                        className="studio-select"
+                        aria-label="Motion direction"
+                        disabled={locked}
+                        value={activeBinding.timing.direction}
+                        onChange={(e) =>
+                          applyBindingPatch(
+                            activeBinding,
+                            {
+                              timing: {
+                                ...activeBinding.timing,
+                                direction: e.target.value as MotionBinding["timing"]["direction"],
+                              },
+                            },
+                            true
+                          )
+                        }
+                      >
+                        {DIRECTION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {/* Loop & Repeat Controls */}
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: "0.72rem",
+                        color: "#334155",
+                        cursor: locked ? "default" : "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label="Loop continuously"
+                        checked={isLooping}
+                        disabled={locked}
+                        onChange={(e) => handleToggleInfiniteLoop(e.target.checked)}
+                      />
+                      <span>Infinite Loop</span>
+                    </label>
+                    {!isLooping && (
+                      <div style={{ width: 92 }}>
+                        <ScrubbableNumberInput
+                          ariaLabel="Repeat count"
+                          prefix="×"
+                          value={
+                            typeof activeBinding.timing.iterations === "number"
+                              ? activeBinding.timing.iterations
+                              : 1
+                          }
+                          min={1}
+                          max={MAX_FINITE_ITERATIONS}
+                          step={1}
+                          shiftMultiplier={5}
+                          altMultiplier={1}
+                          compact
+                          disabled={locked}
+                          onScrubStart={() =>
+                            useEditorStore
+                              .getState()
+                              .beginTransaction("Adjust Motion Repeat", "inspector")
+                          }
+                          onChange={(val, isFinal) =>
+                            applyBindingPatch(
+                              activeBinding,
+                              {
+                                timing: {
+                                  ...activeBinding.timing,
+                                  iterations: Math.max(1, Math.round(val)),
+                                },
+                              },
+                              isFinal
+                            )
+                          }
+                          onScrubEnd={(committed) => {
+                            if (committed) {
+                              useEditorStore
+                                .getState()
+                                .commitTransaction("Adjust Motion Repeat", "inspector");
+                            } else {
+                              useEditorStore.getState().cancelTransaction();
+                            }
+                          }}
+                          onScrubCancel={() => useEditorStore.getState().cancelTransaction()}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <Suspense
+                  fallback={
+                    <div style={{ fontSize: "0.7rem", color: "#64748b", padding: "6px 0" }}>
+                      Loading Keyframe Timeline...
+                    </div>
+                  }
+                >
+                  <AdvancedKeyframeTimeline
+                    binding={activeBinding}
+                    targetId={targetId}
+                    targetType={targetType}
+                    locked={locked}
+                    onPatchBinding={(patch, record) => applyBindingPatch(activeBinding, patch, record)}
+                  />
+                </Suspense>
+              )}
 
               {/* Reset & Remove Actions */}
               <div style={{ display: "flex", gap: 6, paddingTop: 2 }}>

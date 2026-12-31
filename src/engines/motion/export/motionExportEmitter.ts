@@ -184,6 +184,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     };
 
     const vpItems = [];
+    const scrollItems = [];
     const loopEls = new Set();
     let hasContinuous = false;
 
@@ -201,6 +202,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
     for (const { it, el } of registered) {
       if (it.trig.type === "loop" || it.tim.iter === "infinite") { hasContinuous = true; loopEls.add(el); }
       if (it.trig.type === "onLoad" || it.trig.type === "loop") startById(it.id);
+      else if (it.trig.type === "scrollProgress") scrollItems.push({ it, el });
       else if (it.trig.type === "onEnterViewport" || it.trig.type === "onLeaveViewport") vpItems.push({ it, el });
       else if (it.trig.type === "onHover") {
         if (isTouch) {
@@ -236,6 +238,33 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       obs.forEach((el) => io.observe(el));
     } else {
       for (const v of vpItems) if (v.it.trig.type === "onEnterViewport") startById(v.it.id);
+    }
+
+    if (scrollItems.length > 0 && !reduced) {
+      let sRaf = null;
+      const updateScroll = () => {
+        sRaf = null;
+        const vh = window.innerHeight || 800;
+        for (const s of scrollItems) {
+          const mob = isMobile ? s.it.mob : null;
+          if (mob && mob.enabled === false) continue;
+          const intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
+          const r = s.el.getBoundingClientRect();
+          const rng = Array.isArray(s.it.trig.scrollRange) ? s.it.trig.scrollRange : [0.1, 0.85];
+          const p = K.computeScrollProgress(r.top, r.height, vh, rng[0], rng[1]);
+          ensureSaved(s.el);
+          const list = runsByEl.get(s.el) || [];
+          const ex = list.findIndex((x) => x.it.id === s.it.id);
+          const run = { it: s.it, tracks: s.it.tr, t0: 0, dur: s.it.tim.dur, del: 0, iter: 1, dir: s.it.tim.dir, fill: "both", int: intr, cont: false, pausedAt: 0, done: true, prog: s.it.tim.dir === "reverse" ? 1 - p : p };
+          if (ex >= 0) list[ex] = run; else list.push(run);
+          runsByEl.set(s.el, list);
+          renderEl(s.el);
+        }
+      };
+      const onScroll = () => { if (sRaf === null) sRaf = requestAnimationFrame(updateScroll); };
+      updateScroll();
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("resize", onScroll, { passive: true });
     }
 
     if (hasContinuous && !reduced) {

@@ -392,6 +392,7 @@ export function mountMotionRuntime(
 
   // Pass 2: Wire triggers & fire initial onLoad/loop bindings
   const viewportBindings: Array<{ binding: MotionBinding; trigger: MotionTriggerConfig; el: HTMLElement }> = [];
+  const scrollBindings: Array<{ binding: MotionBinding; trigger: MotionTriggerConfig; el: HTMLElement }> = [];
   const offscreenPauseEls = new Set<HTMLElement>();
 
   registeredEntries.forEach(({ binding, el }) => {
@@ -403,6 +404,8 @@ export function mountMotionRuntime(
     if (trigger.type === "onLoad" || trigger.type === "loop") {
       if (trigger.type === "loop") offscreenPauseEls.add(el);
       startBindingById(binding.id);
+    } else if (trigger.type === "scrollProgress") {
+      scrollBindings.push({ binding, trigger, el });
     } else if (trigger.type === "onEnterViewport" || trigger.type === "onLeaveViewport") {
       viewportBindings.push({ binding, trigger, el });
     } else if (trigger.type === "onHover") {
@@ -497,6 +500,76 @@ export function mountMotionRuntime(
         startBindingById(vb.binding.id);
       }
     }
+  }
+
+  // Passive scroll-progress scrub engine (ZERO scroll-jacking, reversible bidirectional scrubbing)
+  if (scrollBindings.length > 0 && !reducedMotion && typeof window !== "undefined") {
+    let scrollRafId: number | null = null;
+    const scrollContainer =
+      rootEl.closest<HTMLElement>(".studio-canvas-area, .canvas-stage, main") ?? null;
+
+    const updateScrollBindings = () => {
+      scrollRafId = null;
+      if (destroyed) return;
+      const vh = window.innerHeight || 800;
+      for (const sb of scrollBindings) {
+        const eff = resolveEffectiveBinding(sb.binding, device, reducedMotion);
+        if (!eff.enabled) continue;
+        const rect = sb.el.getBoundingClientRect();
+        const range = sb.trigger.scrollRange ?? [0.1, 0.85];
+        const prog = MOTION_CORE_KERNEL.computeScrollProgress(
+          rect.top,
+          rect.height,
+          vh,
+          range[0],
+          range[1]
+        );
+        ensureSaved(sb.el);
+        const list = runsByEl.get(sb.el) ?? [];
+        const existingIdx = list.findIndex((r) => r.binding.id === sb.binding.id);
+        const run: ActiveRun = {
+          binding: eff.effectiveBinding,
+          trigger: sb.trigger,
+          orderIndex: orderIndexById.get(sb.binding.id) ?? 0,
+          startTimeMs: 0,
+          durationMs: Math.max(1, eff.durationMs),
+          delayMs: 0,
+          iterations: 1,
+          direction: sb.binding.timing.direction,
+          fillMode: "both",
+          intensityScale: eff.intensityScale,
+          pausedAtMs: 0,
+          completed: true,
+          isContinuous: false,
+          progress: sb.binding.timing.direction === "reverse" ? 1 - prog : prog,
+        };
+        if (existingIdx >= 0) list[existingIdx] = run;
+        else list.push(run);
+        runsByEl.set(sb.el, list);
+        renderElementNow(sb.el);
+      }
+    };
+
+    const onScrollPassive = () => {
+      if (scrollRafId === null && !destroyed) {
+        scrollRafId = window.requestAnimationFrame(updateScrollBindings);
+      }
+    };
+
+    updateScrollBindings();
+    window.addEventListener("scroll", onScrollPassive, { passive: true });
+    window.addEventListener("resize", onScrollPassive, { passive: true });
+    if (scrollContainer) {
+      scrollContainer.addEventListener("scroll", onScrollPassive, { passive: true });
+    }
+    cleanups.push(() => {
+      if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
+      window.removeEventListener("scroll", onScrollPassive);
+      window.removeEventListener("resize", onScrollPassive);
+      if (scrollContainer) {
+        scrollContainer.removeEventListener("scroll", onScrollPassive);
+      }
+    });
   }
 
   return {

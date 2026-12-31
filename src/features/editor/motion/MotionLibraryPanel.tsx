@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { mergeLegacyAnimationsWithMotionSlice } from "@/domain/motion/legacyBridge";
+import { resolveCssEasing } from "@/domain/motion/schema";
 import type {
   MotionDesignCollection,
   MotionPresetDefinition,
@@ -12,6 +13,7 @@ import {
   MOTION_COLLECTIONS,
   SECTION_MOTION_CATEGORIES,
 } from "@/engines/motion/registry/presets";
+import { MOTION_CORE_KERNEL } from "@/engines/motion/runtime/sharedMotionKernel";
 import { getSectionDisplayName } from "@/features/editor/sectionManager";
 import { useEditorStore, type MotionLibraryTargetFilter } from "@/stores/editorStore";
 import "./motion-library.css";
@@ -190,8 +192,12 @@ export default function MotionLibraryPanel() {
     "all"
   );
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [touchPreviewId, setTouchPreviewId] = useState<string | null>(null);
-  const touchPreviewTimerRef = useRef<number | null>(null);
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const previewTimerRef = useRef<number | null>(null);
+  const actorRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const visibleCardsRef = useRef<Set<string>>(new Set());
 
   const targetFilter = useEditorStore((s) => s.motionLibraryTargetFilter);
   const setTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
@@ -208,12 +214,118 @@ export default function MotionLibraryPanel() {
 
   useEffect(() => {
     return () => {
-      if (touchPreviewTimerRef.current) {
-        window.clearTimeout(touchPreviewTimerRef.current);
+      if (previewTimerRef.current) {
+        window.clearTimeout(previewTimerRef.current);
       }
       setDraggingMotionPreset(null);
     };
   }, [setDraggingMotionPreset]);
+
+  // Single shared IntersectionObserver so off-screen thumbnail previews pause immediately
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const en of entries) {
+          const pid = (en.target as HTMLElement).dataset.motionPresetId;
+          if (!pid) continue;
+          if (en.isIntersecting) {
+            visibleCardsRef.current.add(pid);
+          } else {
+            visibleCardsRef.current.delete(pid);
+            setActivePreviewId((cur) => (cur === pid ? null : cur));
+          }
+        }
+      },
+      { threshold: 0.1 }
+    );
+    cardRefs.current.forEach((node) => io.observe(node));
+    return () => io.disconnect();
+  }, [targetFilter, sectionCategoryFilter, collectionFilter, query]);
+
+  // Actual shared MOTION_CORE_KERNEL playback for ONLY the single hovered/focused/previewed card (0 idle loops, 0 GIFs)
+  useEffect(() => {
+    if (!activePreviewId) return;
+    const preset = getMotionPresetById(activePreviewId);
+    const actor = actorRefs.current.get(activePreviewId);
+    if (!preset || !actor) return;
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const saved = MOTION_CORE_KERNEL.captureInlineStyles(actor);
+    const isLoop =
+      preset.defaultTrigger.type === "loop" || preset.defaultTiming.iterations === "infinite";
+    const durMs = prefersReduced
+      ? 180
+      : isLoop
+        ? Math.min(1800, preset.defaultTiming.durationMs)
+        : Math.min(1000, preset.defaultTiming.durationMs);
+    const defaultEasingCss = resolveCssEasing(preset.defaultTiming.easing);
+    const kernelTracks = prefersReduced
+      ? [
+          {
+            property: "opacity" as const,
+            keyframes: [
+              [0, 20, ""],
+              [1, 100, ""],
+            ] as Array<[number, number | string, string]>,
+          },
+        ]
+      : preset.defaultTracks.map((t) => ({
+          property: t.property,
+          keyframes: t.keyframes.map(
+            (kf) =>
+              [kf.offset, kf.value, kf.easing ? resolveCssEasing(kf.easing) : ""] as [
+                number,
+                number | string,
+                string,
+              ]
+          ),
+        }));
+
+    const startTime = typeof performance !== "undefined" ? performance.now() : Date.now();
+    let rafId: number | null = null;
+    let cancelled = false;
+
+    const step = (now: number) => {
+      if (cancelled) return;
+      const { progress, finished } = MOTION_CORE_KERNEL.resolveProgress(
+        now - startTime,
+        durMs,
+        0,
+        isLoop && !prefersReduced ? "infinite" : 1,
+        preset.defaultTiming.direction
+      );
+      const composed = MOTION_CORE_KERNEL.composeRuns([
+        {
+          bindingId: preset.id,
+          triggerType: preset.defaultTrigger.type,
+          priority: 0,
+          orderIndex: 0,
+          progress,
+          defaultEasingCss,
+          intensityScale: 0.45,
+          transformOrigin: preset.defaultTiming.transformOrigin,
+          tracks: kernelTracks,
+        },
+      ]);
+      MOTION_CORE_KERNEL.applyComposedStyles(actor, composed, saved);
+      if (!finished) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+
+    step(startTime);
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      MOTION_CORE_KERNEL.restoreInlineStyles(actor, saved);
+    };
+  }, [activePreviewId, previewNonce]);
 
   const selectedSection = useMemo(
     () => sections.find((sec) => sec.id === selectedSectionId) ?? null,
@@ -263,17 +375,15 @@ export default function MotionLibraryPanel() {
       });
   }, [recentMotionPresetIds, query, targetFilter]);
 
-  const triggerTouchPreview = (presetId: string) => {
-    if (touchPreviewTimerRef.current) {
-      window.clearTimeout(touchPreviewTimerRef.current);
+  const triggerExplicitPreview = (presetId: string) => {
+    if (previewTimerRef.current) {
+      window.clearTimeout(previewTimerRef.current);
     }
-    setTouchPreviewId(null);
-    window.requestAnimationFrame(() => {
-      setTouchPreviewId(presetId);
-      touchPreviewTimerRef.current = window.setTimeout(() => {
-        setTouchPreviewId(null);
-      }, 1400);
-    });
+    setActivePreviewId(presetId);
+    setPreviewNonce((n) => n + 1);
+    previewTimerRef.current = window.setTimeout(() => {
+      setActivePreviewId((cur) => (cur === presetId ? null : cur));
+    }, 1800);
   };
 
   const handleApplyPreset = (preset: MotionPresetDefinition) => {
@@ -572,14 +682,19 @@ export default function MotionLibraryPanel() {
               const isApplied = appliedPresetIds.has(preset.id);
               const isIncompatible =
                 activeTargetKind !== null && activeTargetKind !== preset.targetType;
-              const isPreviewing = touchPreviewId === preset.id;
+              const isPreviewing = activePreviewId === preset.id;
               return (
                 <div
                   key={preset.id}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(preset.id, node);
+                    else cardRefs.current.delete(preset.id);
+                  }}
                   role="button"
                   tabIndex={0}
                   data-motion-preset-id={preset.id}
                   data-motion-target-type={preset.targetType}
+                  data-motion-previewing={isPreviewing ? "true" : "false"}
                   draggable
                   aria-label={`${preset.name} (${preset.targetType} motion)`}
                   title={
@@ -596,7 +711,25 @@ export default function MotionLibraryPanel() {
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  onDragStart={(e) => handleCardDragStart(e, preset)}
+                  onMouseEnter={() => {
+                    if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+                    setActivePreviewId(preset.id);
+                    setPreviewNonce((n) => n + 1);
+                  }}
+                  onMouseLeave={() => {
+                    setActivePreviewId((cur) => (cur === preset.id ? null : cur));
+                  }}
+                  onFocus={() => {
+                    setActivePreviewId(preset.id);
+                    setPreviewNonce((n) => n + 1);
+                  }}
+                  onBlur={() => {
+                    setActivePreviewId((cur) => (cur === preset.id ? null : cur));
+                  }}
+                  onDragStart={(e) => {
+                    setActivePreviewId(null);
+                    handleCardDragStart(e, preset);
+                  }}
                   onDragEnd={handleCardDragEnd}
                   onClick={() => handleApplyPreset(preset)}
                   onKeyDown={(e) => {
@@ -613,7 +746,7 @@ export default function MotionLibraryPanel() {
                     title={`Preview ${preset.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      triggerTouchPreview(preset.id);
+                      triggerExplicitPreview(preset.id);
                     }}
                   >
                     ▶
@@ -626,7 +759,16 @@ export default function MotionLibraryPanel() {
                     >
                       {preset.targetType === "section" ? "Sec" : "Comp"}
                     </span>
-                    {renderPresetStageActor(preset)}
+                    <div
+                      ref={(node) => {
+                        if (node) actorRefs.current.set(preset.id, node);
+                        else actorRefs.current.delete(preset.id);
+                      }}
+                      data-motion-stage-actor={preset.id}
+                      style={{ display: "grid", placeItems: "center" }}
+                    >
+                      {renderPresetStageActor(preset)}
+                    </div>
                   </div>
                   <div className="pf-motion-card-foot">
                     <span className="pf-motion-card-title">{preset.name}</span>

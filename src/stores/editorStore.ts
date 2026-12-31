@@ -111,6 +111,13 @@ export interface MotionPreviewRequest {
   nonce: number;
 }
 
+export interface MotionScrubRequest {
+  targetId: string;
+  targetType: "component" | "section";
+  bindingId: string;
+  timeMs: number;
+}
+
 export interface PendingMotionConflict {
   targetId: string;
   targetType: "component" | "section";
@@ -281,7 +288,9 @@ export interface EditorStoreState {
   continuousMotionPaused: boolean;
   draggingMotionPreset: DraggingMotionPayload | null;
   motionPreviewRequest: MotionPreviewRequest | null;
+  motionScrubRequest: MotionScrubRequest | null;
   pendingMotionConflict: PendingMotionConflict | null;
+  copiedMotions: MotionBinding[] | null;
   recentMotionPresetIds: string[];
   motionLibraryTargetFilter: MotionLibraryTargetFilter;
   isEmbed: boolean;
@@ -388,10 +397,22 @@ export interface EditorStoreState {
     preview?: boolean;
   }) => "applied" | "conflict" | "locked" | "invalid";
   resolvePendingMotionConflict: (choice: "stack" | "replace" | "cancel") => void;
+  reorderMotionBinding: (targetId: string, bindingId: string, delta: -1 | 1) => boolean;
+  duplicateMotionBinding: (bindingId: string, fallbackBinding?: MotionBinding | null) => MotionBinding | null;
+  copyMotionBinding: (bindingId: string, fallbackBinding?: MotionBinding | null) => boolean;
+  copyMotionsForTarget: (targetId: string, fallbackBindings?: MotionBinding[]) => boolean;
+  pasteMotionsToTarget: (params: {
+    targetId: string;
+    targetType: "component" | "section";
+    existingLegacyBinding?: MotionBinding | null;
+    targetLabel?: string;
+  }) => "applied" | "conflict" | "locked" | "empty" | "invalid";
   setContinuousMotionPaused: (paused: boolean) => void;
   setDraggingMotionPreset: (payload: DraggingMotionPayload | null) => void;
   requestMotionPreview: (req: Omit<MotionPreviewRequest, "nonce">) => void;
   clearMotionPreview: () => void;
+  setMotionScrubRequest: (req: MotionScrubRequest | null) => void;
+  clearMotionScrub: () => void;
   setMotionLibraryTargetFilter: (filter: MotionLibraryTargetFilter) => void;
   recordRecentMotionPreset: (presetId: string) => void;
 
@@ -477,7 +498,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   continuousMotionPaused: false,
   draggingMotionPreset: null,
   motionPreviewRequest: null,
+  motionScrubRequest: null,
   pendingMotionConflict: null,
+  copiedMotions: null,
   recentMotionPresetIds: loadRecentMotions(),
   motionLibraryTargetFilter: "all",
   isEmbed: false,
@@ -1551,11 +1574,194 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     });
   },
 
+  reorderMotionBinding: (targetId, bindingId, delta) => {
+    const s = get();
+    const targetType = s.sections.some((sec) => sec.id === targetId) ? "section" : "component";
+    if (isTargetLockedInState(s, targetId, targetType)) return false;
+
+    const matchingIndices: number[] = [];
+    s.motions.bindings.forEach((b, idx) => {
+      if (b.targetId === targetId) matchingIndices.push(idx);
+    });
+    const pos = matchingIndices.findIndex((i) => s.motions.bindings[i].id === bindingId);
+    const swapPos = pos + delta;
+    if (pos < 0 || swapPos < 0 || swapPos >= matchingIndices.length) return false;
+
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    const nextBindings = [...s.motions.bindings];
+    const idxA = matchingIndices[pos];
+    const idxB = matchingIndices[swapPos];
+    const tmp = nextBindings[idxA];
+    nextBindings[idxA] = nextBindings[idxB];
+    nextBindings[idxB] = tmp;
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory("Reorder Motion", "inspector");
+    return true;
+  },
+
+  duplicateMotionBinding: (bindingId, fallbackBinding = null) => {
+    const s = get();
+    const idx = s.motions.bindings.findIndex((b) => b.id === bindingId);
+    const source = idx >= 0 ? s.motions.bindings[idx] : fallbackBinding;
+    if (!source) return null;
+    const targetType = source.targetType === "section" ? "section" : "component";
+    if (isTargetLockedInState(s, source.targetId, targetType)) return null;
+    if (s.motions.bindings.length >= MAX_MOTION_BINDINGS) return null;
+
+    const existingIds = new Set(s.motions.bindings.map((b) => b.id));
+    let newId = `mot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    while (existingIds.has(newId)) newId = `${newId}x`;
+
+    const baseLabel = (source.label || source.presetId || "Motion").replace(/\s*\(Copy\)$/i, "").trim();
+    const copy: MotionBinding = {
+      ...deepClone(source),
+      id: newId,
+      label: `${baseLabel} (Copy)`.slice(0, 110),
+    };
+    const parsed = MotionBindingSchema.safeParse(copy);
+    if (!parsed.success) return null;
+
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+    const stripped = stripLegacyAnimForTarget(s.elementOverrides, source.targetId);
+    const nextBindings = [...s.motions.bindings];
+    if (idx >= 0) {
+      nextBindings.splice(idx + 1, 0, deepClone(parsed.data));
+    } else {
+      // Materialize legacy source + insert copy cleanly in 1 atomic Undo step
+      const srcCopy: MotionBinding = {
+        ...deepClone(source),
+        id: `mot_${Date.now().toString(36)}_orig`,
+      };
+      if (MotionBindingSchema.safeParse(srcCopy).success && nextBindings.length + 2 <= MAX_MOTION_BINDINGS) {
+        nextBindings.push(srcCopy, deepClone(parsed.data));
+      } else {
+        nextBindings.push(deepClone(parsed.data));
+      }
+    }
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory("Duplicate Motion", "inspector");
+    return parsed.data;
+  },
+
+  copyMotionBinding: (bindingId, fallbackBinding = null) => {
+    const s = get();
+    const found = s.motions.bindings.find((b) => b.id === bindingId) ?? fallbackBinding;
+    if (!found) return false;
+    set({ copiedMotions: [deepClone(found)] });
+    return true;
+  },
+
+  copyMotionsForTarget: (targetId, fallbackBindings) => {
+    const s = get();
+    const canonical = s.motions.bindings.filter((b) => b.targetId === targetId);
+    const list = canonical.length > 0 ? canonical : (fallbackBindings ?? []);
+    if (list.length === 0) return false;
+    set({ copiedMotions: deepClone(list) });
+    return true;
+  },
+
+  pasteMotionsToTarget: ({
+    targetId,
+    targetType,
+    existingLegacyBinding = null,
+    targetLabel,
+  }) => {
+    const s = get();
+    if (!s.copiedMotions || s.copiedMotions.length === 0) return "empty";
+    if (isTargetLockedInState(s, targetId, targetType)) return "locked";
+
+    const existingIds = new Set(s.motions.bindings.map((b) => b.id));
+    const idRemap = new Map<string, string>();
+    const stamp = Date.now().toString(36);
+    s.copiedMotions.forEach((orig, i) => {
+      let cid = `mot_${stamp}_p${i}_${Math.random().toString(36).slice(2, 5)}`;
+      while (existingIds.has(cid)) cid = `${cid}x`;
+      existingIds.add(cid);
+      idRemap.set(orig.id, cid);
+    });
+
+    const remapped: MotionBinding[] = [];
+    for (const orig of s.copiedMotions) {
+      const next: MotionBinding = {
+        ...deepClone(orig),
+        id: idRemap.get(orig.id)!,
+        targetId,
+        targetType,
+      };
+      if (next.trigger.type === "afterMotion" && next.trigger.afterMotionId) {
+        const mappedDep = idRemap.get(next.trigger.afterMotionId);
+        if (mappedDep) {
+          next.trigger = { ...next.trigger, afterMotionId: mappedDep };
+        } else {
+          next.trigger = { type: "onEnterViewport", threshold: 0.15, once: true };
+        }
+      }
+      const parsed = MotionBindingSchema.safeParse(next);
+      if (parsed.success) remapped.push(parsed.data);
+    }
+
+    if (remapped.length === 0) return "invalid";
+
+    // Single copied motion goes through full conflict-aware flow
+    if (remapped.length === 1) {
+      return get().applyMotionBindingToTarget({
+        targetId,
+        targetType,
+        candidate: remapped[0],
+        existingLegacyBinding,
+        targetLabel,
+        resolution: "check",
+        selectTarget: false,
+        preview: true,
+      });
+    }
+
+    if (s.motions.bindings.length + remapped.length > MAX_MOTION_BINDINGS) return "invalid";
+    if (!s.lastCommittedDoc) s.recordHistory("Baseline", "system");
+
+    const stripped = stripLegacyAnimForTarget(s.elementOverrides, targetId);
+    const nextBindings = [...s.motions.bindings];
+    const hasCanonicalForTarget = nextBindings.some((b) => b.targetId === targetId);
+    if (!hasCanonicalForTarget && existingLegacyBinding && nextBindings.length + remapped.length < MAX_MOTION_BINDINGS) {
+      const parsedLegacy = MotionBindingSchema.safeParse(existingLegacyBinding);
+      if (parsedLegacy.success) nextBindings.push(deepClone(parsedLegacy.data));
+    }
+    nextBindings.push(...remapped);
+
+    set({
+      motions: { version: s.motions.version, bindings: nextBindings },
+      ...(stripped.changed ? { elementOverrides: stripped.next } : {}),
+      pendingMotionConflict: null,
+      syncStatus: s.syncStatus === "saving" ? "saving" : "dirty",
+    });
+    get().recordHistory("Paste Motions", "inspector");
+    get().requestMotionPreview({ targetId, targetType });
+    return "applied";
+  },
+
   setContinuousMotionPaused: (continuousMotionPaused) => set({ continuousMotionPaused }),
   setDraggingMotionPreset: (draggingMotionPreset) => set({ draggingMotionPreset }),
   requestMotionPreview: (req) =>
-    set({ motionPreviewRequest: { ...req, nonce: Date.now() + Math.random() } }),
+    set({
+      motionScrubRequest: null,
+      motionPreviewRequest: { ...req, nonce: Date.now() + Math.random() },
+    }),
   clearMotionPreview: () => set({ motionPreviewRequest: null }),
+  setMotionScrubRequest: (motionScrubRequest) =>
+    set({
+      motionPreviewRequest: null,
+      motionScrubRequest,
+    }),
+  clearMotionScrub: () => set({ motionScrubRequest: null }),
   setMotionLibraryTargetFilter: (motionLibraryTargetFilter) => set({ motionLibraryTargetFilter }),
   recordRecentMotionPreset: (presetId) => {
     if (!presetId) return;
@@ -1780,6 +1986,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...nextSel,
         pendingMotionConflict: null,
         motionPreviewRequest: null,
+        motionScrubRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1797,6 +2004,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...nextSel,
         pendingMotionConflict: null,
         motionPreviewRequest: null,
+        motionScrubRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1814,6 +2022,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...nextSel,
         pendingMotionConflict: null,
         motionPreviewRequest: null,
+        motionScrubRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),
@@ -1829,6 +2038,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...nextSel,
         pendingMotionConflict: null,
         motionPreviewRequest: null,
+        motionScrubRequest: null,
         ...(!s.activeTransaction ? { lastCommittedSelection: nextSel } : {}),
       };
     }),

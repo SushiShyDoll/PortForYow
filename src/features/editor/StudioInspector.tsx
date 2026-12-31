@@ -85,6 +85,8 @@ export function StudioInspector({
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
   const motions = useEditorStore((s) => s.motions);
   const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
+  const copiedMotions = useEditorStore((s) => s.copiedMotions);
+  const pasteMotionsToTarget = useEditorStore((s) => s.pasteMotionsToTarget);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
@@ -1108,17 +1110,36 @@ export function StudioInspector({
                       <label className="control-label" style={{ margin: 0 }}>
                         Motion
                       </label>
-                      <button
-                        type="button"
-                        className="btn-tiny"
-                        disabled={anyLocked}
-                        onClick={() => {
-                          setMotionLibraryTargetFilter("component");
-                          setActiveDrawerPanel("animate");
-                        }}
-                      >
-                        + Add Animation
-                      </button>
+                      <div style={{ display: "inline-flex", gap: 4 }}>
+                        {copiedMotions && copiedMotions.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn-tiny"
+                            aria-label="Paste motions"
+                            disabled={anyLocked}
+                            onClick={() =>
+                              pasteMotionsToTarget({
+                                targetId: primaryElId,
+                                targetType: "component",
+                                targetLabel: primaryElId,
+                              })
+                            }
+                          >
+                            Paste ({copiedMotions.length})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-tiny"
+                          disabled={anyLocked}
+                          onClick={() => {
+                            setMotionLibraryTargetFilter("component");
+                            setActiveDrawerPanel("animate");
+                          }}
+                        >
+                          + Add Animation
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1807,17 +1828,36 @@ export function StudioInspector({
                           <label className="control-label" style={{ margin: 0 }}>
                             Section Motion
                           </label>
-                          <button
-                            type="button"
-                            className="btn-tiny"
-                            disabled={secAdv.locked}
-                            onClick={() => {
-                              setMotionLibraryTargetFilter("section");
-                              setActiveDrawerPanel("animate");
-                            }}
-                          >
-                            + Add Animation
-                          </button>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            {copiedMotions && copiedMotions.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn-tiny"
+                                aria-label="Paste motions"
+                                disabled={secAdv.locked}
+                                onClick={() =>
+                                  pasteMotionsToTarget({
+                                    targetId: secId,
+                                    targetType: "section",
+                                    targetLabel: secDisplayName,
+                                  })
+                                }
+                              >
+                                Paste ({copiedMotions.length})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-tiny"
+                              disabled={secAdv.locked}
+                              onClick={() => {
+                                setMotionLibraryTargetFilter("section");
+                                setActiveDrawerPanel("animate");
+                              }}
+                            >
+                              + Add Animation
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
