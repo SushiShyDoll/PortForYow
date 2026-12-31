@@ -1,4 +1,5 @@
 import type { MeyuPose } from "@/components/common/MeyuMascot";
+import { TemplateRegistry } from "@/domain/registry/templateRegistry";
 import {
   executeEditorCommands,
   type EditorCommand,
@@ -40,24 +41,8 @@ const SECTION_ALIASES: { type: string; label: string; patterns: RegExp[] }[] = [
   { type: "contact", label: "Contact Me", patterns: [/\bcontact\b/i, /\bfooter\b/i, /\bget\s+in\s+touch\b/i] },
 ];
 
-/** All 15 portfolio architectures mapped to their authoritative TemplateId. */
-const ARCH_TO_TEMPLATE: Record<string, TemplateId> = {
-  "terminal-cli": "terminal-cli",
-  "brutal-zine": "neo-brutal-zine",
-  "zen-minimal": "wabi-sabi-zen",
-  "polaroid-board": "polaroid-studio",
-  "cyber-hud": "cyber-hud",
-  "gallery-deck": "kinetic-gallery",
-  "retro-os": "retro-os",
-  broadsheet: "editorial-broadsheet",
-  "liquid-glass": "liquid-glass",
-  editorial: "noir-editorial",
-  "swiss-index": "swiss-index",
-  sidebar: "sidebar-command",
-  bento: "bento-hub",
-  masonry: "masonry-wall",
-  "dual-split": "dual-craft",
-};
+/** All 15 portfolio architectures derived dynamically from canonical TemplateRegistry. */
+const ARCH_TO_TEMPLATE: Record<string, TemplateId> = TemplateRegistry.getArchToTemplateMap();
 
 const NAMED_COLORS: Record<string, string> = {
   teal: "#4E7276",

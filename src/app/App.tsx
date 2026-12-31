@@ -21,9 +21,9 @@ const StudioPage = lazy(() =>
 
 function RouteLoadingFallback() {
   return (
-    <main className="pf-foundation-shell">
+    <div className="pf-foundation-shell" role="status" aria-live="polite">
       <p className="pf-foundation-kicker">Loading PortForYow…</p>
-    </main>
+    </div>
   );
 }
 

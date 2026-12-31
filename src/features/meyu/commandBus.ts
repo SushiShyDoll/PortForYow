@@ -65,7 +65,18 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
   const receipts: string[] = [];
   let mutated = false;
 
-  for (const cmd of commands) {
+  // Wrap multi-command document mutations in a single atomic transaction so
+  // one Meyu prompt produces exactly one undoable step (while excluding undo/redo).
+  const hasDocMutations = commands.some(
+    (c) => c.type !== "undo" && c.type !== "redo" && c.type !== "set_device" && c.type !== "set_edit_mode"
+  );
+  const openedBatchTx = hasDocMutations && !store.activeTransaction;
+  if (openedBatchTx) {
+    store.beginTransaction("Meyu AI Edit", "ai");
+  }
+
+  try {
+    for (const cmd of commands) {
     switch (cmd.type) {
       case "undo": {
         if (store.undo()) {
@@ -157,8 +168,7 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
       }
       case "delete_section_by_id": {
         const target = useEditorStore.getState().sections.find((s) => s.id === cmd.id);
-        if (target) {
-          store.deleteSection(cmd.id);
+        if (target && !target.data?.locked && store.deleteSection(cmd.id)) {
           receipts.push(`Deleted selected ${target.type} section`);
           mutated = true;
         }
@@ -166,15 +176,11 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
       }
       case "delete_sections_by_type": {
         const before = useEditorStore.getState().sections;
-        const remaining = before.filter((s) => s.type !== cmd.sectionType);
-        if (remaining.length < before.length) {
-          useEditorStore.setState((s) => ({
-            sections: remaining,
-            selectedSectionId: remaining.some((x) => x.id === s.selectedSectionId)
-              ? s.selectedSectionId
-              : (remaining[0]?.id ?? null),
-          }));
-          store.recordHistory();
+        const targets = before.filter((s) => s.type === cmd.sectionType && !s.data?.locked);
+        if (targets.length > 0) {
+          for (const target of targets) {
+            store.deleteSection(target.id);
+          }
           receipts.push(`Removed ${cmd.label || cmd.sectionType}`);
           mutated = true;
         }
@@ -184,18 +190,25 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
         const secs = useEditorStore.getState().sections;
         if (secs.length > 0) {
           const target = cmd.edge === "first" ? secs[0] : secs[secs.length - 1];
-          store.deleteSection(target.id);
-          receipts.push(`Deleted ${target.type} section`);
-          mutated = true;
+          if (!target.data?.locked && store.deleteSection(target.id)) {
+            receipts.push(`Deleted ${target.type} section`);
+            mutated = true;
+          }
         }
         break;
       }
       case "delete_free_elements": {
-        const count = useEditorStore.getState().freeElements.length;
-        if (count > 0) {
-          useEditorStore.setState({ freeElements: [], selectedElementIds: [] });
-          store.recordHistory();
-          receipts.push(`Removed ${count} freeform element(s)`);
+        const curState = useEditorStore.getState();
+        const devOverrides = curState.elementOverrides[curState.device] ?? {};
+        const removable = curState.freeElements.filter((f) => !devOverrides[f.id]?.locked);
+        if (removable.length > 0) {
+          const removeIds = new Set(removable.map((f) => f.id));
+          useEditorStore.setState((cur) => ({
+            freeElements: cur.freeElements.filter((f) => !removeIds.has(f.id)),
+            selectedElementIds: cur.selectedElementIds.filter((id) => !removeIds.has(id)),
+          }));
+          store.recordHistory("Delete Free Elements", "ai");
+          receipts.push(`Removed ${removable.length} freeform element(s)`);
           mutated = true;
         }
         break;
@@ -203,7 +216,7 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
       case "move_section": {
         const secs = [...useEditorStore.getState().sections];
         const idx = secs.findIndex((s) => s.type === cmd.sectionType);
-        if (idx >= 0) {
+        if (idx >= 0 && !secs[idx].data?.locked) {
           const [item] = secs.splice(idx, 1);
           if (cmd.position === "top") {
             const hasNav = secs[0]?.type === "navbar" || secs[0]?.type === "pill-nav";
@@ -212,7 +225,7 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
             secs.push(item);
           }
           useEditorStore.setState({ sections: secs });
-          store.recordHistory();
+          store.recordHistory("Move Section", "ai");
           receipts.push(`Moved ${cmd.sectionType} to ${cmd.position}`);
           mutated = true;
         }
@@ -221,13 +234,13 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
       case "move_section_relative": {
         const secs = [...useEditorStore.getState().sections];
         const idxA = secs.findIndex((s) => s.type === cmd.sectionType);
-        if (idxA >= 0) {
+        if (idxA >= 0 && !secs[idxA].data?.locked) {
           const [item] = secs.splice(idxA, 1);
           const idxB = secs.findIndex((s) => s.type === cmd.anchorType);
           if (idxB >= 0) {
             secs.splice(cmd.placement === "after" ? idxB + 1 : idxB, 0, item);
             useEditorStore.setState({ sections: secs });
-            store.recordHistory();
+            store.recordHistory("Move Section", "ai");
             receipts.push(`Moved ${cmd.sectionType} ${cmd.placement} ${cmd.anchorType}`);
             mutated = true;
           }
@@ -482,6 +495,11 @@ export function executeEditorCommands(commands: EditorCommand[]): CommandExecuti
         }
         break;
       }
+    }
+    }
+  } finally {
+    if (openedBatchTx) {
+      useEditorStore.getState().commitTransaction("Meyu AI Edit", "ai");
     }
   }
 

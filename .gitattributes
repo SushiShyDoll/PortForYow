@@ -1,0 +1,2 @@
+# Enforce LF line endings for Node CLI scripts with shebangs (prevents Windows CRLF Vitest/Node parse failures)
+scripts/*.mjs text eol=lf

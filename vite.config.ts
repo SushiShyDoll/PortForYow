@@ -15,7 +15,14 @@ export default defineConfig({
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           supabase: ["@supabase/supabase-js"],
-          state: ["zustand"],
+          state: ["zustand", "immer"],
+          validation: ["zod"],
+          "motion-core": [
+            "./src/domain/motion/types.ts",
+            "./src/domain/motion/schema.ts",
+            "./src/domain/motion/lifecycle.ts",
+            "./src/domain/motion/conflicts.ts",
+          ],
         },
       },
     },

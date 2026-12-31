@@ -1,0 +1,28 @@
+{
+  "rules": [
+    {
+      "id": "portforyow-staging-direct-uploads-and-private-reads",
+      "allowed": {
+        "origins": [
+          "http://localhost:5173",
+          "http://127.0.0.1:5173",
+          "http://127.0.0.1:8787",
+          "https://portforyow-app-staging.portforyow.workers.dev"
+        ],
+        "methods": [
+          "GET",
+          "PUT",
+          "HEAD"
+        ],
+        "headers": [
+          "Content-Type",
+          "Content-Length"
+        ]
+      },
+      "exposeHeaders": [
+        "ETag"
+      ],
+      "maxAgeSeconds": 600
+    }
+  ]
+}

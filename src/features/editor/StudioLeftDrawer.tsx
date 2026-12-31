@@ -1,7 +1,8 @@
-import { useState, type DragEvent } from "react";
+import { lazy, Suspense, useState, type DragEvent } from "react";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
+import { ComponentRegistry } from "@/domain/registry/componentRegistry";
+import { TemplateRegistry } from "@/domain/registry/templateRegistry";
 import {
-  ANIMATION_PRESETS,
   APP_ICON_LIST,
   resolveAppIconVisual,
   type IconColorMode,
@@ -10,121 +11,13 @@ import {
 import { buildTemplateMiniGraphic } from "@/features/editor/templatePreviewGraphic";
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { FONT_CATALOG, PALETTES } from "@/features/portfolios/palettes";
-import { TEMPLATE_CATALOG } from "@/features/portfolios/templateRegistry";
 import { useEditorStore, type DrawerPanel } from "@/stores/editorStore";
 import type { PaletteKey, PortfolioTemplate } from "@/types/template";
 
-interface SectionCatalogItem {
-  type: string;
-  icon: string;
-  name: string;
-  desc: string;
-  splitPreset?: [string, string, number, number];
-}
+const MotionLibraryPanel = lazy(() => import("@/features/editor/motion/MotionLibraryPanel"));
 
-interface SectionCategory {
-  id: string;
-  dot: string;
-  label: string;
-  defaultOpen?: boolean;
-  items: SectionCatalogItem[];
-}
-
-const SECTION_CATEGORIES: SectionCategory[] = [
-  {
-    id: "navbar",
-    dot: "☰",
-    label: "Navbar",
-    defaultOpen: true,
-    items: [
-      { type: "navbar", icon: "☰", name: "Box Navbar", desc: "Full-width bar, monogram, links & theme switch" },
-      { type: "pill-nav", icon: "⬭", name: "Floating Pill Navbar", desc: "Centered avatar pill nav & raised contact CTA" },
-      { type: "blank-navbar", icon: "▭", name: "Blank Navbar", desc: "Minimal empty top bar — customize brand, links & CTA" },
-    ],
-  },
-  {
-    id: "heroes",
-    dot: "✦",
-    label: "Heroes & Headers",
-    items: [
-      { type: "blank-hero", icon: "□", name: "Blank Hero Canvas", desc: "Empty tall hero wireframe — add text, photos & buttons" },
-      { type: "terminal-hero", icon: ">_", name: "Terminal CLI Shell", desc: "Interactive Unix prompt, phosphor tabs & bio" },
-      { type: "brutal-hero", icon: "■", name: "Neo-Brutalist Zine Hero", desc: "Chunky sticker ribbon, bold offset cards & portrait" },
-      { type: "zen-hero", icon: "間", name: "Wabi-Sabi Zen Spread", desc: "Vertical marginalia, hanko stamp & light studies" },
-      { type: "cyber-hero", icon: "◈", name: "Cyber-Grid Telemetry HUD", desc: "Coordinate brackets, vector specs & dossier" },
-      { type: "deck-hero", icon: "⧉", name: "Card-Deck Gallery Hero", desc: "Split intro, tilted photo deck & logo strip" },
-      { type: "bento", icon: "⊞", name: "Bento Grid Dashboard", desc: "Modular asymmetric profile & stat tiles" },
-      { type: "dual-hero", icon: "◧", name: "50/50 Dual Split Hero", desc: "Contrast two crafts (e.g. Design + Code)" },
-      { type: "broadsheet-hero", icon: "📰", name: "Broadsheet Masthead", desc: "Newspaper masthead & editorial columns" },
-      { type: "hero", icon: "✦", name: "Portrait Hero", desc: "Centered/split portrait & typewriter pill" },
-    ],
-  },
-  {
-    id: "projects",
-    dot: "▣",
-    label: "Projects & Galleries",
-    items: [
-      { type: "polaroid-board", icon: "◫", name: "Polaroid Scrapbook Desk", desc: "Tilted photo prints, masking tape & handwritten notes" },
-      { type: "projects", icon: "▣", name: "Project Showcase Cards", desc: "Case study grid with status badges & tags" },
-      { type: "masonry", icon: "▦", name: "Masonry Visual Wall", desc: "Staggered gallery for design, 3D & photography" },
-      { type: "index-table", icon: "▤", name: "Swiss Archive Directory", desc: "Filterable typographic project index table" },
-      { type: "os-desktop", icon: "❖", name: "Retro OS Desktop", desc: "Classic menu bar & windowed portfolio folders" },
-    ],
-  },
-  {
-    id: "about",
-    dot: "●",
-    label: "About & Experience",
-    items: [
-      { type: "about", icon: "●", name: "About & Story", desc: "Editorial portrait, narrative bio & pull quote" },
-      { type: "experience", icon: "⏱", name: "Experience Timeline", desc: "Career history milestones, roles & tags" },
-      { type: "services", icon: "◈", name: "Services & Toolbox Split", desc: "Two-column offering breakdown & tool badges" },
-    ],
-  },
-  {
-    id: "skills",
-    dot: "★",
-    label: "Skills & Credentials",
-    items: [
-      { type: "skills", icon: "★", name: "Skills Index", desc: "Clean numbered or pill capability index" },
-      { type: "technologies", icon: "⚙", name: "Technologies Grid", desc: "Stack glyph tiles & proficiency highlights" },
-      { type: "certifications", icon: "✓", name: "Certifications", desc: "Awards, licenses & credential cards" },
-    ],
-  },
-  {
-    id: "contact",
-    dot: "✉",
-    label: "Contact, FAQ & Footers",
-    items: [
-      { type: "faq-split", icon: "?", name: "Interactive FAQ Split", desc: "Expandable accordion Q&A with intro column" },
-      { type: "contact", icon: "✉", name: "Contact Section", desc: "Email, location, availability & inquiry CTA" },
-      { type: "statement-footer", icon: "▬", name: "Bold Statement Footer", desc: "High-contrast closing band & social links" },
-      { type: "blank-footer", icon: "▭", name: "Blank Footer", desc: "Minimal editable bottom bar" },
-    ],
-  },
-  {
-    id: "blank",
-    dot: "□",
-    label: "Blank Sections",
-    items: [
-      { type: "blank-section", icon: "□", name: "Blank Full Section", desc: "Empty full-width container for free composition" },
-      { type: "blank-hero", icon: "▯", name: "Blank Hero", desc: "Tall empty hero frame" },
-      { type: "blank-navbar", icon: "▭", name: "Blank Navbar", desc: "Minimal empty header bar" },
-      { type: "blank-footer", icon: "▬", name: "Blank Footer", desc: "Minimal empty footer bar" },
-    ],
-  },
-  {
-    id: "split",
-    dot: "◫",
-    label: "Split Rows (Side-by-Side)",
-    items: [
-      { type: "split-work-about", icon: "◫", name: "Work (60%) + About (40%)", desc: "Two-column projects & bio split row", splitPreset: ["projects", "about", 7, 5] },
-      { type: "split-about-skills", icon: "◫", name: "About (50%) + Skills (50%)", desc: "Balanced story & capability columns", splitPreset: ["about", "skills", 6, 6] },
-      { type: "split-exp-tech", icon: "◫", name: "Experience (60%) + Tech (40%)", desc: "Timeline paired with stack grid", splitPreset: ["experience", "technologies", 7, 5] },
-      { type: "split-faq-contact", icon: "◫", name: "FAQ (50%) + Contact (50%)", desc: "Questions alongside contact card", splitPreset: ["faq-split", "contact", 6, 6] },
-    ],
-  },
-];
+const TEMPLATE_CATALOG = TemplateRegistry.listPublic();
+const SECTION_CATEGORIES = ComponentRegistry.listSectionDrawerCategories();
 
 function RailIcon({ id }: { id: DrawerPanel }) {
   switch (id) {
@@ -240,9 +133,6 @@ export function StudioLeftDrawer() {
   const openLauncher = useEditorStore((s) => s.openLauncher);
   const generateSurprisePortfolio = useEditorStore((s) => s.generateSurprisePortfolio);
   const addFreeElement = useEditorStore((s) => s.addFreeElement);
-  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
-  const setElementOverride = useEditorStore((s) => s.setElementOverride);
-  const showToast = useEditorStore((s) => s.showToast);
 
   const [sectionQuery, setSectionQuery] = useState("");
   const [tplFilter, setTplFilter] = useState<"all" | "editorial" | "dev" | "creative">("all");
@@ -507,18 +397,33 @@ export function StudioLeftDrawer() {
                     name: "Content Card",
                     desc: "Editable box with heading and description",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="7" y1="9" x2="15" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
                   },
                   {
                     kind: "image",
                     name: "Photo Upload",
                     desc: "Upload and place any PNG, JPG, or SVG",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
+                  },
+                  {
+                    kind: "video",
+                    name: "Video",
+                    desc: "Direct MP4/WebM upload or YouTube/Vimeo embed",
+                    svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>',
+                    extra: {
+                      width: 360,
+                      height: 204,
+                      videoSource: "embed",
+                      title: "Portfolio Video",
+                    } as Record<string, unknown> | undefined,
                   },
                   {
                     kind: "divider",
                     name: "Divider Line",
                     desc: "Minimal horizontal separator rule",
                     svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/></svg>',
+                    extra: undefined as Record<string, unknown> | undefined,
                   },
                 ].map((el) => (
                   <button
@@ -526,8 +431,10 @@ export function StudioLeftDrawer() {
                     type="button"
                     className="catalog-item"
                     draggable
-                    onDragStart={(e) => startDrawerDrag(e, { dropType: "free", kind: el.kind })}
-                    onClick={() => dropFreeEl(el.kind)}
+                    onDragStart={(e) =>
+                      startDrawerDrag(e, { dropType: "free", kind: el.kind, props: el.extra })
+                    }
+                    onClick={() => dropFreeEl(el.kind, el.extra)}
                   >
                     <span
                       className="cat-icon"
@@ -677,79 +584,20 @@ export function StudioLeftDrawer() {
           </section>
         )}
 
-        {/* 4. ANIMATE (Grouped cleanly by Entrance vs Emphasis) */}
+        {/* 4. MOTION LIBRARY (Lazy-loaded Phase 5.2 Visual Motion Library) */}
         {activePanel === "animate" && (
-          <section className="drawer-section active" id="panel-animate">
-            <div className="drawer-header" style={{ marginBottom: 12 }}>
-              <h3>Motion &amp; Animations</h3>
-              <p>Click any component on your canvas, then pick a motion preset below.</p>
-            </div>
-
-            {(["Entrance", "Emphasis"] as const).map((group) => {
-              const items = ANIMATION_PRESETS.filter(
-                (p) => p.category === group && p.id !== "none"
-              );
-              return (
-                <div key={group} className="control-group" style={{ marginBottom: 14 }}>
-                  <label className="control-label">
-                    {group === "Entrance" ? "Entrance Effects" : "Continuous Motion"}
-                  </label>
-                  <div className="sec-cat-items">
-                    {items.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="catalog-item"
-                        onClick={() => {
-                          if (selectedElementIds.length === 0) {
-                            showToast({
-                              pose: "encouraging",
-                              tone: "info",
-                              title: "Select a component first",
-                              message: "Click any component on the canvas or in the right Component Tree.",
-                            });
-                            return;
-                          }
-                          selectedElementIds.forEach((id, idx) => {
-                            setElementOverride(
-                              id,
-                              { anim: { name: preset.id, duration: 0.7, delay: 0 } },
-                              idx === selectedElementIds.length - 1
-                            );
-                          });
-                        }}
-                      >
-                        <span className="cat-icon" style={{ display: "grid", placeItems: "center" }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="15" cy="12" r="5" />
-                            <path d="M2 12h6M5 8h3M5 16h3" />
-                          </svg>
-                        </span>
-                        <div>
-                          <strong>{preset.name}</strong>
-                          <small>{group === "Entrance" ? "Plays on reveal" : "Subtle ambient motion"}</small>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+          <Suspense
+            fallback={
+              <section className="drawer-section active" id="panel-animate">
+                <div className="drawer-header">
+                  <h3>Motion Library</h3>
+                  <p>Loading motion presets...</p>
                 </div>
-              );
-            })}
-
-            {selectedElementIds.length > 0 && (
-              <button
-                type="button"
-                className="btn-secondary-full"
-                onClick={() => {
-                  selectedElementIds.forEach((id, idx) => {
-                    setElementOverride(id, { anim: { name: "none" } }, idx === selectedElementIds.length - 1);
-                  });
-                }}
-              >
-                Remove Animation
-              </button>
-            )}
-          </section>
+              </section>
+            }
+          >
+            <MotionLibraryPanel />
+          </Suspense>
         )}
 
         {/* 5. THEME & STYLING (Clear, Readable Sections + Full Palette Names + Actual Fonts) */}

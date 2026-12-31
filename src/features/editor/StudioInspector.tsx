@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  IconDuplicate,
+  IconLock,
+  IconMotion,
+  IconMoveDown,
+  IconMoveUp,
+  IconReset,
+  IconTrash,
+} from "@/components/common/EditorActionIcons";
 import { MeyuMascot } from "@/components/common/MeyuMascot";
 import {
   APP_ICON_LIST,
@@ -23,12 +32,23 @@ import {
 import { getResolvedFonts } from "@/features/editor/themeUtils";
 import { MeyuAssistantPanel } from "@/features/meyu/MeyuAssistantPanel";
 import { FONT_CATALOG } from "@/features/portfolios/palettes";
+import {
+  extractVideoPosterWebp,
+  parseAllowlistedVideoEmbed,
+  validateDirectVideoFile,
+} from "@/engines/media/videoUtils";
+import { isR2AssetEngineEnabled, uploadFileToAssetEngine } from "@/services/assets/assetClient";
+import { isAtomicSaveRpcEnabled } from "@/services/supabase/portfolios";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
   SectionContentAlign,
   SectionDesktopMaxWidth,
   SectionMobilePaddingMode,
 } from "@/types/editor";
+
+const MotionInspectorSection = lazy(
+  () => import("@/features/editor/motion/MotionInspectorSection")
+);
 
 interface LiveMetrics {
   x: number;
@@ -56,8 +76,15 @@ function matchCatalogFont(fontFamilyRaw: string): { name: string; value: string 
   return { name: primary || "Montserrat", value: "" };
 }
 
-export function StudioInspector() {
+export function StudioInspector({
+  onOpenVersionHistory,
+  onOpenAssetLibrary,
+}: {
+  onOpenVersionHistory?: () => void;
+  onOpenAssetLibrary?: () => void;
+} = {}) {
   const title = useEditorStore((s) => s.title);
+  const activePortfolioId = useEditorStore((s) => s.activePortfolioId);
   const setTitle = useEditorStore((s) => s.setTitle);
   const theme = useEditorStore((s) => s.theme);
   const updateTheme = useEditorStore((s) => s.updateTheme);
@@ -65,6 +92,10 @@ export function StudioInspector() {
   const freeElements = useEditorStore((s) => s.freeElements);
   const device = useEditorStore((s) => s.device);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const motions = useEditorStore((s) => s.motions);
+  const pendingMotionConflict = useEditorStore((s) => s.pendingMotionConflict);
+  const copiedMotions = useEditorStore((s) => s.copiedMotions);
+  const pasteMotionsToTarget = useEditorStore((s) => s.pasteMotionsToTarget);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
   const selectedSubPart = useEditorStore((s) => s.selectedSubPart);
@@ -81,19 +112,17 @@ export function StudioInspector() {
   const toggleLockSelectedElements = useEditorStore((s) => s.toggleLockSelectedElements);
   const startFromBlank = useEditorStore((s) => s.startFromBlank);
   const openLauncher = useEditorStore((s) => s.openLauncher);
+  const setActiveDrawerPanel = useEditorStore((s) => s.setActiveDrawerPanel);
+  const setMotionLibraryTargetFilter = useEditorStore((s) => s.setMotionLibraryTargetFilter);
 
   const sectionMgr = useSectionManager();
-  const [confirmDeleteSecId, setConfirmDeleteSecId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setConfirmDeleteSecId(null);
-  }, [selectedSectionId]);
 
   const iconPropsRef = useRef<HTMLDivElement | null>(null);
   const textPropsRef = useRef<HTMLDivElement | null>(null);
   const stylePropsRef = useRef<HTMLDivElement | null>(null);
   const cornersPropsRef = useRef<HTMLDivElement | null>(null);
   const posPropsRef = useRef<HTMLDivElement | null>(null);
+  const motionPropsRef = useRef<HTMLDivElement | null>(null);
 
   const selectedSection = sections.find((s) => s.id === selectedSectionId) ?? null;
   const selectedSectionIndex = selectedSection ? sectionMgr.getSectionIndex(selectedSection.id) : -1;
@@ -105,7 +134,123 @@ export function StudioInspector() {
       ? (freeElements.find((f) => f.id === primaryElId) ?? null)
       : null;
   const selectedIcon = primaryFree?.kind === "icon" ? primaryFree : null;
+  const selectedVideo = primaryFree?.kind === "video" ? primaryFree : null;
   const anyLocked = selectedElementIds.some((id) => elementOverrides[device]?.[id]?.locked);
+
+  const [videoEmbedInput, setVideoEmbedInput] = useState("");
+  const [videoStatusMsg, setVideoStatusMsg] = useState<string | null>(null);
+  const [videoErrorMsg, setVideoErrorMsg] = useState<string | null>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
+
+  useEffect(() => {
+    setVideoEmbedInput(selectedVideo?.embedUrl ? String(selectedVideo.embedUrl) : "");
+  }, [selectedVideo?.id, selectedVideo?.embedUrl]);
+
+  useEffect(() => {
+    setVideoStatusMsg(null);
+    setVideoErrorMsg(null);
+  }, [selectedVideo?.id]);
+
+  const handleApplyVideoEmbed = () => {
+    if (!selectedVideo) return;
+    setVideoErrorMsg(null);
+    setVideoStatusMsg(null);
+    const parsed = parseAllowlistedVideoEmbed(videoEmbedInput);
+    if (!parsed) {
+      setVideoErrorMsg("Only valid YouTube and Vimeo URLs are allowed.");
+      return;
+    }
+    updateFreeElement(
+      selectedVideo.id,
+      {
+        videoSource: "embed",
+        embedUrl: parsed.embedUrl,
+        embedProvider: parsed.provider,
+        poster: parsed.posterUrl ?? selectedVideo.poster,
+        src: undefined,
+      },
+      true
+    );
+    setVideoEmbedInput(parsed.embedUrl);
+    setVideoStatusMsg(
+      `${parsed.provider === "vimeo" ? "Vimeo" : "YouTube"} embed linked (requires internet to play).`
+    );
+  };
+
+  const handleDirectVideoFileChange = async (file: File | null) => {
+    if (!file || !selectedVideo) return;
+    setVideoErrorMsg(null);
+    setVideoStatusMsg(null);
+    const check = validateDirectVideoFile(file);
+    if (!check.ok) {
+      setVideoErrorMsg(check.message);
+      return;
+    }
+    setVideoUploading(true);
+    try {
+      const posterFile = await extractVideoPosterWebp(file);
+      if (isR2AssetEngineEnabled()) {
+        const uploadedVideo = await uploadFileToAssetEngine(file, "video");
+        let posterRef: string | undefined;
+        if (posterFile) {
+          try {
+            const uploadedPoster = await uploadFileToAssetEngine(posterFile, "thumbnail");
+            posterRef = uploadedPoster.assetRef;
+          } catch {
+            // Video still succeeds even if optional poster thumbnail fails quota or network
+          }
+        }
+        updateFreeElement(
+          selectedVideo.id,
+          {
+            videoSource: "direct",
+            src: uploadedVideo.assetRef,
+            poster: posterRef ?? selectedVideo.poster,
+            embedUrl: undefined,
+            embedProvider: undefined,
+          },
+          true
+        );
+        setVideoStatusMsg(
+          posterRef
+            ? "Video & WebP poster uploaded to R2 (packaged in offline ZIP exports)."
+            : "Video uploaded to R2 (packaged in offline ZIP exports)."
+        );
+      } else {
+        if (file.size > 4 * 1024 * 1024) {
+          setVideoErrorMsg(
+            "Local Data URL preview is capped at 4 MB. Enable R2 Asset Engine for up to 20 MB direct videos or use a YouTube/Vimeo embed."
+          );
+          return;
+        }
+        const readAsDataUrl = (f: File) =>
+          new Promise<string>((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result || ""));
+            r.onerror = () => reject(new Error("Could not read file."));
+            r.readAsDataURL(f);
+          });
+        const videoDataUrl = await readAsDataUrl(file);
+        const posterDataUrl = posterFile ? await readAsDataUrl(posterFile) : undefined;
+        updateFreeElement(
+          selectedVideo.id,
+          {
+            videoSource: "direct",
+            src: videoDataUrl,
+            poster: posterDataUrl ?? selectedVideo.poster,
+            embedUrl: undefined,
+            embedProvider: undefined,
+          },
+          true
+        );
+        setVideoStatusMsg("Direct video attached (packaged into offline ZIP exports).");
+      }
+    } catch (err) {
+      setVideoErrorMsg(err instanceof Error ? err.message : "Video upload failed.");
+    } finally {
+      setVideoUploading(false);
+    }
+  };
 
   const resolvedThemeFonts = getResolvedFonts(theme);
   const fallbackThemeFont = matchCatalogFont(resolvedThemeFonts.body);
@@ -168,17 +313,36 @@ export function StudioInspector() {
 
   useEffect(() => {
     if (!inspectorFocusTarget) return;
-    const targetRef =
-      inspectorFocusTarget.section === "icon"
-        ? iconPropsRef.current || stylePropsRef.current
-        : inspectorFocusTarget.section === "corners"
-          ? cornersPropsRef.current || stylePropsRef.current
-          : inspectorFocusTarget.section === "colors"
-            ? stylePropsRef.current
-            : inspectorFocusTarget.section === "position"
-              ? posPropsRef.current
-              : textPropsRef.current;
-    targetRef?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const scrollToTarget = () => {
+      const targetRef =
+        inspectorFocusTarget.section === "motion"
+          ? motionPropsRef.current
+          : inspectorFocusTarget.section === "icon"
+            ? iconPropsRef.current || stylePropsRef.current
+            : inspectorFocusTarget.section === "corners"
+              ? cornersPropsRef.current || stylePropsRef.current
+              : inspectorFocusTarget.section === "colors"
+                ? stylePropsRef.current
+                : inspectorFocusTarget.section === "position"
+                  ? posPropsRef.current
+                  : textPropsRef.current;
+      targetRef?.scrollIntoView({
+        behavior: "smooth",
+        block: inspectorFocusTarget.section === "motion" ? "start" : "center",
+      });
+    };
+    const raf1 = window.requestAnimationFrame(() => {
+      scrollToTarget();
+    });
+    // Retry once after lazy MotionInspectorSection chunk settles if needed
+    const timer =
+      inspectorFocusTarget.section === "motion"
+        ? window.setTimeout(scrollToTarget, 160)
+        : null;
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, [inspectorFocusTarget]);
 
   const setExactCanvasPosition = (axis: "x" | "y", targetPx: number) => {
@@ -217,11 +381,23 @@ export function StudioInspector() {
     applyToSelectedEls(axis === "w" ? { width: cleanPx } : { height: cleanPx });
   };
 
-  const applyToSelectedEls = (patch: Record<string, unknown>) => {
+  const applyToSelectedEls = (patch: Record<string, unknown>, record = true) => {
     selectedElementIds.forEach((id, idx) => {
-      setElementOverride(id, patch, idx === selectedElementIds.length - 1);
+      setElementOverride(id, patch, record && idx === selectedElementIds.length - 1);
     });
   };
+
+  const rangeTxProps = (label: string) => ({
+    onPointerDown: () => useEditorStore.getState().beginTransaction(label, "inspector"),
+    onPointerUp: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onBlur: () => useEditorStore.getState().commitTransaction(label, "inspector"),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        useEditorStore.getState().cancelTransaction();
+      }
+    },
+  });
 
   const handleDuplicateSelected = () => duplicateSelectedElements();
   const handleDeleteSelected = () => deleteSelectedElements();
@@ -249,19 +425,42 @@ export function StudioInspector() {
           <div id="elementInspector">
             <div className="inspector-header">
               <span className="insp-badge">{elementBadgeLabel}</span>
-              <button
-                type="button"
-                className="btn-tiny"
-                onClick={() => {
-                  if (owningSectionId) {
-                    sectionMgr.selectSection(owningSectionId);
-                  } else {
-                    clearSelection();
-                  }
-                }}
-              >
-                {owningSectionId ? "Section ↗" : "Overview ↗"}
-              </button>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {(() => {
+                  const elMotionCount = motions.bindings.filter(
+                    (b) => b.targetId === primaryElId && b.kind !== "procedural"
+                  ).length + (primaryOv.anim && !motions.bindings.some((b) => b.targetId === primaryElId) ? 1 : 0);
+                  if (elMotionCount <= 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      data-inspector-motion-jump="true"
+                      title="Jump to Motion controls"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
+                      onClick={() =>
+                        motionPropsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                      }
+                    >
+                      <IconMotion size={11} />
+                      <span>{elMotionCount}</span>
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  className="btn-tiny"
+                  onClick={() => {
+                    if (owningSectionId) {
+                      sectionMgr.selectSection(owningSectionId);
+                    } else {
+                      clearSelection();
+                    }
+                  }}
+                >
+                  {owningSectionId ? "Section ↗" : "Overview ↗"}
+                </button>
+              </div>
             </div>
 
             <div className="device-context-pill" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -318,20 +517,16 @@ export function StudioInspector() {
               </div>
             )}
 
-            {/* 4-Column Monochrome Quick Actions Strip */}
+            {/* 4-Column Standardized Monochrome Quick Actions Strip */}
             <div className="insp-quick-actions" role="group" aria-label="Quick element actions">
               <button
                 type="button"
                 className="insp-qa-btn"
                 title="Duplicate (Ctrl+D)"
-                style={{ color: "#1E2226" }}
                 onClick={handleDuplicateSelected}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
+                  <IconDuplicate size={14} />
                 </span>
                 <span>Duplicate</span>
               </button>
@@ -339,14 +534,10 @@ export function StudioInspector() {
                 type="button"
                 className="insp-qa-btn"
                 title="Lock / Unlock (Ctrl+L)"
-                style={{ color: "#1E2226" }}
                 onClick={() => toggleLockSelectedElements()}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" />
-                    <path d={anyLocked ? "M7 11V7a5 5 0 0 1 10 0v4" : "M7 11V7a5 5 0 0 1 9.9-1"} />
-                  </svg>
+                  <IconLock locked={anyLocked} size={14} />
                 </span>
                 <span>{anyLocked ? "Unlock" : "Lock"}</span>
               </button>
@@ -354,30 +545,21 @@ export function StudioInspector() {
                 type="button"
                 className="insp-qa-btn"
                 title="Reset Overrides"
-                style={{ color: "#1E2226" }}
                 onClick={() => selectedElementIds.forEach((id) => clearElementOverrides(id))}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                    <path d="M3 3v5h5" />
-                  </svg>
+                  <IconReset size={14} />
                 </span>
                 <span>Reset</span>
               </button>
               <button
                 type="button"
-                className="insp-qa-btn"
+                className="insp-qa-btn pf-qa-destructive"
                 title="Delete (Del)"
-                style={{ color: "#1E2226" }}
                 onClick={handleDeleteSelected}
               >
                 <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
+                  <IconTrash size={14} />
                 </span>
                 <span>Delete</span>
               </button>
@@ -483,11 +665,136 @@ export function StudioInspector() {
                     min={28}
                     max={92}
                     value={Number(selectedIcon.iconSize) || 48}
+                    {...rangeTxProps("Resize Icon")}
                     onChange={(e) =>
-                      updateFreeElement(selectedIcon.id, { iconSize: Number(e.target.value) }, true)
+                      updateFreeElement(selectedIcon.id, { iconSize: Number(e.target.value) }, false)
                     }
                   />
                 </label>
+              </div>
+            )}
+
+            {/* Video Source Panel (Direct MP4/WebM + Allowlisted YouTube/Vimeo Embeds) */}
+            {selectedVideo && (
+              <div className="control-group" id="videoPropsSection">
+                <label className="control-label">Video Source</label>
+
+                <label className="select-field" style={{ marginBottom: 8 }}>
+                  <span>Accessible Title</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    aria-label="Video accessible title"
+                    value={String(selectedVideo.title || "")}
+                    placeholder="Product walkthrough demo"
+                    onChange={(e) =>
+                      updateFreeElement(selectedVideo.id, { title: e.target.value }, false)
+                    }
+                    onBlur={() => useEditorStore.getState().recordHistory()}
+                  />
+                </label>
+
+                <div style={{ marginBottom: 10 }}>
+                  <span style={{ display: "block", fontSize: "0.72rem", fontWeight: 600, marginBottom: 4 }}>
+                    Direct Upload (MP4 / WebM · ≤ 20 MB)
+                  </span>
+                  <label
+                    className="btn-secondary"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "100%",
+                      padding: "6px 10px",
+                      fontSize: "0.76rem",
+                      cursor: videoUploading ? "wait" : "pointer",
+                      opacity: videoUploading ? 0.65 : 1,
+                    }}
+                  >
+                    {videoUploading
+                      ? "Uploading & generating poster..."
+                      : selectedVideo.videoSource === "direct" && selectedVideo.src
+                        ? "Replace Direct Video"
+                        : "Upload MP4 / WebM Video"}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm"
+                      disabled={videoUploading}
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        e.currentTarget.value = "";
+                        void handleDirectVideoFileChange(f);
+                      }}
+                    />
+                  </label>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.68rem", color: "var(--ui-soft)" }}>
+                    Direct uploads &amp; generated WebP posters count toward storage quota and bundle into offline ZIP exports.
+                  </p>
+                </div>
+
+                <div>
+                  <span style={{ display: "block", fontSize: "0.72rem", fontWeight: 600, marginBottom: 4 }}>
+                    Or Embed (YouTube / Vimeo)
+                  </span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <input
+                      type="url"
+                      className="text-input"
+                      aria-label="YouTube or Vimeo URL"
+                      placeholder="https://youtu.be/... or vimeo.com/..."
+                      value={videoEmbedInput}
+                      onChange={(e) => setVideoEmbedInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleApplyVideoEmbed();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-tiny"
+                      style={{ whiteSpace: "nowrap", padding: "0 10px" }}
+                      onClick={handleApplyVideoEmbed}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.68rem", color: "var(--ui-soft)" }}>
+                    External YouTube/Vimeo embeds require an internet connection when viewed or exported.
+                  </p>
+                </div>
+
+                {videoErrorMsg && (
+                  <p
+                    role="alert"
+                    style={{
+                      margin: "8px 0 0",
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      background: "rgba(180,35,24,0.08)",
+                      color: "#b42318",
+                      fontSize: "0.72rem",
+                    }}
+                  >
+                    {videoErrorMsg}
+                  </p>
+                )}
+                {videoStatusMsg && (
+                  <p
+                    style={{
+                      margin: "8px 0 0",
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      background: "rgba(21,128,61,0.08)",
+                      color: "#15803d",
+                      fontSize: "0.72rem",
+                    }}
+                  >
+                    {videoStatusMsg}
+                  </p>
+                )}
               </div>
             )}
 
@@ -611,7 +918,8 @@ export function StudioInspector() {
                   min={10}
                   max={96}
                   value={primaryOv.fontSize ?? metrics.computedFontSize}
-                  onChange={(e) => applyToSelectedEls({ fontSize: Number(e.target.value) })}
+                  {...rangeTxProps("Adjust Font Size")}
+                  onChange={(e) => applyToSelectedEls({ fontSize: Number(e.target.value) }, false)}
                 />
               </label>
 
@@ -625,7 +933,8 @@ export function StudioInspector() {
                   min={-6}
                   max={24}
                   value={primaryOv.letterSpacing ?? 0}
-                  onChange={(e) => applyToSelectedEls({ letterSpacing: Number(e.target.value) })}
+                  {...rangeTxProps("Adjust Letter Spacing")}
+                  onChange={(e) => applyToSelectedEls({ letterSpacing: Number(e.target.value) }, false)}
                 />
               </label>
             </div>
@@ -792,6 +1101,77 @@ export function StudioInspector() {
                 </label>
               </div>
             </div>
+
+            {/* Contextual Basic Motion Inspector (Lazy-loaded when active or requested) */}
+            {(() => {
+              const hasMotion =
+                motions.bindings.some((b) => b.targetId === primaryElId) ||
+                Boolean(primaryOv.anim?.name && primaryOv.anim.name !== "none") ||
+                pendingMotionConflict?.targetId === primaryElId ||
+                inspectorFocusTarget?.section === "motion";
+              return (
+                <div ref={motionPropsRef} className="control-group">
+                  {hasMotion ? (
+                    <Suspense
+                      fallback={
+                        <div style={{ fontSize: "0.72rem", color: "#64748b", padding: "6px 0" }}>
+                          Loading Motion Inspector...
+                        </div>
+                      }
+                    >
+                      <MotionInspectorSection
+                        targetId={primaryElId}
+                        targetType="component"
+                        locked={anyLocked}
+                      />
+                    </Suspense>
+                  ) : (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                      }}
+                    >
+                      <label className="control-label" style={{ margin: 0 }}>
+                        Motion
+                      </label>
+                      <div style={{ display: "inline-flex", gap: 4 }}>
+                        {copiedMotions && copiedMotions.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn-tiny"
+                            aria-label="Paste motions"
+                            disabled={anyLocked}
+                            onClick={() =>
+                              pasteMotionsToTarget({
+                                targetId: primaryElId,
+                                targetType: "component",
+                                targetLabel: primaryElId,
+                              })
+                            }
+                          >
+                            Paste ({copiedMotions.length})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-tiny"
+                          disabled={anyLocked}
+                          onClick={() => {
+                            setMotionLibraryTargetFilter("component");
+                            setActiveDrawerPanel("animate");
+                          }}
+                        >
+                          + Add Animation
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         ) : selectedSection ? (
           /* 2. Section Inspector */
@@ -804,7 +1184,9 @@ export function StudioInspector() {
             const secHiddenNow = isSectionHiddenForDevice(selectedSection, device);
             const canUp = sectionMgr.canMoveUp(secId);
             const canDown = sectionMgr.canMoveDown(secId);
-            const isConfirmingDelete = confirmDeleteSecId === secId;
+            const secMotionCount = motions.bindings.filter(
+              (b) => b.targetId === secId && b.kind !== "procedural"
+            ).length;
             const sectionBgSwatches = [
               { label: "Theme Default", value: "" },
               { label: "Theme Surface", value: theme.surface },
@@ -818,15 +1200,32 @@ export function StudioInspector() {
               <div id="sectionInspector">
                 <div className="inspector-header">
                   <span className="insp-badge">{selectedSection.type.toUpperCase()}</span>
-                  <span
-                    style={{
-                      fontSize: "0.68rem",
-                      fontWeight: 600,
-                      color: "#64748B",
-                    }}
-                  >
-                    #{selectedSectionIndex + 1} of {sections.length}
-                  </span>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    {secMotionCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn-tiny"
+                        data-inspector-motion-jump="true"
+                        title="Jump to Section Motion controls"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
+                        onClick={() =>
+                          motionPropsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                        }
+                      >
+                        <IconMotion size={11} />
+                        <span>{secMotionCount}</span>
+                      </button>
+                    )}
+                    <span
+                      style={{
+                        fontSize: "0.68rem",
+                        fontWeight: 600,
+                        color: "#64748B",
+                      }}
+                    >
+                      #{selectedSectionIndex + 1} of {sections.length}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Section Information */}
@@ -896,7 +1295,7 @@ export function StudioInspector() {
                   </div>
                 </div>
 
-                {/* Section Actions */}
+                {/* Standardized Monochrome Section Actions (Undo-first Delete, no blocking confirmation) */}
                 <div className="control-group">
                   <label className="control-label">Section Actions</label>
                   <div
@@ -915,11 +1314,10 @@ export function StudioInspector() {
                             : "Already first section"
                       }
                       disabled={!canUp}
-                      style={{ color: "#1E2226", opacity: canUp ? 1 : 0.4 }}
                       onClick={() => sectionMgr.moveSectionUp(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ↑
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconMoveUp size={14} />
                       </span>
                       <span>Move Up</span>
                     </button>
@@ -934,11 +1332,10 @@ export function StudioInspector() {
                             : "Already last section"
                       }
                       disabled={!canDown}
-                      style={{ color: "#1E2226", opacity: canDown ? 1 : 0.4 }}
                       onClick={() => sectionMgr.moveSectionDown(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ↓
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconMoveDown size={14} />
                       </span>
                       <span>Move Down</span>
                     </button>
@@ -946,75 +1343,26 @@ export function StudioInspector() {
                       type="button"
                       className="insp-qa-btn"
                       title="Duplicate section (Ctrl+D)"
-                      style={{ color: "#1E2226" }}
                       onClick={() => sectionMgr.duplicateSection(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ⧉
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconDuplicate size={14} />
                       </span>
                       <span>Duplicate</span>
                     </button>
                     <button
                       type="button"
-                      className="insp-qa-btn"
-                      title={secAdv.locked ? "Unlock section to delete" : "Delete section"}
+                      className="insp-qa-btn pf-qa-destructive"
+                      title={secAdv.locked ? "Unlock section to delete" : "Delete section (Undoable)"}
                       disabled={Boolean(secAdv.locked)}
-                      style={{
-                        color: "#DC2626",
-                        opacity: secAdv.locked ? 0.4 : 1,
-                      }}
-                      onClick={() => setConfirmDeleteSecId(isConfirmingDelete ? null : secId)}
+                      onClick={() => sectionMgr.deleteSection(secId)}
                     >
-                      <span className="insp-qa-ico" aria-hidden="true">
-                        ✕
+                      <span className="insp-qa-ico" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                        <IconTrash size={14} />
                       </span>
                       <span>Delete</span>
                     </button>
                   </div>
-
-                  {isConfirmingDelete && !secAdv.locked && (
-                    <div
-                      role="alertdialog"
-                      aria-label="Confirm section deletion"
-                      style={{
-                        marginTop: 8,
-                        padding: "9px 10px",
-                        borderRadius: 8,
-                        background: "rgba(220, 38, 38, 0.08)",
-                        border: "1px solid rgba(220, 38, 38, 0.28)",
-                        fontSize: "0.74rem",
-                        color: "#7F1D1D",
-                      }}
-                    >
-                      <div style={{ marginBottom: 7, fontWeight: 600 }}>
-                        Delete &ldquo;{secDisplayName}&rdquo; and its elements?
-                      </div>
-                      <div className="segmented-row">
-                        <button
-                          type="button"
-                          className="seg-btn"
-                          style={{
-                            background: "#DC2626",
-                            color: "#FFFFFF",
-                            borderColor: "#DC2626",
-                          }}
-                          onClick={() => {
-                            setConfirmDeleteSecId(null);
-                            sectionMgr.deleteSection(secId);
-                          }}
-                        >
-                          Confirm Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="seg-btn"
-                          onClick={() => setConfirmDeleteSecId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Section Appearance */}
@@ -1100,12 +1448,11 @@ export function StudioInspector() {
                       max={160}
                       step={4}
                       value={secApp.paddingY ?? 0}
+                      {...rangeTxProps("Adjust Section Padding")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(secId, { paddingY: v > 0 ? v : undefined }, false);
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 
@@ -1120,12 +1467,11 @@ export function StudioInspector() {
                       max={120}
                       step={4}
                       value={secApp.paddingX ?? 0}
+                      {...rangeTxProps("Adjust Section Padding")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(secId, { paddingX: v > 0 ? v : undefined }, false);
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 
@@ -1139,6 +1485,7 @@ export function StudioInspector() {
                       max={160}
                       step={4}
                       value={secApp.spacingBottom ?? 0}
+                      {...rangeTxProps("Adjust Section Spacing")}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         sectionMgr.updateSectionData(
@@ -1147,8 +1494,6 @@ export function StudioInspector() {
                           false
                         );
                       }}
-                      onMouseUp={() => useEditorStore.getState().recordHistory()}
-                      onTouchEnd={() => useEditorStore.getState().recordHistory()}
                     />
                   </label>
 
@@ -1444,6 +1789,76 @@ export function StudioInspector() {
                   </button>
                 </div>
 
+                {/* Contextual Section Motion Inspector (Lazy-loaded when active or requested) */}
+                {(() => {
+                  const hasSecMotion =
+                    motions.bindings.some((b) => b.targetId === secId) ||
+                    pendingMotionConflict?.targetId === secId ||
+                    inspectorFocusTarget?.section === "motion";
+                  return (
+                    <div ref={motionPropsRef} className="control-group">
+                      {hasSecMotion ? (
+                        <Suspense
+                          fallback={
+                            <div style={{ fontSize: "0.72rem", color: "#64748b", padding: "6px 0" }}>
+                              Loading Motion Inspector...
+                            </div>
+                          }
+                        >
+                          <MotionInspectorSection
+                            targetId={secId}
+                            targetType="section"
+                            locked={secAdv.locked}
+                          />
+                        </Suspense>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          }}
+                        >
+                          <label className="control-label" style={{ margin: 0 }}>
+                            Section Motion
+                          </label>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            {copiedMotions && copiedMotions.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn-tiny"
+                                aria-label="Paste motions"
+                                disabled={secAdv.locked}
+                                onClick={() =>
+                                  pasteMotionsToTarget({
+                                    targetId: secId,
+                                    targetType: "section",
+                                    targetLabel: secDisplayName,
+                                  })
+                                }
+                              >
+                                Paste ({copiedMotions.length})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-tiny"
+                              disabled={secAdv.locked}
+                              onClick={() => {
+                                setMotionLibraryTargetFilter("section");
+                                setActiveDrawerPanel("animate");
+                              }}
+                            >
+                              + Add Animation
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <button
                   type="button"
                   className="btn-secondary-full"
@@ -1555,6 +1970,16 @@ export function StudioInspector() {
                 <button type="button" className="seg-btn" onClick={startFromBlank}>
                   Clear Page to Blank
                 </button>
+                {isAtomicSaveRpcEnabled() && activePortfolioId && onOpenVersionHistory && (
+                  <button type="button" className="seg-btn" onClick={onOpenVersionHistory}>
+                    ⏱ Version History
+                  </button>
+                )}
+                {isR2AssetEngineEnabled() && onOpenAssetLibrary && (
+                  <button type="button" className="seg-btn" onClick={onOpenAssetLibrary}>
+                    🗂 Asset Library
+                  </button>
+                )}
               </div>
             </div>
 

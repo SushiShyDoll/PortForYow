@@ -4,10 +4,19 @@ dist/
 dist-ssr/
 *.local
 
-# Environment files (keep .env.example committed)
+# Environment files (keep .env.example and .dev.vars.example committed)
 .env
 .env.local
 .env.*.local
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local Cloudflare Wrangler & test/backup artifacts
+.wrangler/
+backups/
+test-results/
+playwright-report/
 
 # Logs & OS artifacts
 npm-debug.log*

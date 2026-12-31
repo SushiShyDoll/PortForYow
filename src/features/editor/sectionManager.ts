@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { ComponentRegistry } from "@/domain/registry/componentRegistry";
+import { sanitizeCssColor, sanitizeDomId } from "@/domain/security/sanitizers";
 import { generateUniqueSectionId } from "@/features/editor/sectionFactory";
 import { useEditorStore } from "@/stores/editorStore";
 import type {
@@ -16,41 +18,6 @@ import type {
   SectionMobilePaddingMode,
 } from "@/types/editor";
 
-const SECTION_TYPE_LABELS: Record<string, string> = {
-  navbar: "Box Navbar",
-  "pill-nav": "Floating Pill Navbar",
-  "blank-navbar": "Blank Navbar",
-  hero: "Portrait Hero",
-  "blank-hero": "Blank Hero Canvas",
-  "terminal-hero": "Terminal CLI Shell",
-  "brutal-hero": "Neo-Brutalist Zine Hero",
-  "zen-hero": "Wabi-Sabi Zen Spread",
-  "cyber-hero": "Cyber-Grid Telemetry HUD",
-  "deck-hero": "Card-Deck Gallery Hero",
-  bento: "Bento Grid Dashboard",
-  "dual-hero": "50/50 Dual Split Hero",
-  "broadsheet-hero": "Broadsheet Masthead",
-  "polaroid-board": "Polaroid Scrapbook Desk",
-  projects: "Project Showcase Cards",
-  masonry: "Masonry Visual Wall",
-  "index-table": "Swiss Project Index",
-  "os-desktop": "Retro OS Windows",
-  about: "About Me & Story",
-  experience: "Experience Timeline",
-  services: "Services & Toolbox",
-  skills: "Skills Index",
-  technologies: "Technologies Grid",
-  certifications: "Certifications",
-  contact: "Contact Me",
-  "faq-split": "FAQ Accordion + CTA",
-  "statement-footer": "Statement Footer",
-  "blank-footer": "Blank Footer",
-  "blank-full": "Blank Full Section",
-  "blank-half": "Blank Half Section",
-  "blank-third": "Blank Third Section",
-  "blank-divider": "Blank Spacer / Divider",
-};
-
 const DESKTOP_MAX_WIDTH_MAP: Record<SectionDesktopMaxWidth, string | undefined> = {
   full: undefined,
   wide: "1200px",
@@ -63,15 +30,10 @@ function deepClone<T>(value: T): T {
 }
 
 /**
- * Human-readable default label for a section type.
+ * Human-readable default label for a section type (sourced from canonical ComponentRegistry).
  */
 export function getSectionTypeLabel(type: string): string {
-  return (
-    SECTION_TYPE_LABELS[type] ??
-    type
-      .replace(/[-_]+/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase())
-  );
+  return ComponentRegistry.getDisplayName(type);
 }
 
 /**
@@ -165,6 +127,39 @@ export function readSectionAdvanced(sec: SectionInstance): SectionAdvancedConfig
     hidden: Boolean(d.hidden),
     locked: Boolean(d.locked),
   };
+}
+
+export interface SectionMotionStaggerConfig {
+  enabled: boolean;
+  intervalMs: number;
+}
+
+/**
+ * Reads optional section-level child entrance staggering config.
+ * Disabled by default for all existing portfolios so legacy timing is unchanged.
+ */
+export function readSectionMotionStagger(sec: SectionInstance): SectionMotionStaggerConfig {
+  const d = sec.data ?? {};
+  const rawMs = typeof d.motionStaggerMs === "number" && Number.isFinite(d.motionStaggerMs)
+    ? d.motionStaggerMs
+    : 90;
+  return {
+    enabled: Boolean(d.motionStaggerEnabled),
+    intervalMs: Math.min(600, Math.max(20, Math.round(rawMs))),
+  };
+}
+
+export function buildSectionStaggerMap(
+  sections: SectionInstance[]
+): Record<string, SectionMotionStaggerConfig> {
+  const out: Record<string, SectionMotionStaggerConfig> = {};
+  for (const sec of sections) {
+    const cfg = readSectionMotionStagger(sec);
+    if (cfg.enabled) {
+      out[sec.id] = cfg;
+    }
+  }
+  return out;
 }
 
 /**
@@ -268,7 +263,8 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   const adv = readSectionAdvanced(sec);
   const decls: string[] = [`--pf-col-span:${lay.colSpan || 12}`];
 
-  if (app.bgColor) decls.push(`background:${app.bgColor}`);
+  const safeBgColor = sanitizeCssColor(app.bgColor);
+  if (safeBgColor) decls.push(`background:${safeBgColor}`);
   if (app.paddingY !== undefined && app.paddingY > 0) {
     decls.push(`padding-top:${app.paddingY}px`, `padding-bottom:${app.paddingY}px`);
   }
@@ -278,7 +274,7 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   if (app.spacingBottom !== undefined && app.spacingBottom > 0) {
     decls.push(`margin-bottom:${app.spacingBottom}px`);
   }
-  if (app.contentAlign && app.contentAlign !== "auto") {
+  if (app.contentAlign && app.contentAlign !== "auto" && /^(left|center|right)$/.test(app.contentAlign)) {
     decls.push(`text-align:${app.contentAlign}`);
   }
   if (adv.hidden) {
@@ -286,7 +282,7 @@ export function buildExportSectionStyleAttr(sec: SectionInstance): {
   }
 
   const rules: string[] = [];
-  const escapedId = sec.id.replace(/"/g, '\\"');
+  const escapedId = sanitizeDomId(sec.id);
   if (lay.desktopMaxWidth && lay.desktopMaxWidth !== "full") {
     const mw = DESKTOP_MAX_WIDTH_MAP[lay.desktopMaxWidth];
     if (mw) {

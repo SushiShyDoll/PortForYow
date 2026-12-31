@@ -1,5 +1,10 @@
 import type { ElementOverride, ResponsiveElementOverrides } from "@/types/editor";
 import {
+  sanitizeCssColor,
+  sanitizeCssValue,
+  sanitizeDomId,
+} from "@/domain/security/sanitizers";
+import {
   boxShadowToDropShadow,
   computeCornerCss,
   computeInnerImageCornerCss,
@@ -213,62 +218,76 @@ export function applyOverrideToDom(el: HTMLElement, ov: ElementOverride | undefi
 
   el.classList.toggle("is-el-locked", Boolean(ov?.locked));
 
-  if (ov?.anim?.name && ov.anim.name !== "none") {
-    el.dataset.pfAnim = ov.anim.name;
-    el.style.setProperty("--el-anim-dur", `${ov.anim.duration ?? 0.7}s`);
-    el.style.setProperty("--el-anim-delay", `${ov.anim.delay ?? 0}s`);
-    el.style.setProperty("--el-anim-ease", ov.anim.easing || "cubic-bezier(0.22, 1, 0.36, 1)");
-  } else {
-    delete el.dataset.pfAnim;
-    el.style.removeProperty("--el-anim-dur");
-    el.style.removeProperty("--el-anim-delay");
-    el.style.removeProperty("--el-anim-ease");
-  }
+  // Legacy `[data-el-anim]` / `data-pf-anim` attributes are no longer used for playback:
+  // `ov.anim` is preserved losslessly in state and bridged idempotently into the
+  // Phase 5 Motion Runtime during Preview and Export. Clear stale DOM attributes so
+  // legacy CSS animation rules never conflict with channel-level composition.
+  delete el.dataset.pfAnim;
+  delete el.dataset.elAnim;
+  el.style.removeProperty("--el-anim-dur");
+  el.style.removeProperty("--el-anim-delay");
+  el.style.removeProperty("--el-anim-ease");
 }
 
-export function serializeOverrideRules(map: Record<string, ElementOverride> | undefined): string {
+export function serializeOverrideRules(
+  map: Record<string, ElementOverride> | undefined,
+  animatedTargetIds?: ReadonlySet<string>
+): string {
   return Object.entries(map || {})
-    .map(([id, ov]) => {
+    .map(([rawId, ov]) => {
+      const id = sanitizeDomId(rawId, "");
+      if (!id) return "";
       const decls: string[] = [];
-      const x = ov.x || 0;
-      const y = ov.y || 0;
-      const rot = ov.rot || 0;
-      const sc = ov.scale != null ? ov.scale : 1;
+      const x = Number.isFinite(ov.x) ? Number(ov.x) : 0;
+      const y = Number.isFinite(ov.y) ? Number(ov.y) : 0;
+      const rot = Number.isFinite(ov.rot) ? Number(ov.rot) : 0;
+      const sc = ov.scale != null && Number.isFinite(ov.scale) ? Number(ov.scale) : 1;
       const sx = sc * (ov.flipX ? -1 : 1);
       const sy = sc * (ov.flipY ? -1 : 1);
-      const op = ov.opacity != null ? ov.opacity / 100 : 1;
-      const hasAnim = Boolean(ov.anim?.name && ov.anim.name !== "none");
+      const op = ov.opacity != null && Number.isFinite(ov.opacity) ? Math.max(0, Math.min(1, ov.opacity / 100)) : 1;
+      const hasAnim = Boolean((ov.anim?.name && ov.anim.name !== "none") || animatedTargetIds?.has(id));
 
       if (x || y || rot || sx !== 1 || sy !== 1) {
+        // Motion Runtime uses CSS Individual Transform Properties (`translate`, `scale`, `rotate`),
+        // so base `transform` composes cleanly without conflicting with animated channels.
         decls.push(
-          `transform:translate(${x}px,${y}px) rotate(${rot}deg) scale(${sx},${sy})${hasAnim ? "" : "!important"}`
+          `transform:translate(${x}px,${y}px) rotate(${rot}deg) scale(${sx},${sy})!important`
         );
       }
-      if (ov.z != null) decls.push(`z-index:${ov.z}!important`);
-      if (ov.width != null && ov.width > 0) decls.push(`width:${ov.width}px!important;box-sizing:border-box`);
-      if (ov.height != null && ov.height > 0) decls.push(`height:${ov.height}px!important;box-sizing:border-box`);
-      if (ov.color) decls.push(`color:${ov.color}!important`);
-      if (ov.bg) decls.push(`background:${ov.bg}!important`);
-      if (ov.border) {
+      if (ov.z != null && Number.isFinite(ov.z)) decls.push(`z-index:${Math.round(ov.z)}!important`);
+      if (ov.width != null && Number.isFinite(ov.width) && ov.width > 0) decls.push(`width:${ov.width}px!important;box-sizing:border-box`);
+      if (ov.height != null && Number.isFinite(ov.height) && ov.height > 0) decls.push(`height:${ov.height}px!important;box-sizing:border-box`);
+      const imp = hasAnim ? "" : "!important";
+      const safeColor = sanitizeCssColor(ov.color);
+      if (safeColor) decls.push(`color:${safeColor}${imp}`);
+      const safeBg = sanitizeCssColor(ov.bg);
+      if (safeBg) decls.push(`background:${safeBg}${imp}`);
+      const safeBorder = sanitizeCssColor(ov.border);
+      if (safeBorder) {
+        const safeBorderStyle = /^(solid|dashed|dotted|double|none)$/i.test(ov.borderStyle || "")
+          ? ov.borderStyle
+          : "solid";
+        const safeBorderW = Number.isFinite(ov.borderWidth) ? Number(ov.borderWidth) : 1.5;
         decls.push(
-          `border-color:${ov.border}!important;border-style:${ov.borderStyle || "solid"};border-width:${ov.borderWidth || 1.5}px`
+          `border-color:${safeBorder}!important;border-style:${safeBorderStyle};border-width:${safeBorderW}px`
         );
       }
       let extraIconCornerRule = "";
+      const safeShadow = sanitizeCssValue(ov.shadow);
       if (ov.corners) {
         const cornerCss = computeCornerCss(ov.corners);
-        decls.push(`border-radius:${cornerCss.borderRadius}!important`);
+        decls.push(`border-radius:${cornerCss.borderRadius}${imp}`);
         if (cornerCss.clipPath) {
           decls.push(`clip-path:${cornerCss.clipPath}!important`);
         }
         if (cornerCss.needsOverflowClip) {
           decls.push(`overflow:hidden!important`);
         }
-        if (cornerCss.hasBevel && ov.shadow) {
-          const ds = boxShadowToDropShadow(ov.shadow);
-          if (ds) decls.push(`filter:${ds}!important`);
-        } else if (ov.shadow) {
-          decls.push(`box-shadow:${ov.shadow}!important`);
+        if (cornerCss.hasBevel && safeShadow) {
+          const ds = sanitizeCssValue(boxShadowToDropShadow(safeShadow));
+          if (ds) decls.push(`filter:${ds}${imp}`);
+        } else if (safeShadow) {
+          decls.push(`box-shadow:${safeShadow}!important`);
         }
         const iconDecls = [`border-radius:${cornerCss.borderRadius}!important`];
         if (cornerCss.clipPath) iconDecls.push(`clip-path:${cornerCss.clipPath}!important`);
@@ -279,19 +298,25 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
         if (zenInnerCss.clipPath) zenInnerDecls.push(`clip-path:${zenInnerCss.clipPath}!important`);
         extraIconCornerRule = `\n.pf-canvas [data-el-id="${id}"].free-el-icon > .pf-app-icon-link{${frameDecls}}\n.pf-canvas .zen-portrait-frame[data-el-id="${id}"] > img{${zenInnerDecls.join(";")}}\n.pf-canvas :is(${IMAGE_FRAME_WRAPPER_SELECTORS}):has(> img[data-el-id="${id}"]){${frameDecls}}`;
       } else {
-        if (ov.radius != null) decls.push(`border-radius:${ov.radius}px!important`);
-        if (ov.shadow) decls.push(`box-shadow:${ov.shadow}!important`);
+        if (ov.radius != null && Number.isFinite(ov.radius)) decls.push(`border-radius:${ov.radius}px${imp}`);
+        if (safeShadow) decls.push(`box-shadow:${safeShadow}!important`);
       }
       if (ov.opacity != null && ov.opacity !== 100) {
         decls.push(`opacity:${op}${hasAnim ? "" : "!important"}`);
       }
-      if (ov.fontSize) decls.push(`font-size:${ov.fontSize}px!important`);
-      if (ov.fontFamily) decls.push(`font-family:${ov.fontFamily}!important`);
-      if (ov.fontWeight) decls.push(`font-weight:${ov.fontWeight}!important`);
+      if (ov.fontSize && Number.isFinite(ov.fontSize)) decls.push(`font-size:${ov.fontSize}px!important`);
+      const safeFont = sanitizeCssValue(ov.fontFamily);
+      if (safeFont) decls.push(`font-family:${safeFont}!important`);
+      const safeWeight = sanitizeCssValue(ov.fontWeight);
+      if (safeWeight) decls.push(`font-weight:${safeWeight}!important`);
       if (ov.italic) decls.push(`font-style:italic!important`);
       if (ov.uppercase) decls.push(`text-transform:uppercase!important`);
-      if (ov.letterSpacing != null) decls.push(`letter-spacing:${ov.letterSpacing / 100}em!important`);
-      if (ov.align) decls.push(`text-align:${ov.align}!important`);
+      if (ov.letterSpacing != null && Number.isFinite(ov.letterSpacing)) {
+        decls.push(`letter-spacing:${ov.letterSpacing / 100}em!important`);
+      }
+      if (ov.align && /^(left|center|right|justify)$/i.test(ov.align)) {
+        decls.push(`text-align:${ov.align}!important`);
+      }
       if (ov.hidden) decls.push(`display:none!important`);
 
       return decls.length ? `.pf-canvas [data-el-id="${id}"]{${decls.join(";")}}${extraIconCornerRule}` : "";
@@ -300,9 +325,12 @@ export function serializeOverrideRules(map: Record<string, ElementOverride> | un
     .join("\n");
 }
 
-export function buildExportOverridesCss(overrides: ResponsiveElementOverrides): string {
-  const deskRules = serializeOverrideRules(overrides.desktop);
-  const mobRules = serializeOverrideRules(overrides.mobile);
+export function buildExportOverridesCss(
+  overrides: ResponsiveElementOverrides,
+  animatedTargetIds?: ReadonlySet<string>
+): string {
+  const deskRules = serializeOverrideRules(overrides.desktop, animatedTargetIds);
+  const mobRules = serializeOverrideRules(overrides.mobile, animatedTargetIds);
   return `
 @media (min-width: 769px) { ${deskRules} }
 @media (max-width: 768px) { ${mobRules} }

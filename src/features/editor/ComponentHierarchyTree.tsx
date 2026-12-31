@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { IconMotion } from "@/components/common/EditorActionIcons";
 import { getAppIconMeta } from "@/engines/canvas/overrideEngine";
 import {
   getSectionDisplayName,
@@ -197,6 +198,7 @@ export function ComponentHierarchyTree() {
   const freeElements = useEditorStore((s) => s.freeElements);
   const themeShell = useEditorStore((s) => s.theme.shell);
   const elementOverrides = useEditorStore((s) => s.elementOverrides);
+  const motions = useEditorStore((s) => s.motions);
   const device = useEditorStore((s) => s.device);
   const selectedSectionId = useEditorStore((s) => s.selectedSectionId);
   const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
@@ -205,6 +207,51 @@ export function ComponentHierarchyTree() {
   const selectSection = useEditorStore((s) => s.selectSection);
   const selectElements = useEditorStore((s) => s.selectElements);
   const selectSubPart = useEditorStore((s) => s.selectSubPart);
+  const focusInspectorSection = useEditorStore((s) => s.focusInspectorSection);
+
+  const motionsByTargetId = useMemo(() => {
+    const map = new Map<string, Array<{ label: string; enabled: boolean }>>();
+    for (const b of motions.bindings) {
+      if (b.kind === "procedural") continue;
+      const entry = { label: b.label || b.presetId || "Motion", enabled: b.enabled };
+      const list = map.get(b.targetId);
+      if (list) list.push(entry);
+      else map.set(b.targetId, [entry]);
+    }
+    const devOverrides = elementOverrides[device] ?? {};
+    for (const [elId, ov] of Object.entries(devOverrides)) {
+      const legacyName = ov?.anim?.name?.trim();
+      if (!legacyName || legacyName === "none" || map.has(elId)) continue;
+      map.set(elId, [{ label: legacyName, enabled: true }]);
+    }
+    return map;
+  }, [motions, elementOverrides, device]);
+
+  const countDescendantMotions = (node: TreeNode): { total: number; enabled: number; names: string[] } => {
+    let total = 0;
+    let enabled = 0;
+    const names: string[] = [];
+    const walk = (n: TreeNode) => {
+      for (const ch of n.children) {
+        if (!ch.id.includes("__part-")) {
+          const tid = ch.kind === "section" ? ch.secId : ch.elId;
+          if (tid) {
+            const list = motionsByTargetId.get(tid);
+            if (list && list.length > 0) {
+              total += list.length;
+              for (const b of list) {
+                if (b.enabled) enabled += 1;
+                names.push(`${ch.label}: ${b.label}`);
+              }
+            }
+          }
+        }
+        walk(ch);
+      }
+    };
+    walk(node);
+    return { total, enabled, names };
+  };
 
   const [treeRoots, setTreeRoots] = useState<TreeNode[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -282,6 +329,15 @@ export function ComponentHierarchyTree() {
                 { id: `${f.id}__part-title`, elId: f.id, label: "Heading", kind: "text", children: [] },
                 { id: `${f.id}__part-body`, elId: f.id, label: "Body Text", kind: "text", children: [] },
               ],
+            };
+          }
+          if (f.kind === "video") {
+            return {
+              id: f.id,
+              elId: f.id,
+              label: `Video: ${truncateLabel(String(f.title || "Portfolio Video"), 18)}`,
+              kind: "image",
+              children: [],
             };
           }
           return {
@@ -369,11 +425,34 @@ export function ComponentHierarchyTree() {
     );
     const hasChildren = node.children.length > 0;
     const isClosed = Boolean(collapsed[node.id]);
+    const motionTargetId = isPartNode ? undefined : isSectionNode ? node.secId : node.elId;
+    const directMotions = motionTargetId ? (motionsByTargetId.get(motionTargetId) ?? []) : [];
+    const collapsedChildMotions =
+      isClosed && hasChildren ? countDescendantMotions(node) : { total: 0, enabled: 0, names: [] };
+    const activeDirectCount = directMotions.filter((b) => b.enabled).length;
+    const allDirectDisabled = directMotions.length > 0 && activeDirectCount === 0;
+    const directMotionNames = directMotions.map((b) =>
+      `${b.label}${b.enabled ? "" : " (disabled)"}`
+    );
+
+    const openTargetMotionInspector = (ev: React.MouseEvent) => {
+      ev.stopPropagation();
+      if (isSectionNode && node.secId) {
+        selectSection(node.secId);
+      } else if (node.elId) {
+        selectElements([node.elId]);
+      } else {
+        return;
+      }
+      focusInspectorSection("motion");
+    };
 
     return (
       <div key={node.id} style={{ position: "relative" }}>
         <div
           data-tree-selected={isSelected ? "true" : undefined}
+          data-tree-sec-id={isSectionNode && node.secId ? node.secId : undefined}
+          data-tree-el-id={!isSectionNode && !isPartNode && node.elId ? node.elId : undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -495,6 +574,58 @@ export function ComponentHierarchyTree() {
           >
             {node.label}
           </span>
+          {directMotions.length > 0 && motionTargetId && (
+            <button
+              type="button"
+              data-tree-motion-indicator={motionTargetId}
+              data-tree-motion-disabled={allDirectDisabled ? "true" : "false"}
+              aria-label={`Open Motion Inspector for ${node.label}: ${directMotions.length} animation${directMotions.length > 1 ? "s" : ""} (${directMotionNames.join(", ")})`}
+              title={`${directMotionNames.join(", ")} — Click to edit motion`}
+              onClick={openTargetMotionInspector}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 2,
+                padding: "1px 5px",
+                borderRadius: 999,
+                border: allDirectDisabled
+                  ? "1px dashed rgba(100, 116, 139, 0.55)"
+                  : "1px solid rgba(30, 34, 38, 0.22)",
+                background: allDirectDisabled ? "transparent" : "rgba(30, 34, 38, 0.06)",
+                color: allDirectDisabled ? "#94A3B8" : "#1E2226",
+                fontSize: "0.59rem",
+                fontWeight: 700,
+                lineHeight: 1.2,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <IconMotion size={10} />
+              <span>{directMotions.length}</span>
+            </button>
+          )}
+          {directMotions.length === 0 && collapsedChildMotions.total > 0 && (
+            <span
+              data-tree-descendant-motion-indicator={node.id}
+              title={`Nested animations (${collapsedChildMotions.total}): ${collapsedChildMotions.names.slice(0, 4).join(", ")}${collapsedChildMotions.names.length > 4 ? "…" : ""}`}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 2,
+                padding: "1px 4px",
+                borderRadius: 999,
+                border: "1px dashed rgba(100, 116, 139, 0.45)",
+                color: collapsedChildMotions.enabled > 0 ? "#475569" : "#94A3B8",
+                fontSize: "0.56rem",
+                fontWeight: 600,
+                lineHeight: 1.2,
+                flexShrink: 0,
+              }}
+            >
+              <IconMotion size={9} />
+              <span>{collapsedChildMotions.total}</span>
+            </span>
+          )}
           {node.locked && (
             <span
               title="Locked section"

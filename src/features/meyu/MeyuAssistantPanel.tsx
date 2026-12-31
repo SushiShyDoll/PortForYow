@@ -4,10 +4,7 @@ import {
   type MeyuAnimation,
   type MeyuPose,
 } from "@/components/common/MeyuMascot";
-import {
-  regexMeyuProvider,
-  type MeyuCommandProvider,
-} from "@/features/meyu/regexCommandParser";
+import type { MeyuCommandProvider } from "@/features/meyu/regexCommandParser";
 import { useEditorStore } from "@/stores/editorStore";
 
 interface ChatMessage {
@@ -67,7 +64,7 @@ interface MeyuAssistantPanelProps {
  * Renders the pinned bottom-right Meyu cutout stage inside `.right-panel-meyu`
  * AND the expandable Meyu AI chat panel — matching legacy `studio.html` / `studio.css`.
  */
-export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssistantPanelProps) {
+export function MeyuAssistantPanel({ provider }: MeyuAssistantPanelProps) {
   const undo = useEditorStore((s) => s.undo);
 
   const [open, setOpen] = useState(false);
@@ -81,6 +78,7 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
       ? window.innerHeight <= 800 || window.innerWidth <= 1460
       : false
   );
+  const [minimized, setMinimized] = useState(false);
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const moodTimerRef = useRef<number | null>(null);
@@ -129,7 +127,9 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
     setStatus("Meyu is sketching changes...");
 
     await new Promise((r) => window.setTimeout(r, 240));
-    const reply = await provider.processPrompt(clean);
+    const activeProvider =
+      provider ?? (await import("@/features/meyu/regexCommandParser")).regexMeyuProvider;
+    const reply = await activeProvider.processPrompt(clean);
 
     setThinking(false);
     setMessages((prev) => [
@@ -162,8 +162,36 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
 
   return (
     <>
-      <div className={`right-panel-meyu${compactMeyu ? " is-compact" : ""}`}>
-        {compactMeyu ? (
+      <div className={`right-panel-meyu${compactMeyu || minimized ? " is-compact" : ""}`} style={{ position: "relative" }}>
+        <button
+          type="button"
+          data-meyu-collapse-toggle="true"
+          aria-label={minimized ? "Expand Meyu panel" : "Minimize Meyu panel"}
+          title={minimized ? "Expand Meyu panel" : "Minimize Meyu for more inspector space"}
+          onClick={() => setMinimized((v) => !v)}
+          style={{
+            position: "absolute",
+            top: minimized ? "50%" : 6,
+            right: 8,
+            transform: minimized ? "translateY(-50%)" : undefined,
+            zIndex: 4,
+            width: 22,
+            height: 22,
+            borderRadius: 6,
+            border: "1px solid var(--ui-border, #e2e8f0)",
+            background: "var(--ui-panel, #ffffff)",
+            color: "#64748B",
+            fontSize: "0.66rem",
+            fontWeight: 700,
+            display: "grid",
+            placeItems: "center",
+            cursor: "pointer",
+            padding: 0,
+          }}
+        >
+          {minimized ? "▴" : "▾"}
+        </button>
+        {minimized ? (
           <button
             type="button"
             className="meyu-compact-btn"
@@ -172,6 +200,24 @@ export function MeyuAssistantPanel({ provider = regexMeyuProvider }: MeyuAssista
             aria-controls="meyuPanel"
             title="Chat with Meyu AI"
             onClick={() => setOpen((v) => !v)}
+            style={{ minHeight: 32, padding: "4px 34px 4px 8px" }}
+          >
+            <span className="meyu-compact-copy">
+              <strong className="meyu-compact-title">
+                <i aria-hidden="true" /> Meyu AI
+              </strong>
+            </span>
+          </button>
+        ) : compactMeyu ? (
+          <button
+            type="button"
+            className="meyu-compact-btn"
+            id="meyuFab"
+            aria-expanded={open}
+            aria-controls="meyuPanel"
+            title="Chat with Meyu AI"
+            onClick={() => setOpen((v) => !v)}
+            style={{ paddingRight: 32 }}
           >
             <span className="meyu-compact-avatar" aria-hidden="true">
               <MeyuMascot

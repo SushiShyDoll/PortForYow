@@ -24,13 +24,10 @@ export function StudioTopbar({ onSave, onPublish, onExport }: StudioTopbarProps)
   const openLauncher = useEditorStore((s) => s.openLauncher);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
-  const historyIndex = useEditorStore((s) => s.historyIndex);
-  const historyLen = useEditorStore((s) => s.historyStack.length);
+  const canUndo = useEditorStore((s) => s.undoStack.length > 0);
+  const canRedo = useEditorStore((s) => s.redoStack.length > 0);
   const syncStatus = useEditorStore((s) => s.syncStatus);
   const setShortcutsModalOpen = useEditorStore((s) => s.setShortcutsModalOpen);
-
-  const canUndo = historyIndex > 0;
-  const canRedo = historyIndex >= 0 && historyIndex < historyLen - 1;
 
   const saveLabels: Record<typeof syncStatus, string> = {
     idle: user ? "Save" : "Sign in to Save",

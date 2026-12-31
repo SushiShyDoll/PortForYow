@@ -1,19 +1,43 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { MeyuMascot, preloadMeyuPoses } from "@/components/common/MeyuMascot";
+import { isAllowedUploadImageFile } from "@/domain/security/sanitizers";
 import { PortfolioCanvas } from "@/engines/canvas/PortfolioCanvas";
-import { downloadStandaloneHtml } from "@/engines/export/standaloneExporter";
+import { collectAssetIdsFromValue } from "@/services/assets/assetResolver";
+import { useAuth } from "@/features/auth/AuthContext";
 import { SelectionFloatBar } from "@/features/editor/SelectionFloatBar";
 import { StudioInspector } from "@/features/editor/StudioInspector";
 import { StudioLauncher } from "@/features/editor/StudioLauncher";
 import { StudioLeftDrawer } from "@/features/editor/StudioLeftDrawer";
 import { StudioTopbar } from "@/features/editor/StudioTopbar";
 import { useStudioCloud } from "@/features/editor/useStudioCloud";
+
+const VersionHistoryModal = lazy(() =>
+  import("@/features/editor/VersionHistoryModal").then((m) => ({ default: m.VersionHistoryModal }))
+);
+const AuditModal = lazy(() =>
+  import("@/features/editor/AuditModal").then((m) => ({ default: m.AuditModal }))
+);
+const AssetLibraryModal = lazy(() =>
+  import("@/features/editor/AssetLibraryModal").then((m) => ({ default: m.AssetLibraryModal }))
+);
+import {
+  isR2AssetEngineEnabled,
+  uploadFileToAssetEngine,
+} from "@/services/assets/assetClient";
 import { slugifyHandle } from "@/services/supabase/auth";
 import { useEditorStore } from "@/stores/editorStore";
 import "@/styles/studio.css";
 
 export function StudioPage() {
-  const { saveToCloud } = useStudioCloud();
+  const { user } = useAuth();
+  const {
+    saveToCloud,
+    pendingConflict,
+    resolveConflictKeepLocal,
+    resolveConflictReloadRemote,
+    resolveConflictSaveAsCopy,
+    dismissConflict,
+  } = useStudioCloud();
   const viewportRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -22,6 +46,21 @@ export function StudioPage() {
   const [canvasNaturalH, setCanvasNaturalH] = useState<number>(760);
   const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
   const [customZoom, setCustomZoom] = useState<number>(0.68);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [assetLibraryOpen, setAssetLibraryOpen] = useState(false);
+  const [zipExportState, setZipExportState] = useState<{
+    busy: boolean;
+    percent: number;
+    detail: string;
+    pendingDownload?: {
+      bytes: Uint8Array;
+      filename: string;
+      warnings: string[];
+      failedCount: number;
+      oversizedCount: number;
+    };
+  } | null>(null);
 
   const title = useEditorStore((s) => s.title);
   const handle = useEditorStore((s) => s.handle);
@@ -61,34 +100,100 @@ export function StudioPage() {
     ]);
   }, []);
 
-  // Listen for iframe device sync when embedded in Marketing InspectModal
+  // Sync html[data-embed="true"] attribute so embedded preview CSS rules always apply
+  useEffect(() => {
+    if (!isEmbed) {
+      delete document.documentElement.dataset.embed;
+      return;
+    }
+    document.documentElement.dataset.embed = "true";
+    return () => {
+      delete document.documentElement.dataset.embed;
+    };
+  }, [isEmbed]);
+
+  // Listen for iframe device sync & ready-ping when embedded in Marketing InspectModal (same-origin verified)
   useEffect(() => {
     if (!isEmbed) return;
+    const params = new URLSearchParams(window.location.search);
+    const inspectToken = params.get("inspectToken") || "";
+    const templateParam = params.get("template") || "";
+
+    const notifyParentReady = () => {
+      if (!window.parent || window.parent === window) return;
+      const count = useEditorStore.getState().sections.length;
+      if (count <= 0) return;
+      window.parent.postMessage(
+        {
+          type: "pf-embed-ready",
+          inspectToken,
+          templateId: templateParam,
+          sectionCount: count,
+        },
+        window.location.origin
+      );
+    };
+
+    if (sections.length > 0) {
+      const raf = window.requestAnimationFrame(notifyParentReady);
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== window.location.origin) return;
+        if (!event.data || typeof event.data !== "object") return;
+        if (event.data.type === "pf-embed-device") {
+          setDevice(event.data.device === "mobile" ? "mobile" : "desktop");
+        } else if (event.data.type === "pf-embed-ping") {
+          notifyParentReady();
+        }
+      };
+      window.addEventListener("message", onMessage);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        window.removeEventListener("message", onMessage);
+      };
+    }
+
     const onMessage = (event: MessageEvent) => {
-      if (event.data && event.data.type === "pf-embed-device") {
+      if (event.origin !== window.location.origin) return;
+      if (!event.data || typeof event.data !== "object") return;
+      if (event.data.type === "pf-embed-device") {
         setDevice(event.data.device === "mobile" ? "mobile" : "desktop");
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [isEmbed, setDevice]);
+  }, [isEmbed, sections.length, setDevice]);
 
   // Standard Desktop Editing Keyboard Shortcuts (Figma / Canva / Framer conventions)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      // Save: Ctrl/Cmd + S (single canonical handler across Studio, works even while editing text)
+      if (mod && key === "s") {
+        e.preventDefault();
+        void saveToCloud();
         return;
       }
 
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
+      if (e.isComposing) return;
+
+      const target = e.target as HTMLElement | null;
+      const isEditingTextOrControl =
+        Boolean(target) &&
+        (target!.tagName === "INPUT" ||
+          target!.tagName === "TEXTAREA" ||
+          target!.tagName === "SELECT" ||
+          target!.isContentEditable ||
+          Boolean(
+            target!.closest(
+              "[contenteditable='true'], [role='textbox'], [role='combobox'], [role='dialog'], .meyu-panel, .modal-backdrop"
+            )
+          ));
+      if (isEditingTextOrControl) {
+        return;
+      }
+
       const store = useEditorStore.getState();
 
       // Undo: Ctrl/Cmd + Z
@@ -103,14 +208,15 @@ export function StudioPage() {
         redo();
         return;
       }
-      // Save: Ctrl/Cmd + S
-      if (mod && key === "s") {
-        e.preventDefault();
-        void saveToCloud();
+
+      if (
+        store.editMode !== "edit" ||
+        store.launcherOpen ||
+        store.publishModalOpen ||
+        store.shortcutsModalOpen
+      ) {
         return;
       }
-
-      if (store.editMode !== "edit" || store.launcherOpen) return;
 
       // Delete / Backspace: Delete selected component(s) or section
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -238,6 +344,18 @@ export function StudioPage() {
   }, [undo, redo, saveToCloud]);
 
   useEffect(() => {
+    if (editMode === "preview") {
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = 0;
+      }
+      // Dismiss editor-only notifications when entering Preview so the preview canvas stays clean
+      if (useEditorStore.getState().toast?.editorOnly !== false) {
+        dismissToast();
+      }
+    }
+  }, [editMode, dismissToast]);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(dismissToast, toast.duration ?? 3400);
     return () => window.clearTimeout(timer);
@@ -257,12 +375,17 @@ export function StudioPage() {
     pendingUploadCbRef.current = null;
     if (!file || !cb) return;
 
-    if (!file.type.startsWith("image/")) {
+    if (!isAllowedUploadImageFile(file.type, file.name)) {
+      const isSvg =
+        file.type.toLowerCase() === "image/svg+xml" ||
+        file.name.toLowerCase().endsWith(".svg");
       showToast({
         pose: "confused",
         tone: "error",
-        title: "That doesn't look like an image",
-        message: "Meyu can place PNG, JPG, WebP, GIF, or SVG images in your portfolio.",
+        title: isSvg ? "SVG uploads are disabled for security" : "Unsupported image format",
+        message: isSvg
+          ? "Please upload a raster image (PNG, JPG, WebP, AVIF, or GIF) instead of raw SVG."
+          : "Meyu supports PNG, JPG, WebP, AVIF, and GIF images in your portfolio.",
       });
       return;
     }
@@ -273,6 +396,25 @@ export function StudioPage() {
         title: "Image file is a bit too large",
         message: "Please choose an image under 10 MB so your portfolio stays fast.",
       });
+      return;
+    }
+
+    if (isR2AssetEngineEnabled() && user) {
+      void uploadFileToAssetEngine(file, "image")
+        .then((uploaded) => {
+          cb(uploaded.assetRef);
+        })
+        .catch((err) => {
+          showToast({
+            pose: "confused",
+            tone: "error",
+            title: "Image upload failed",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Meyu couldn't upload that image to cloud storage. Please try again.",
+          });
+        });
       return;
     }
 
@@ -291,7 +433,7 @@ export function StudioPage() {
     reader.readAsDataURL(file);
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (sections.length === 0 && freeElements.length === 0) {
       showToast({
         pose: "confused",
@@ -304,8 +446,71 @@ export function StudioPage() {
     }
     const clean = slugifyHandle(handle, "your-name");
     setHandle(clean);
+    const saved = await saveToCloud({ statusOverride: "published", silent: true });
+    if (!saved) return;
     setPublishModalOpen(true);
-    void saveToCloud({ statusOverride: "published", silent: true });
+  };
+
+  const handleExportZip = () => {
+    if (sections.length === 0 && freeElements.length === 0) {
+      showToast({
+        pose: "confused",
+        tone: "error",
+        title: "Your canvas is empty",
+        message: "Add a section or starter template before exporting a ZIP bundle.",
+      });
+      return;
+    }
+    const snap = useEditorStore.getState().serializeSnapshot();
+    setZipExportState({ busy: true, percent: 5, detail: "Loading offline ZIP exporter..." });
+    void import("@/engines/export/zipExporter")
+      .then(async ({ buildOfflineZipBundle, triggerBinaryDownload }) => {
+        const res = await buildOfflineZipBundle(snap, {
+          packageOfflineFonts: true,
+          onProgress: (p) => {
+            setZipExportState({ busy: true, percent: p.percent, detail: p.detail });
+          },
+        });
+        const hasBlockingWarnings =
+          res.failedAssetIds.length > 0 || res.oversizedAssetIds.length > 0;
+        if (hasBlockingWarnings) {
+          // Never silently download an incomplete portfolio — require explicit confirmation
+          setZipExportState({
+            busy: false,
+            percent: 100,
+            detail: "Review export warnings before downloading.",
+            pendingDownload: {
+              bytes: res.zipBytes,
+              filename: res.filename,
+              warnings: res.warnings,
+              failedCount: res.failedAssetIds.length,
+              oversizedCount: res.oversizedAssetIds.length,
+            },
+          });
+          return;
+        }
+        triggerBinaryDownload(res.zipBytes, res.filename, "application/zip");
+        setZipExportState(null);
+        showToast({
+          pose: "celebrating",
+          tone: "success",
+          title: "Offline ZIP exported!",
+          message:
+            res.warnings.length > 0
+              ? `Saved ${res.filename} (${res.warnings[0]})`
+              : `Saved ${res.filename} — ready for file:// or any static host.`,
+          duration: 4200,
+        });
+      })
+      .catch(() => {
+        setZipExportState(null);
+        showToast({
+          pose: "confused",
+          tone: "error",
+          title: "ZIP export failed",
+          message: "Could not package the offline ZIP archive. Please try again.",
+        });
+      });
   };
 
   const handleExportHtml = () => {
@@ -319,14 +524,42 @@ export function StudioPage() {
       return;
     }
     const snap = useEditorStore.getState().serializeSnapshot();
-    const filename = downloadStandaloneHtml(snap);
-    showToast({
-      pose: "celebrating",
-      tone: "success",
-      title: "Portfolio exported!",
-      message: `Saved ${filename} — standalone HTML/CSS/JS ready to host anywhere.`,
-      duration: 3600,
-    });
+    void import("@/engines/export/standaloneExporter")
+      .then(({ downloadStandaloneHtml, downloadStandaloneHtmlWithAssets }) => {
+        if (collectAssetIdsFromValue(snap).size > 0) {
+          return downloadStandaloneHtmlWithAssets(snap).then(({ filename, failedAssetIds }) => {
+            showToast({
+              pose: failedAssetIds.length > 0 ? "confused" : "celebrating",
+              tone: failedAssetIds.length > 0 ? "info" : "success",
+              title:
+                failedAssetIds.length > 0
+                  ? `Portfolio exported (${failedAssetIds.length} asset skipped)`
+                  : "Portfolio exported!",
+              message:
+                failedAssetIds.length > 0
+                  ? `Saved ${filename}. Re-open Studio online and retry if any private assets were skipped.`
+                  : `Saved ${filename} — self-contained HTML/CSS/JS with inlined assets ready to host anywhere.`,
+              duration: 3800,
+            });
+          });
+        }
+        const filename = downloadStandaloneHtml(snap);
+        showToast({
+          pose: "celebrating",
+          tone: "success",
+          title: "Portfolio exported!",
+          message: `Saved ${filename} — standalone HTML/CSS/JS ready to host anywhere.`,
+          duration: 3600,
+        });
+      })
+      .catch(() => {
+        showToast({
+          pose: "confused",
+          tone: "error",
+          title: "Export failed to load",
+          message: "Could not load the standalone exporter bundle. Please try again.",
+        });
+      });
   };
 
   useEffect(() => {
@@ -439,7 +672,7 @@ export function StudioPage() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
         hidden
         onChange={handleImageFileChange}
       />
@@ -474,6 +707,7 @@ export function StudioPage() {
           <div className="site-shell" id="siteShell" style={siteShellStyle}>
             <PortfolioCanvas
               canvasRef={canvasRef}
+              previewViewportRef={viewportRef}
               onRequestImageUpload={requestImageUpload}
               canvasScale={isDesktopEditScale ? canvasScale : 1}
               desktopWidth={isDesktopEditScale ? fullDesktopWidth : undefined}
@@ -595,7 +829,12 @@ export function StudioPage() {
           )}
         </main>
 
-        {!isEmbed && editMode === "edit" && <StudioInspector />}
+        {!isEmbed && editMode === "edit" && (
+          <StudioInspector
+            onOpenVersionHistory={() => setVersionHistoryOpen(true)}
+            onOpenAssetLibrary={() => setAssetLibraryOpen(true)}
+          />
+        )}
       </div>
 
       <StudioLauncher />
@@ -620,9 +859,9 @@ export function StudioPage() {
               ✕
             </button>
             <MeyuMascot pose="celebrating" width={104} animation="celebrate" shadow="soft" />
-            <h2 style={{ margin: "12px 0 6px" }}>Your PortForYow is marked Published!</h2>
-            <p style={{ opacity: 0.75, margin: "0 0 16px" }}>
-              Synced to your account with handle:
+            <h2 style={{ margin: "12px 0 6px" }}>Saved & Ready to Share!</h2>
+            <p style={{ opacity: 0.78, margin: "0 0 12px", fontSize: 13.5, lineHeight: 1.5 }}>
+              Your portfolio is synced to your account with reserved handle:
             </p>
             <div
               style={{
@@ -630,12 +869,16 @@ export function StudioPage() {
                 borderRadius: 10,
                 background: "rgba(0,0,0,0.06)",
                 fontFamily: "monospace",
-                marginBottom: 16,
+                marginBottom: 10,
                 wordBreak: "break-all",
               }}
             >
               {publishedUrl}
             </div>
+            <p style={{ opacity: 0.68, margin: "0 0 16px", fontSize: 12, lineHeight: 1.45 }}>
+              Hosted public URLs are launching in a future update. Download your standalone HTML file
+              now to host anywhere immediately.
+            </p>
             <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
               <button
                 type="button"
@@ -645,19 +888,32 @@ export function StudioPage() {
                   showToast({
                     pose: "celebrating",
                     tone: "success",
-                    title: "Copied link",
+                    title: "Copied reserved handle",
                     message: publishedUrl,
                   });
                 }}
               >
-                Copy Link
+                Copy Handle
+              </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => {
+                  setPublishModalOpen(false);
+                  setAuditModalOpen(true);
+                }}
+              >
+                Run Audit
+              </button>
+              <button type="button" className="btn-deploy" onClick={handleExportZip}>
+                Download ZIP
               </button>
               <button type="button" className="btn-topbar" onClick={handleExportHtml}>
                 Download HTML
               </button>
               <button
                 type="button"
-                className="btn-deploy"
+                className="btn-topbar"
                 onClick={() => setPublishModalOpen(false)}
               >
                 Done
@@ -734,13 +990,207 @@ export function StudioPage() {
         </div>
       )}
 
+      {zipExportState && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Offline ZIP export status"
+        >
+          <div className="publish-dialog" style={{ maxWidth: 480 }}>
+            <MeyuMascot
+              pose={zipExportState.busy ? "working" : "confused"}
+              width={84}
+              shadow="soft"
+            />
+            <h2 style={{ margin: "10px 0 6px" }}>
+              {zipExportState.busy ? "Packaging Offline ZIP..." : "Export Warnings Detected"}
+            </h2>
+            <p style={{ opacity: 0.78, margin: "0 0 12px", fontSize: 13 }}>
+              {zipExportState.detail}
+            </p>
+            {zipExportState.busy ? (
+              <div
+                style={{
+                  width: "100%",
+                  height: 8,
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.08)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${zipExportState.percent}%`,
+                    height: "100%",
+                    background: "#4E7276",
+                    transition: "width 160ms ease",
+                  }}
+                />
+              </div>
+            ) : zipExportState.pendingDownload ? (
+              <>
+                <ul
+                  style={{
+                    textAlign: "left",
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    margin: "0 0 16px",
+                    paddingLeft: 18,
+                    maxHeight: 160,
+                    overflowY: "auto",
+                  }}
+                >
+                  {zipExportState.pendingDownload.warnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+                <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="btn-deploy"
+                    onClick={() => {
+                      const pending = zipExportState.pendingDownload;
+                      if (!pending) return;
+                      void import("@/engines/export/zipExporter").then(
+                        ({ triggerBinaryDownload }) => {
+                          triggerBinaryDownload(pending.bytes, pending.filename, "application/zip");
+                          setZipExportState(null);
+                        }
+                      );
+                    }}
+                  >
+                    Download Anyway
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-topbar"
+                    onClick={() => setZipExportState(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {versionHistoryOpen && (
+        <Suspense fallback={null}>
+          <VersionHistoryModal
+            open={versionHistoryOpen}
+            portfolioId={useEditorStore.getState().activePortfolioId}
+            onClose={() => setVersionHistoryOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {auditModalOpen && (
+        <Suspense fallback={null}>
+          <AuditModal open={auditModalOpen} onClose={() => setAuditModalOpen(false)} />
+        </Suspense>
+      )}
+
+      {assetLibraryOpen && (
+        <Suspense fallback={null}>
+          <AssetLibraryModal
+            open={assetLibraryOpen}
+            onClose={() => setAssetLibraryOpen(false)}
+            onInsertAsset={(assetRef, item) => {
+              const isVideo = item.mimeType.startsWith("video/");
+              useEditorStore.getState().addFreeElement({
+                id: `free-${Date.now()}`,
+                kind: isVideo ? "video" : "image",
+                x: 80,
+                y: 96,
+                width: isVideo ? 360 : 240,
+                height: isVideo ? 204 : undefined,
+                src: assetRef,
+                videoSource: isVideo ? "direct" : undefined,
+                title: item.originalFilename,
+              });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {pendingConflict && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save conflict detected"
+        >
+          <div className="publish-dialog" style={{ maxWidth: 460 }}>
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Dismiss conflict dialog"
+              onClick={dismissConflict}
+            >
+              ✕
+            </button>
+            <MeyuMascot pose="confused" width={92} shadow="soft" />
+            <h2 style={{ margin: "12px 0 6px" }}>Newer Cloud Version Found</h2>
+            <p style={{ opacity: 0.78, margin: "0 0 16px", fontSize: 13.5, lineHeight: 1.5 }}>
+              This portfolio was saved in another tab or session. Choose how you want to resolve the
+              conflict without losing your work:
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn-deploy"
+                onClick={() => void resolveConflictKeepLocal()}
+              >
+                Keep Local
+              </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => void resolveConflictReloadRemote()}
+              >
+                Reload Remote
+              </button>
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={() => void resolveConflictSaveAsCopy()}
+              >
+                Save as Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div className={`meyu-toast is-${toast.tone}`} role="status" aria-live="polite">
           <MeyuMascot pose={toast.pose} width={44} height={44} decorative />
-          <div>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{toast.title}</strong>
             <p style={{ margin: "2px 0 0", fontSize: 13 }}>{toast.message}</p>
           </div>
+          {toast.action && (
+            <button
+              type="button"
+              className="btn-topbar"
+              data-toast-action="true"
+              style={{
+                background: "#1E2226",
+                color: "#FFFFFF",
+                borderColor: "#1E2226",
+                padding: "5px 11px",
+                fontSize: "0.75rem",
+              }}
+              onClick={() => {
+                toast.action?.onAction();
+                dismissToast();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             type="button"
             className="btn-topbar"
