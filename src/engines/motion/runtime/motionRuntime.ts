@@ -414,6 +414,7 @@ export function mountMotionRuntime(
     for (const [el, runs] of runsByEl.entries()) {
       const isOffscreen = offscreenEls.has(el);
       const completedNow: string[] = [];
+      let dirty = false;
 
       for (let i = runs.length - 1; i >= 0; i -= 1) {
         const run = runs[i];
@@ -436,6 +437,7 @@ export function mountMotionRuntime(
           run.direction
         );
         run.progress = progress;
+        dirty = true;
 
         if (finished) {
           run.completed = true;
@@ -451,7 +453,9 @@ export function mountMotionRuntime(
         }
       }
 
-      renderElementNow(el);
+      if (dirty) {
+        renderElementNow(el);
+      }
 
       for (const doneId of completedNow) {
         options.onBindingComplete?.(doneId);
@@ -516,8 +520,18 @@ export function mountMotionRuntime(
         raw.timing.direction === "reverse" || raw.timing.direction === "alternate-reverse" ? 1 : 0;
 
       if (eff.effectiveBinding.kind === "procedural") {
-        // Non-destructive procedural pre-reveal: keep underlying DOM visible (`opacity: 1`)
-        // and mount the Canvas 2D surface overlay at progress=initProgress.
+        // Non-destructive procedural pre-reveal: keep underlying DOM visible (`opacity: 1`).
+        // Checkpoint 5.4C perf hardening: defer heavy Canvas 2D / noise-field allocation for
+        // far below-the-fold sections until they approach or enter the viewport.
+        if (typeof window !== "undefined") {
+          const r = el.getBoundingClientRect();
+          const rootRect = scrollRoot ? scrollRoot.getBoundingClientRect() : null;
+          const rootH = rootRect ? rootRect.height || window.innerHeight || 800 : window.innerHeight || 800;
+          const rootBottom = rootRect ? rootRect.bottom : rootH;
+          if (r.height > 0 && r.top > rootBottom + rootH * 0.5) {
+            return;
+          }
+        }
         const fxProg = evalProceduralProgress(eff.effectiveBinding, initProgress);
         renderProceduralBindingNow(eff.effectiveBinding, el, fxProg);
         return;
@@ -680,6 +694,42 @@ export function mountMotionRuntime(
     }
   };
 
+  /**
+   * Smoothly reverses an interactive hover/focus binding (e.g. Magnetic Lift, QA-012)
+   * back to its rest pose instead of snapping abruptly on pointerleave/focusout.
+   */
+  const reverseBindingOnElement = (bindingId: string) => {
+    const raw = bindingById.get(bindingId);
+    const el = bindingToEl.get(bindingId);
+    if (!raw || !el) return;
+    if (reducedMotion || raw.kind === "procedural") {
+      stopBindingOnElement(bindingId);
+      return;
+    }
+    const list = runsByEl.get(el);
+    if (!list) return;
+    const idx = list.findIndex((r) => r.binding.id === bindingId);
+    if (idx < 0) return;
+    const existing = list[idx];
+    const currentProg = Math.max(0, Math.min(1, existing.progress));
+    if (currentProg <= 0.01) {
+      stopBindingOnElement(bindingId);
+      return;
+    }
+    const returnDur = Math.max(60, Math.min(220, Math.round(existing.durationMs * currentProg)));
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    existing.startTimeMs = now - (1 - currentProg) * returnDur;
+    existing.durationMs = returnDur;
+    existing.delayMs = 0;
+    existing.iterations = 1;
+    existing.direction = "reverse";
+    existing.fillMode = "none";
+    existing.pausedAtMs = null;
+    existing.completed = false;
+    existing.isContinuous = false;
+    scheduleTick();
+  };
+
   // Pass 1: Register every resolvable target element before firing any immediate triggers
   // so synchronous `afterMotion` chains (e.g. `reducedMotion: "instant"`) always find dependents.
   const registeredEntries: Array<{ binding: MotionBinding; el: HTMLElement }> = [];
@@ -767,7 +817,7 @@ export function mountMotionRuntime(
         : (el.closest<HTMLElement>(".pf-section-wrap[data-sec-id]")?.dataset.secId ?? null);
 
     if (trigger.type === "onLoad" || trigger.type === "loop") {
-      if (trigger.type === "loop") offscreenPauseEls.add(el);
+      if (trigger.type === "loop" || eff.iterations === "infinite") offscreenPauseEls.add(el);
       if (
         trigger.type === "onLoad" &&
         parentSecId &&
@@ -803,14 +853,14 @@ export function mountMotionRuntime(
           const onClick = () => {
             active = !active;
             if (active) startBindingById(binding.id);
-            else stopBindingOnElement(binding.id);
+            else reverseBindingOnElement(binding.id);
           };
           el.addEventListener("click", onClick);
           cleanups.push(() => el.removeEventListener("click", onClick));
         }
       } else {
         const onEnter = () => startBindingById(binding.id);
-        const onLeave = () => stopBindingOnElement(binding.id);
+        const onLeave = () => reverseBindingOnElement(binding.id);
         el.addEventListener("pointerenter", onEnter);
         el.addEventListener("pointerleave", onLeave);
         cleanups.push(() => {
@@ -824,7 +874,7 @@ export function mountMotionRuntime(
       cleanups.push(() => el.removeEventListener("click", onClick));
     } else if (trigger.type === "onFocus") {
       const onFocus = () => startBindingById(binding.id);
-      const onBlur = () => stopBindingOnElement(binding.id);
+      const onBlur = () => reverseBindingOnElement(binding.id);
       el.addEventListener("focusin", onFocus);
       el.addEventListener("focusout", onBlur);
       cleanups.push(() => {
@@ -1102,6 +1152,7 @@ export function mountMotionRuntime(
 
   // Passive scroll-progress scrub engine (ZERO scroll-jacking, reversible bidirectional scrubbing)
   let updateScrollBindingsRef: (() => void) | null = null;
+  const lastScrollProgById = new Map<string, number>();
   if (scrollBindings.length > 0 && !reducedMotion && typeof window !== "undefined") {
     let scrollRafId: number | null = null;
 
@@ -1111,10 +1162,20 @@ export function mountMotionRuntime(
       const rootRect = scrollRoot ? scrollRoot.getBoundingClientRect() : null;
       const rootTop = rootRect ? rootRect.top : 0;
       const vh = rootRect ? rootRect.height || window.innerHeight || 800 : window.innerHeight || 800;
+      const rootBottom = rootRect ? rootRect.bottom : vh;
       for (const sb of scrollBindings) {
         const eff = resolveEffectiveBinding(sb.binding, device, reducedMotion);
         if (!eff.enabled) continue;
         const rect = sb.el.getBoundingClientRect();
+        // P1 #2: Defer eager procedural canvas mount for far below-the-fold scroll transitions
+        if (
+          eff.effectiveBinding.kind === "procedural" &&
+          rect.height > 0 &&
+          rect.top > rootBottom + vh * 0.5 &&
+          !proceduralHost?.hasBinding(sb.binding.id)
+        ) {
+          continue;
+        }
         const range = sb.trigger.scrollRange ?? [0.05, 0.72];
         const isSectionTransition =
           sb.binding.targetType === "section" &&
@@ -1134,6 +1195,12 @@ export function mountMotionRuntime(
               range[0],
               range[1]
             );
+        const directedProg = sb.binding.timing.direction === "reverse" ? 1 - prog : prog;
+        const prevProg = lastScrollProgById.get(sb.binding.id);
+        if (prevProg !== undefined && Math.abs(directedProg - prevProg) < 1e-4) {
+          continue;
+        }
+        lastScrollProgById.set(sb.binding.id, directedProg);
         ensureSaved(sb.el);
         const list = runsByEl.get(sb.el) ?? [];
         const existingIdx = list.findIndex((r) => r.binding.id === sb.binding.id);
@@ -1151,7 +1218,7 @@ export function mountMotionRuntime(
           pausedAtMs: 0,
           completed: true,
           isContinuous: false,
-          progress: sb.binding.timing.direction === "reverse" ? 1 - prog : prog,
+          progress: directedProg,
         };
         if (existingIdx >= 0) list[existingIdx] = run;
         else list.push(run);
@@ -1209,6 +1276,7 @@ export function mountMotionRuntime(
       waitingForParentSec.clear();
       pendingSectionRevealIds.clear();
       runsByEl.clear();
+      lastScrollProgById.clear();
       pendingProceduralOps.clear();
       if (proceduralHost) {
         for (const { binding } of registeredEntries) {

@@ -142,7 +142,7 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       procEntries.delete(id);
       try { if (en.ro) en.ro.disconnect(); } catch {}
       try { en.inst.destroy(); } catch {}
-      try { en.canvas.remove(); } catch {}
+      try { en.canvas.width = 0; en.canvas.height = 0; en.canvas.remove(); } catch {}
       procReleasePos(en.el);
     };
     const procComplete = (id) => procUnmount(id);
@@ -209,8 +209,12 @@ export function buildMotionExportJs(snapshot: EditorDocumentSnapshot): string {
       en.lastP = p;
       const keepVis = it.trig.type === "loop" || it.tim.iter === "infinite";
       try {
-        if (!keepVis && p >= 0.998) { en.inst.render(1); en.canvas.style.visibility = "hidden"; }
-        else { if (en.canvas.style.visibility === "hidden") en.canvas.style.visibility = "visible"; en.inst.render(p); }
+        if (!keepVis && p >= 0.998) {
+          if (en.canvas.style.visibility !== "hidden") { en.inst.render(1); en.canvas.style.visibility = "hidden"; }
+        } else {
+          if (en.canvas.style.visibility === "hidden") en.canvas.style.visibility = "visible";
+          en.inst.render(p);
+        }
       } catch { procUnmount(it.id); failOpen(it.id); }
     };`;
   }
@@ -289,6 +293,7 @@ ${proceduralBootstrapCode}
       for (const [el, runs] of runsByEl.entries()) {
         const off = offscreen.has(el);
         const done = [];
+        let dirty = false;
         for (let i = runs.length - 1; i >= 0; i--) {
           const r = runs[i];
           if (r.done) continue;
@@ -296,10 +301,11 @@ ${proceduralBootstrapCode}
           if (r.pausedAt !== null) { r.t0 += now - r.pausedAt; r.pausedAt = null; }
           const res = K.resolveProgress(now - r.t0, r.dur, r.del, r.iter, r.dir);
           r.prog = res.progress;
+          dirty = true;
           if (res.finished) { r.done = true; done.push(r.it); if (r.it.k === "procedural") { runs.splice(i, 1); procComplete(r.it.id); } else if (r.fill === "none" || r.fill === "backwards") runs.splice(i, 1); }
           else more = true;
         }
-        renderEl(el);
+        if (dirty) renderEl(el);
         for (const d of done) { for (const cid of d.deps) startById(cid); }
       }
       if (more) sched();
@@ -327,7 +333,13 @@ ${proceduralBootstrapCode}
         const iter = (mob && mob.timing && mob.timing.iterations) || it.tim.iter;
         if (reduced && (it.rm === "disable" || it.rm === "instant" || iter === "infinite" || it.trig.type === "loop")) return;
         const initProg = (it.tim.dir === "reverse" || it.tim.dir === "alternate-reverse") ? 1 : 0;
-        if (it.k === "procedural") { procRender(it, el, initProg); return; }
+        if (it.k === "procedural") {
+          const r = el.getBoundingClientRect();
+          const vh = window.innerHeight || 800;
+          if (r.height > 0 && r.top > vh * 1.5) return;
+          procRender(it, el, initProg);
+          return;
+        }
         let intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
         let tracks = it.tr.filter((t) => !isClipProp(t.property));
         if (!tracks.some((t) => t.property === "opacity")) tracks = tracks.concat([{ property: "opacity", keyframes: [[0, 0, ""], [1, 100, ""]] }]);
@@ -391,6 +403,17 @@ ${proceduralBootstrapCode}
       const list = runsByEl.get(el); if (!list) return;
       const i = list.findIndex((x) => x.it.id === id);
       if (i >= 0) { list.splice(i, 1); renderEl(el); }
+    };
+    const reverseById = (id) => {
+      const it = itemById.get(id), el = elById.get(id);
+      if (!it || !el || reduced || it.k === "procedural") { stopById(id); return; }
+      const list = runsByEl.get(el); if (!list) return;
+      const i = list.findIndex((x) => x.it.id === id); if (i < 0) return;
+      const r = list[i], cp = Math.max(0, Math.min(1, r.prog));
+      if (cp <= 0.01) { stopById(id); return; }
+      const rd = Math.max(60, Math.min(220, Math.round(r.dur * cp)));
+      r.t0 = performance.now() - (1 - cp) * rd; r.dur = rd; r.del = 0; r.iter = 1; r.dir = "reverse"; r.fill = "none"; r.pausedAt = null; r.done = false; r.cont = false;
+      sched();
     };
 
     const vpItems = [];
@@ -465,13 +488,13 @@ ${proceduralBootstrapCode}
       else if (it.trig.type === "onHover") {
         if (isTouch) {
           if (it.trig.touchFallback === "onEnterViewport") { applyPrePose(it.id); vpItems.push({ it: Object.assign({}, it, { trig: { type: "onEnterViewport", threshold: 0.15, once: true } }), el, pSec }); }
-          else if (it.trig.touchFallback !== "none") { let on = false; el.addEventListener("click", () => { on = !on; if (on) startById(it.id); else stopById(it.id); }); }
+          else if (it.trig.touchFallback !== "none") { let on = false; el.addEventListener("click", () => { on = !on; if (on) startById(it.id); else reverseById(it.id); }); }
         } else {
           el.addEventListener("pointerenter", () => startById(it.id));
-          el.addEventListener("pointerleave", () => stopById(it.id));
+          el.addEventListener("pointerleave", () => reverseById(it.id));
         }
       } else if (it.trig.type === "onClick") el.addEventListener("click", () => startById(it.id));
-      else if (it.trig.type === "onFocus") { el.addEventListener("focusin", () => startById(it.id)); el.addEventListener("focusout", () => stopById(it.id)); }
+      else if (it.trig.type === "onFocus") { el.addEventListener("focusin", () => startById(it.id)); el.addEventListener("focusout", () => reverseById(it.id)); }
     }
 
     if (typeof IntersectionObserver !== "undefined" && (vpItems.length > 0 || loopEls.size > 0)) {
@@ -554,6 +577,7 @@ ${proceduralBootstrapCode}
 
     if (scrollItems.length > 0 && !reduced) {
       let sRaf = null;
+      const lastScrollP = new Map();
       const updateScroll = () => {
         sRaf = null;
         const vh = window.innerHeight || 800;
@@ -562,14 +586,19 @@ ${proceduralBootstrapCode}
           if (mob && mob.enabled === false) continue;
           const intr = (mob && mob.intensityScale != null) ? mob.intensityScale : 1;
           const r = s.el.getBoundingClientRect();
+          if (s.it.k === "procedural" && r.height > 0 && r.top > vh * 1.5 && !lastScrollP.has(s.it.id)) continue;
           const rng = Array.isArray(s.it.trig.scrollRange) ? s.it.trig.scrollRange : [0.05, 0.72];
           const p = (s.it.tt === "section" && s.it.sc === "transition")
             ? K.clamp01(((vh * (1 - rng[0])) - r.top) / Math.max(1, vh * (rng[1] - rng[0])))
             : K.computeScrollProgress(r.top, r.height, vh, rng[0], rng[1]);
+          const dp = s.it.tim.dir === "reverse" ? 1 - p : p;
+          const prev = lastScrollP.get(s.it.id);
+          if (prev !== undefined && Math.abs(dp - prev) < 1e-4) continue;
+          lastScrollP.set(s.it.id, dp);
           ensureSaved(s.el);
           const list = runsByEl.get(s.el) || [];
           const ex = list.findIndex((x) => x.it.id === s.it.id);
-          const run = { it: s.it, tracks: s.it.tr, t0: 0, dur: s.it.tim.dur, del: 0, iter: 1, dir: s.it.tim.dir, fill: "both", int: intr, cont: false, pausedAt: 0, done: true, prog: s.it.tim.dir === "reverse" ? 1 - p : p };
+          const run = { it: s.it, tracks: s.it.tr, t0: 0, dur: s.it.tim.dur, del: 0, iter: 1, dir: s.it.tim.dir, fill: "both", int: intr, cont: false, pausedAt: 0, done: true, prog: dp };
           if (ex >= 0) list[ex] = run; else list.push(run);
           runsByEl.set(s.el, list);
           renderEl(s.el);

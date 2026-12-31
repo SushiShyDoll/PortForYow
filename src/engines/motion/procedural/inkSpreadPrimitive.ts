@@ -80,7 +80,7 @@ export function createInkSpreadPrimitive(
         return;
       }
 
-      const maxCells = device === "mobile" ? 42_000 : 96_000;
+      const maxCells = device === "mobile" ? 28_000 : 96_000;
       const aspect = Math.max(0.25, Math.min(4.5, width / Math.max(1, height)));
       const rawH = Math.sqrt(maxCells / aspect);
       const rawW = rawH * aspect;

@@ -382,8 +382,10 @@ export class ProceduralOverlayManager implements ProceduralOverlayHost {
 
     try {
       if (!entry.keepVisibleAtEnd && p >= 0.998) {
-        entry.instance.render(1);
-        entry.canvas.style.visibility = "hidden";
+        if (entry.canvas.style.visibility !== "hidden") {
+          entry.instance.render(1);
+          entry.canvas.style.visibility = "hidden";
+        }
         return;
       }
       if (entry.canvas.style.visibility === "hidden") {
@@ -418,6 +420,9 @@ export class ProceduralOverlayManager implements ProceduralOverlayHost {
       // ignore instance cleanup error
     }
     try {
+      // Explicit zeroing reclaims GPU backing stores promptly on iOS Safari / WebKit
+      entry.canvas.width = 0;
+      entry.canvas.height = 0;
       entry.canvas.remove();
     } catch {
       // ignore DOM removal error

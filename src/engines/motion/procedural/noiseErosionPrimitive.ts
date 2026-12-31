@@ -112,7 +112,7 @@ export function createPaperBurnPrimitive(
       }
 
       // Higher adaptive grid budget (~110k desktop / ~48k mobile) for razor-crisp charred edges at 60fps
-      const maxCells = device === "mobile" ? 48_000 : 110_000;
+      const maxCells = device === "mobile" ? 32_000 : 110_000;
       const aspect = Math.max(0.25, Math.min(4.5, width / Math.max(1, height)));
       const rawH = Math.sqrt(maxCells / aspect);
       const rawW = rawH * aspect;
